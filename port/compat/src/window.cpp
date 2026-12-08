@@ -159,7 +159,7 @@ void port_SetFullscreen(HWND h, bool fullscreen)
 #if defined(__EMSCRIPTEN__)
     // The page owns full screen (web/site/app.js): its button, F11 and Alt+Enter.
     return;
-#elif defined(__ANDROID__)
+#elif defined(__ANDROID__) || defined(__vita__)
     // Always full screen, the system bars hidden: there is no window to go back to.
     fullscreen = true;
 #endif
@@ -197,11 +197,19 @@ HWND WINAPI CreateWindowExA(DWORD exStyle, LPCSTR className, LPCSTR title, DWORD
     const SDL_WindowFlags density = SDL_WINDOW_HIGH_PIXEL_DENSITY;
 #elif defined(__ANDROID__)
     const SDL_WindowFlags density = SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_FULLSCREEN;
+#elif defined(__vita__)
+    const SDL_WindowFlags density = SDL_WINDOW_FULLSCREEN;
 #else
     const SDL_WindowFlags density = 0;
 #endif
+#if defined(__vita__)
+    // vitaGL draws on the screen itself (port/vita/vgl_context.cpp): SDL's Vita window has no OpenGL context.
+    const SDL_WindowFlags gl = 0;
+#else
+    const SDL_WindowFlags gl = SDL_WINDOW_OPENGL;
+#endif
     const SDL_WindowFlags flags =
-        port_Headless() ? SDL_WINDOW_HIDDEN : SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | density;
+        port_Headless() ? SDL_WINDOW_HIDDEN : gl | SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | density;
     if (!port_Headless())
     {
         SetGLWindowAttributes();

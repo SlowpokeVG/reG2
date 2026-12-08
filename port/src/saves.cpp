@@ -348,6 +348,9 @@ long long FileStamp(const char_type* pFileName)
     }
 #if defined(__APPLE__)
     const struct timespec& time = st.st_mtimespec;
+#elif defined(__vita__)
+    // The Vita's newlib keeps whole seconds.
+    const struct timespec time = {st.st_mtime, 0};
 #else
     const struct timespec& time = st.st_mtim;
 #endif

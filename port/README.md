@@ -10,6 +10,7 @@ Native builds of the decompiled game with clang, 64-bit and 32-bit. Plan: `docs/
 | Windows (MinGW, i686) | the same as Linux; `-DGTA2_PORT_DIRECTX=ON` for DMA's DirectX, Miles and Bink DLLs | `toolchain-mingw32-clang.cmake` |
 | macOS (universal: arm64 and x86_64) | the same as Linux, OpenGL 3.3 core; makes `reG2.app` | none (Xcode's clang) |
 | Android (arm64) | the same as Linux, OpenGL ES 3.0, touch controls; an APK made with Gradle ([android/README.md](android/README.md)) | the NDK's |
+| PS Vita | the same as Linux, vitaGL (the original's look only); a VPK ([docs/vita.md](docs/vita.md)) | `vita/toolchain-vita-clang.cmake` |
 
 ## Windows
 

@@ -16,7 +16,7 @@
     #include <atomic>
     #include <jni.h>
 #endif
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__vita__)
     #include <execinfo.h>
     #include <pthread.h>
     #include <signal.h>
@@ -95,9 +95,9 @@ __attribute__((constructor(101))) static void EnterGameFolderAtStart()
 {
     EnterGameFolder(__argc, __argv);
 }
-#elif defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+#elif defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(__vita__)
 // Constructors take no arguments in WebAssembly; the page gives the game none. On Android the library is loaded into
-// the app's process, whose arguments are not the game's.
+// the app's process, whose arguments are not the game's. The Vita's newlib passes constructors none.
 __attribute__((constructor(101))) static void EnterGameFolderAtStart()
 {
     EnterGameFolder(0, NULL);
@@ -110,7 +110,7 @@ __attribute__((constructor(101))) static void EnterGameFolderAtStart(int argc, c
 }
 #endif
 
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__vita__)
 static volatile sig_atomic_t sCrashSignal;
 
 // The report isn't all signal-safe (a lock the crash left held, malloc after a heap corruption): if it hangs, the
@@ -204,7 +204,7 @@ static void RegisterAudioFocus()
 void port_InstallCrashReport()
 {
     // Android writes its own report of a crash (a tombstone, and the backtrace in logcat).
-#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(__vita__)
     void* frame;
     backtrace(&frame, 1); // loads what backtrace needs now, not in the handler
     struct sigaction sa = {};

@@ -148,6 +148,9 @@ unsigned long long port_SwapRefreshNs()
 #if defined(__EMSCRIPTEN__)
     // The browser's frames, which the loop yields to (web/src/web_platform.cpp).
     return port_WebRefreshNs();
+#elif defined(__vita__)
+    // vitaGL's swap waits for the screen's refresh while VSYNC is on (port/vita/vgl_context.cpp).
+    return sVidSystem ? port_VitaRefreshNs() : 0;
 #endif
     SDL_Window* pWindow = port_MainSDLWindow();
     int interval = 0;
@@ -375,6 +378,9 @@ void port_ApplyVsync()
 {
 #if defined(__EMSCRIPTEN__)
     return;
+#elif defined(__vita__)
+    port_VitaSetVsync(ScreenGet("port_vsync", 1) != 0);
+    return;
 #endif
     if (!SDL_GL_GetCurrentContext())
     {
@@ -394,8 +400,8 @@ void port_UpdateGameResolution()
 {
     int w;
     int h;
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
-    // The page's canvas (or the Android window) is the screen, full screen or not; the browser's screen size says nothing about it.
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(__vita__)
+    // The page's canvas (or the Android window, or the Vita's screen) is the screen, full screen or not; the browser's screen size says nothing about it.
     int canvasW = 0;
     int canvasH = 0;
     SDL_Window* pWindow = port_MainSDLWindow();
@@ -558,7 +564,7 @@ VID_EXPORT s32 GTA2_CC Vid_SetMode(SVideo* pVideo, HWND hWnd, s32 modeId)
             exit(EXIT_FAILURE);
         }
         port_ApplyVsync();
-        const GLRenderer& renderer = pSys->Renderer();
+        const BackendRenderer& renderer = pSys->Renderer();
         if (renderer.MaxLights() == 0)
         {
             SDL_Log("OpenGL: no enhanced scene program, the original's rendering only: %s", renderer.LightsError());

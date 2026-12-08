@@ -12,6 +12,12 @@
 #include <string>
 #include <vector>
 
+#if defined(__vita__)
+extern "C" // VitaSDK's header declares uname without C linkage
+{
+#include <sys/utsname.h>
+}
+#endif
 #if !defined(_WIN32)
 #include <fcntl.h>
 #include <sys/utsname.h>

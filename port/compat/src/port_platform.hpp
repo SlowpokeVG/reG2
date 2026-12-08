@@ -25,6 +25,11 @@ extern "C" void port_WebQuit(int code);
 extern "C" bool port_WebLoadFile(const char* path);
 void port_WebCanvasResized();
 #endif
+#if defined(__vita__)
+// VSYNC on the Vita (port/vita/vgl_context.cpp): the swap waits for the screen's refresh; its period, 0 when off.
+void port_VitaSetVsync(bool on);
+unsigned long long port_VitaRefreshNs();
+#endif
 // Windows (crash_win32.cpp): an unhandled exception or abort() reported in the log and a message box.
 void port_InstallCrashHandler();
 

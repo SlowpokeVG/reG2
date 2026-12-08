@@ -1,0 +1,83 @@
+# A PS Vita port
+
+Status: builds to a VPK (`port/vita`); not yet run on a Vita.
+
+## What it is
+
+- The Linux build's sources (the game, `port/src`, `port/compat`, the gbh layer) with a renderer of its own,
+  `port/vita/vgl_renderer.cpp`, on [vitaGL](https://github.com/Rinnegatamante/vitaGL): OpenGL ES 2 calls and
+  GLSL 1.00 shaders, which vitaGL turns into GXM ones (the shaders compiled at run time by vitaShaRK).
+- The original's look only (GLRenderer's faithful path): no bloom, per-pixel lighting, soft shadows, MSAA, ambient
+  occlusion or heat haze. The settings for them do nothing.
+- The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
+- The Vita's buttons are SDL's gamepad (the port's pad bindings); the front touch screen is the mouse in the menus.
+- No network play: the netcode builds without `GTA2_NET_PLAY`, as on the web.
+
+## What the Vita needs
+
+1. HENkaku or Ensō, and VitaShell to install `reg2.vpk`.
+2. `libshacccg.suprx` in `ur0:data/` (extracted with ShaRKBR33D, as for other vitaGL ports). Without it reG2 says
+   so at start and quits.
+3. The PC version's `data` folder in `ux0:data/reG2/data/` (`ux0:data/gta2/data/` works too): `fstyle.sty`, the
+   cities' `.gmp`, `.sty` and `.scr` files, the `.gxt` texts, `GTAudio/` for the music. A PC install has it, or the
+   folder the desktop port's setup fills (`port/README.md`). Without it reG2 says where to copy it.
+
+The settings (`gta2_registry.ini`), saves (`player/`) and logs go to the same folder: `reG2.log` (every log line
+as it comes) and `stderr.txt`.
+
+## Building
+
+Needs VitaSDK (built with 2026.08), clang 19 or later (the port uses `#embed`), CMake 3.20 and Ninja.
+
+SDL3 (3.4) built with int-sized enums, once (see ABI below):
+
+```bash
+port/vita/build_sdl3.sh <SDL3 source folder> <prefix>
+```
+
+Then the game:
+
+```bash
+cmake -S port/vita -B build_vita -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/port/vita/toolchain-vita-clang.cmake -DSDL3_DIR=<prefix>/lib/cmake/SDL3 -DCMAKE_BUILD_TYPE=RelWithDebInfo
+```
+
+```bash
+ninja -C build_vita
+```
+
+It makes `build_vita/eboot.bin` and `build_vita/reg2.vpk` (title id `REGG00002`). The toolchain file picks the
+newest `clang++-<version>` it finds; `-DGTA2_VITA_CLANG_SUFFIX=-20` picks one. `port/vita/make_livearea.py` makes
+the LiveArea images in `port/vita/sce_sys` from `port/resources/reg2_512.png`.
+
+## Notes
+
+- **Compilers.** clang compiles (the game needs its MSVC extensions, `-fms-extensions`), VitaSDK's GCC links
+  (newlib, libstdc++, the system's stubs), with `-q` for `vita-elf-create`.
+- **ABI.** VitaSDK's GCC makes enums as small as their values and `wchar_t` 4 bytes; the game needs int-sized enums
+  (its structures keep the original's layout) and a 2-byte `wchar_t` (`-fshort-wchar`). SDL3 shares structures with
+  the game, so it is rebuilt with `-fno-short-enums` (`build_sdl3.sh`; VitaSDK's toolchain file ignores `CFLAGS`).
+  What stays built with small enums shares none: libstdc++'s enums in its structures are int-sized on purpose,
+  vitaGL takes its arguments by value, and the system's structures have 4-byte enums either way (each enum has a
+  `0xFFFFFFFF` value). The game's wide strings never reach newlib (`compat/src/wstr.cpp`). The linker's enum and
+  `wchar_t` size warnings are off for that reason.
+- **Alignment.** `-mno-unaligned-access`: the game reads packed structures through casts, and LDRD/STRD/LDM fault on
+  unaligned addresses.
+- **Memory.** newlib's heap is 192 MB (`platform_vita.cpp`); vitaGL's pools take what is left but 16 MB for the
+  system (`vglInitExtended`, `vgl_context.cpp`). The free memory before and after is in the log.
+- **Clocks.** 444 MHz CPU, 222 MHz bus and GPU, 166 MHz GPU crossbar, as most Vita ports.
+- **Frame pacing.** VSYNC on: `vglSwapBuffers` waits for the 59.94 Hz refresh, and the frame loop paces by it
+  (`port_SwapRefreshNs`).
+- **What newlib lacks.** `fnmatch` (Win32 masks: `*` and `?`) and `alarm` (no signal reaches an app) are in
+  `posix_vita.cpp`; `uname`'s header has no C linkage (`log.cpp`). ENet stays unmodified: `SOMAXCONN` is defined
+  and `enet_include/sys/ioctl.h` is empty (it is built with `fcntl`).
+- **Shared code.** The seams are `#if defined(__vita__)`: the renderer (`BackendRenderer` in `vid_system.hpp`), no
+  OpenGL window (SDL's Vita driver has no context without the PVR drivers), full screen, the crash report and
+  backtraces off, and the saves' time stamps (`st_mtime`).
+
+## Not checked yet (the first run on a Vita)
+
+- That vitaGL's GLSL translation takes the four shaders: if not, the log has a `vitaGL: ... shader` line.
+- Whether vitaGL's pools are sized well: the log's free memory lines.
+- An error message box after vitaGL has started: SDL's `sceMsgDialog` uses its own display buffers on vitaGL's
+  display queue. The start-up ones (no data, no `libshacccg.suprx`) come before vitaGL.
+- Speed, sound, the music and the movies.
