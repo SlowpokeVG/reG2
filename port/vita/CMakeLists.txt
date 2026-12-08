@@ -104,8 +104,14 @@ add_dependencies(gta2 reg2_commit)
 target_link_options(gta2 PRIVATE -Wl,--undefined=sceUserMainThreadStackSize)
 # The port's message boxes once vitaGL runs: vitaGL draws the system's dialog (vgl_context.cpp).
 target_link_options(gta2 PRIVATE -Wl,--wrap=SDL_ShowSimpleMessageBox)
+# vitaGL from build_vitagl.sh: VitaSDK's package breaks its GPU heap when many textures are freed at once (a retry).
+set(GTA2_VITAGL_PREFIX "" CACHE PATH "Where build_vitagl.sh installed vitaGL")
+if(NOT EXISTS "${GTA2_VITAGL_PREFIX}/lib/libvitaGL.a")
+    message(FATAL_ERROR "-DGTA2_VITAGL_PREFIX=<prefix> with vitaGL from port/vita/build_vitagl.sh (docs/vita.md)")
+endif()
+target_include_directories(gta2 BEFORE PRIVATE ${GTA2_VITAGL_PREFIX}/include)
 target_link_libraries(gta2 PRIVATE bink enet SDL3::SDL3-static
-    vitaGL vitashark SceShaccCgExt mathneon taihen_stub_weak SceShaccCg_stub
+    ${GTA2_VITAGL_PREFIX}/lib/libvitaGL.a vitashark SceShaccCgExt mathneon taihen_stub_weak SceShaccCg_stub
     SceAppMgr_stub SceAppUtil_stub SceAudio_stub SceAudioIn_stub SceCommonDialog_stub SceCtrl_stub SceDisplay_stub
     SceGxm_stub SceHid_stub SceIme_stub SceKernelDmacMgr_stub SceMotion_stub ScePower_stub SceSysmodule_stub
     SceTouch_stub SceNet_stub SceNetCtl_stub SceRtc_stub pthread m)

@@ -81,10 +81,21 @@ SDL3 (3.4) built with int-sized enums, once (see ABI below):
 port/vita/build_sdl3.sh <SDL3 source folder> <prefix>
 ```
 
+vitaGL from its source (commit `a226645` or later), once:
+
+```bash
+port/vita/build_vitagl.sh <vitaGL source folder> <prefix>
+```
+
+VitaSDK's vitaGL package (mid-November 2026) predates vitaGL's fixes of its garbage collector (25 and 26 November):
+its thread moved the lists of what to free while the game's thread added to them, so some memory was freed twice and
+the GPU heap broke. A retry, which frees every texture at once, crashed on it, often after a long load (the package's
+allocator slept a second at a time waiting for memory). CMake refuses to build without it.
+
 Then the game:
 
 ```bash
-cmake -S port/vita -B build_vita -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/port/vita/toolchain-vita-clang.cmake -DSDL3_DIR=<prefix>/lib/cmake/SDL3 -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake -S port/vita -B build_vita -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/port/vita/toolchain-vita-clang.cmake -DSDL3_DIR=<prefix>/lib/cmake/SDL3 -DGTA2_VITAGL_PREFIX=<prefix> -DCMAKE_BUILD_TYPE=RelWithDebInfo
 ```
 
 ```bash
