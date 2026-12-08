@@ -43,133 +43,46 @@ const char* kSceneFS =
     "    gl_FragColor = tc * vCol;\n"
     "}\n";
 
-// The enhanced scene program: GLRenderer's kSceneVS and kSceneFS without ambient occlusion, its bloom output as the
-// alpha written (uFlags.z: 0 an opaque draw's none, 1 the blend's, 2 an additive draw's brightness) and its soft shadows
-// drawn straight into the scene (uFlags.w). The world position, the colour before lighting, then the shade, lit (1, 2
-// a tinted particle) and occlusion.
-const char* kLitVS =
-    "attribute vec3 aPos;\n"
-    "attribute vec4 aCol;\n"
-    "attribute vec2 aUV;\n"
-    "attribute vec3 aWorld;\n"
-    "attribute vec4 aUnlit;\n"
-    "attribute vec3 aExtra;\n"
-    "uniform vec4 uXform;\n"
-    "varying vec4 vCol;\n"
-    "varying vec2 vUV;\n"
-    "varying vec3 vWorld;\n"
-    "varying vec4 vUnlit;\n"
-    "varying vec3 vExtra;\n"
-    "void main()\n"
-    "{\n"
-    "    float w = 1.0 / max(aPos.z, 1e-7);\n"
-    "    vec2 p = (aPos.xy + uXform.zw) * uXform.xy;\n"
-    "    gl_Position = vec4((p.x - 1.0) * w, (p.y - 1.0) * w, 0.0, w);\n"
-    "    vCol = aCol;\n"
-    "    vUV = aUV;\n"
-    "    vWorld = aWorld;\n"
-    "    vUnlit = aUnlit;\n"
-    "    vExtra = aExtra;\n"
-    "}\n";
-
-// Per pixel lighting is the original's LightVertex formula with a real square root, the beams as Beam in gbh_api.cpp.
-// The lights: uLightPos xyz and radius, uLightCol rgb times brightness and the height it fades out above, uLightDir a
-// beam's direction xy, its width and 1 for a beam; uLightCount.x of them. uAmbient: 0 to 255, then how far it takes on
-// the unlit colour. A shadow takes away the ambient light and half of the lights' (as in gbh_api.cpp); its blur radius
-// is the vertex red (texels * 32), the texture's alpha averaged over 5 x 5 points of that square.
-const char* kLitFS =
+// kSceneFS with the bloom's mask as the alpha written (uFlags.z: 0 an opaque draw's none, 1 the blend's, 2 an additive
+// draw's brightness).
+const char* kGlowFS =
     "precision highp float;\n"
     "uniform sampler2D uTex;\n"
     "uniform vec4 uFlags;\n"
-    "uniform vec4 uTexSize;\n"
-    "uniform vec4 uAmbient;\n"
-    "uniform vec4 uLightCount;\n"
-    "uniform vec4 uLightPos[16];\n"
-    "uniform vec4 uLightCol[16];\n"
-    "uniform vec4 uLightDir[16];\n"
     "varying vec4 vCol;\n"
     "varying vec2 vUV;\n"
-    "varying vec3 vWorld;\n"
-    "varying vec4 vUnlit;\n"
-    "varying vec3 vExtra;\n"
     "void main()\n"
     "{\n"
-    "    vec3 points = vec3(0.0);\n"
-    "    vec3 beams = vec3(0.0);\n"
-    "    if (vExtra.y > 0.5)\n"
-    "    {\n"
-    // A particle (lit 2) is above the lights' ceilings.
-    "        float smoke = vExtra.y > 1.5 ? 1.0 : 0.0;\n"
-    "        for (int i = 0; i < 16; i++)\n"
-    "        {\n"
-    "            if (float(i) >= uLightCount.x) break;\n"
-    "            vec4 lp = uLightPos[i];\n"
-    "            vec3 d = vWorld - lp.xyz;\n"
-    "            float d2 = dot(d, d);\n"
-    "            float r = lp.w;\n"
-    "            if (d2 <= r * r)\n"
-    "            {\n"
-    "                vec4 lc = uLightCol[i];\n"
-    "                vec4 ld = uLightDir[i];\n"
-    "                float below = max(1.0 - smoothstep(lc.w, lc.w + 0.4, vWorld.z), smoke);\n"
-    "                if (ld.w > 0.0)\n"
-    "                {\n"
-    "                    float flat2 = dot(d.xy, d.xy);\n"
-    "                    float along = dot(d.xy, ld.xy);\n"
-    "                    float ahead = max(along, 0.0);\n"
-    "                    float sigma = ld.z + 0.58 * ahead;\n"
-    "                    float cone = exp(-ahead / (0.33 * r)) * exp(-max(flat2 - along * along, 0.0) / (2.0 * sigma * sigma));\n"
-    "                    float glow = exp(-flat2 / 0.0288);\n"
-    "                    beams += lc.rgb * (smoothstep(-0.02, 0.08, along) * (1.0 - smoothstep(0.7 * r, r, along)) * (cone + glow) * below);\n"
-    "                }\n"
-    "                else\n"
-    "                {\n"
-    "                    points += lc.rgb * ((r - sqrt(d2)) / max(r, 1e-6) * below);\n"
-    "                }\n"
-    "            }\n"
-    "        }\n"
-    "    }\n"
-    // kSpotCap in gbh_api.cpp.
-    "    vec3 lsum = points + min(beams, vec3(0.6));\n"
-    "    if (uFlags.w > 0.5)\n"
-    "    {\n"
-    "        vec2 stepUV = vec2(vCol.r * 255.0 / 64.0) / uTexSize.xy;\n"
-    "        float sum = 0.0;\n"
-    "        for (int y = -2; y <= 2; y++)\n"
-    "        {\n"
-    "            for (int x = -2; x <= 2; x++)\n"
-    "            {\n"
-    "                vec2 p = vUV + vec2(float(x), float(y)) * stepUV;\n"
-    "                vec2 inside = step(vec2(0.0), p) * step(p, vec2(1.0));\n"
-    "                sum += texture2D(uTex, p).a * inside.x * inside.y;\n"
-    "            }\n"
-    "        }\n"
-    "        float a = sum / 25.0 * vCol.a;\n"
-    "        if (vExtra.y > 0.5)\n"
-    "        {\n"
-    "            vec3 l = min(255.0 * lsum + uAmbient.rgb, vec3(255.0));\n"
-    "            a *= 0.5 + 0.5 * min((uAmbient.r + uAmbient.g + uAmbient.b) / max(l.r + l.g + l.b, 1.0), 1.0);\n"
-    "        }\n"
-    "        gl_FragColor = vec4(0.0, 0.0, 0.0, a);\n"
-    "        return;\n"
-    "    }\n"
     "    vec4 tc = uFlags.y > 0.5 ? texture2D(uTex, vUV) : vec4(1.0);\n"
     "    if (uFlags.x > 0.5 && tc.a < 0.5) discard;\n"
-    "    vec4 c = vCol;\n"
-    "    if (vExtra.y > 0.5)\n"
-    "    {\n"
-    // A tinted particle takes twice the lights (they light it through, not only its surface), its colour times the
-    // ambient light, and may be lit up to 3 times its colour.
-    "        float tinted = vExtra.y > 1.5 ? 1.0 : 0.0;\n"
-    "        vec3 shaded = vExtra.x * vUnlit.rgb * 255.0 * lsum * (1.0 + tinted) + uAmbient.rgb * (1.0 - mix(uAmbient.w, 1.0, tinted) * (1.0 - vUnlit.rgb));\n"
-    "        c = vec4(min(shaded / 255.0, vec3(1.0 + 2.0 * tinted)), vUnlit.a);\n"
-    "    }\n"
-    "    vec4 o = tc * c;\n"
-    // A little of a beam's light as haze, on top of lighting the texture.
-    "    if (vExtra.y > 0.5) o.rgb += min(beams * 0.12, vec3(0.3)) * tc.a;\n"
+    "    vec4 o = tc * vCol;\n"
     "    if (uFlags.z > 1.5) o.a = max(o.r, max(o.g, o.b));\n"
     "    else if (uFlags.z < 0.5) o.a = 0.0;\n"
     "    gl_FragColor = o;\n"
+    "}\n";
+
+// A soft shadow (RS_SHADOW) with kSceneVS: the texture's alpha averaged over 3 x 3 bilinear taps 3/4 of the blur radius
+// apart, the radius the vertex red (texels * 32), times the vertex alpha. uTexSize: the texture's size in texels.
+const char* kShadowFS =
+    "precision highp float;\n"
+    "uniform sampler2D uTex;\n"
+    "uniform vec4 uTexSize;\n"
+    "varying vec4 vCol;\n"
+    "varying vec2 vUV;\n"
+    "void main()\n"
+    "{\n"
+    "    vec2 stepUV = vec2(vCol.r * (255.0 * 0.75 / 32.0)) / uTexSize.xy;\n"
+    "    float sum = 0.0;\n"
+    "    for (int y = -1; y <= 1; y++)\n"
+    "    {\n"
+    "        for (int x = -1; x <= 1; x++)\n"
+    "        {\n"
+    "            vec2 p = vUV + vec2(float(x), float(y)) * stepUV;\n"
+    "            vec2 inside = step(vec2(0.0), p) * step(p, vec2(1.0));\n"
+    "            sum += texture2D(uTex, p).a * inside.x * inside.y;\n"
+    "        }\n"
+    "    }\n"
+    "    gl_FragColor = vec4(0.0, 0.0, 0.0, sum / 9.0 * vCol.a);\n"
     "}\n";
 
 // A texture over the viewport: the frame on the screen with the gamma, the CPU surface over the frame.
@@ -247,8 +160,6 @@ const s32 kScreenW = 960;
 const s32 kScreenH = 544;
 // The batch's texture has mip levels and is filtered (with the RenderStateBits of a batch's state).
 const u32 kStateMipmap = 1u << 31;
-// DrawLit's groups: squares of this many world blocks a side.
-const f32 kLightCell = 2.0f;
 
 GLuint Compile(GLenum stage, const char* pSource, const char** ppError)
 {
@@ -413,37 +324,25 @@ void Dilate(const u32* pSrc, s32 w, s32 h, std::vector<u32>& out)
         sFilled.swap(sNext);
     }
 }
-
-// A float's order as an unsigned key: for those not below 0.
-u32 FloatKey(f32 f)
-{
-    u32 key;
-    memcpy(&key, &f, sizeof(key));
-    return key;
-}
 } // namespace
 
 VGLRenderer::VGLRenderer()
     : mReady(false), mLogicalW(640), mLogicalH(480), mTargetW(640), mTargetH(480), mDrawableW(kScreenW), mDrawableH(kScreenH),
-      mClipping(false), mScissorOn(false), mFbo(0), mFboTex(0), mDepth(0), mpScene(&mFaithful), mLitError(""), mBlit(0),
-      mUniGamma(-1), mSamplerNearest(0), mSamplerLinear(0), mSamplerMip(0), mWhiteTex(0), mSurfaceTex(0), mSurfaceW(0),
-      mSurfaceH(0), mImageTex(0), mImageW(0), mImageH(0), mDown(0), mBlur(0), mCompose(0), mUniDownTexel(-1),
-      mUniBlurStep(-1), mUniComposeGamma(-1), mBloomW(0), mBloomH(0), mBloomValid(false), mLightsGeneration(1),
-      mUploadedGeneration(0), mUploadedCount(-1), mBatchTex(0), mBatchState(0), mAppliedState(0), mStateValid(false),
-      mOffsetX(0.5f - 1.0f / 2048.0f), mOffsetY(0.5f - 1.0f / 2048.0f), mSmoothMagnify(false), mDrawCalls(0), mUploads(0),
-      mVertices(0)
+      mClipping(false), mScissorOn(false), mFbo(0), mFboTex(0), mDepth(0), mpApplied(0), mBlit(0), mUniGamma(-1),
+      mSamplerNearest(0), mSamplerLinear(0), mSamplerMip(0), mWhiteTex(0), mSurfaceTex(0), mSurfaceW(0), mSurfaceH(0),
+      mImageTex(0), mImageW(0), mImageH(0), mDown(0), mBlur(0), mCompose(0), mUniDownTexel(-1), mUniBlurStep(-1),
+      mUniComposeGamma(-1), mBloomW(0), mBloomH(0), mBloomValid(false), mBatchTex(0), mBatchState(0), mAppliedState(0),
+      mStateValid(false), mOffsetX(0.5f - 1.0f / 2048.0f), mOffsetY(0.5f - 1.0f / 2048.0f), mSmoothMagnify(false),
+      mDrawCalls(0), mUploads(0), mVertices(0)
 {
     memset(mClip, 0, sizeof(mClip));
     memset(mScissor, 0, sizeof(mScissor));
-    memset(mXform, 0, sizeof(mXform));
     memset(&mFaithful, 0, sizeof(mFaithful));
-    memset(&mLit, 0, sizeof(mLit));
+    memset(&mGlow, 0, sizeof(mGlow));
+    memset(&mShadow, 0, sizeof(mShadow));
     memset(mBloomFbo, 0, sizeof(mBloomFbo));
     memset(mBloomTex, 0, sizeof(mBloomTex));
-    memset(mUploaded, 0, sizeof(mUploaded));
     mGamma[0] = mGamma[1] = mGamma[2] = 1.0f;
-    mAmbient[0] = mAmbient[1] = mAmbient[2] = 255.0f;
-    mAmbient[3] = 0.0f;
 }
 
 VGLRenderer::~VGLRenderer()
@@ -453,18 +352,13 @@ VGLRenderer::~VGLRenderer()
 
 bool VGLRenderer::Init(void* (*)(const char*), const char** ppError)
 {
-    static const char* const kSceneAttribs[] = {"aPos", "aCol", "aUV", "aWorld", "aUnlit", "aExtra"};
+    static const char* const kSceneAttribs[] = {"aPos", "aCol", "aUV"};
     static const char* const kBlitAttribs[] = {"aPos", "aUV"};
     const auto Uniforms = [](SceneProgram* p)
     {
         p->mXform = glGetUniformLocation(p->mId, "uXform");
         p->mFlags = glGetUniformLocation(p->mId, "uFlags");
         p->mTexSize = glGetUniformLocation(p->mId, "uTexSize");
-        p->mAmbient = glGetUniformLocation(p->mId, "uAmbient");
-        p->mLightCount = glGetUniformLocation(p->mId, "uLightCount");
-        p->mLightPos = glGetUniformLocation(p->mId, "uLightPos");
-        p->mLightCol = glGetUniformLocation(p->mId, "uLightCol");
-        p->mLightDir = glGetUniformLocation(p->mId, "uLightDir");
     };
     mFaithful.mId = Link(kSceneVS, kSceneFS, kSceneAttribs, 3, ppError);
     mBlit = mFaithful.mId ? Link(kBlitVS, kBlitFS, kBlitAttribs, 2, ppError) : 0;
@@ -477,23 +371,28 @@ bool VGLRenderer::Init(void* (*)(const char*), const char** ppError)
     mUniGamma = glGetUniformLocation(mBlit, "uGamma");
 
     // The enhanced programs: without them, the original's look.
-    static char sLitError[256];
     const char* pError = "";
-    mLit.mId = Link(kLitVS, kLitFS, kSceneAttribs, 6, &pError);
-    if (mLit.mId)
+    mGlow.mId = Link(kSceneVS, kGlowFS, kSceneAttribs, 3, &pError);
+    if (mGlow.mId)
     {
-        Uniforms(&mLit);
-        mLitError = "";
+        Uniforms(&mGlow);
     }
     else
     {
-        snprintf(sLitError, sizeof(sLitError), "the enhanced scene program: %s", pError);
-        mLitError = sLitError;
-        SDL_Log("vitaGL renderer: no per pixel lighting, soft shadows or bloom, %s", sLitError);
+        SDL_Log("vitaGL renderer: no bloom, %s", pError);
     }
-    mUploadedCount = -1;
     pError = "";
-    mDown = Link(kBlitVS, kDownFS, kBlitAttribs, 2, &pError);
+    mShadow.mId = Link(kSceneVS, kShadowFS, kSceneAttribs, 3, &pError);
+    if (mShadow.mId)
+    {
+        Uniforms(&mShadow);
+    }
+    else
+    {
+        SDL_Log("vitaGL renderer: no soft shadows, %s", pError);
+    }
+    pError = "";
+    mDown = mGlow.mId ? Link(kBlitVS, kDownFS, kBlitAttribs, 2, &pError) : 0;
     mBlur = mDown ? Link(kBlitVS, kBlurFS, kBlitAttribs, 2, &pError) : 0;
     mCompose = mBlur ? Link(kBlitVS, kComposeFS, kBlitAttribs, 2, &pError) : 0;
     if (mCompose)
@@ -558,8 +457,8 @@ bool VGLRenderer::Init(void* (*)(const char*), const char** ppError)
     UpdateTargetSize();
     CreateTarget();
     Clear(0, 0, 0, 0, 0, 0, 0);
-    SDL_Log("vitaGL renderer: target %dx%d for a %dx%d frame; enhanced scene program %s, bloom %s", mTargetW, mTargetH,
-            mLogicalW, mLogicalH, mLit.mId ? "ready" : "none", mCompose ? "ready" : "none");
+    SDL_Log("vitaGL renderer: target %dx%d for a %dx%d frame; bloom %s, soft shadows %s", mTargetW, mTargetH, mLogicalW,
+            mLogicalH, mCompose ? "ready" : "none", mShadow.mId ? "ready" : "none");
     return true;
 }
 
@@ -596,7 +495,7 @@ void VGLRenderer::Shutdown()
         glDeleteSamplers(1, &mSamplerLinear);
         glDeleteSamplers(1, &mSamplerMip);
     }
-    const GLuint programs[6] = {mFaithful.mId, mLit.mId, mBlit, mDown, mBlur, mCompose};
+    const GLuint programs[7] = {mFaithful.mId, mGlow.mId, mShadow.mId, mBlit, mDown, mBlur, mCompose};
     for (GLuint program : programs)
     {
         if (program)
@@ -605,8 +504,9 @@ void VGLRenderer::Shutdown()
         }
     }
     memset(&mFaithful, 0, sizeof(mFaithful));
-    memset(&mLit, 0, sizeof(mLit));
-    mpScene = &mFaithful;
+    memset(&mGlow, 0, sizeof(mGlow));
+    memset(&mShadow, 0, sizeof(mShadow));
+    mpApplied = 0;
     mFbo = mFboTex = mDepth = mWhiteTex = mSurfaceTex = mImageTex = mBlit = mDown = mBlur = mCompose = 0;
     memset(mBloomFbo, 0, sizeof(mBloomFbo));
     memset(mBloomTex, 0, sizeof(mBloomTex));
@@ -619,24 +519,22 @@ void VGLRenderer::Shutdown()
 
 void VGLRenderer::SetOptions(const RenderOptions& asked)
 {
-    // Trilinear for anisotropic (vitaGL has no anisotropic filtering), bilinear for sharp bilinear; none of MSAA.
+    // Trilinear for anisotropic (vitaGL has no anisotropic filtering), bilinear for sharp bilinear; none of MSAA or per
+    // pixel lighting.
     RenderOptions options = asked;
     options.mMsaa = 0;
     options.mTextureFilter = options.mTextureFilter == 4 ? 0 : options.mTextureFilter;
-    if (mReady && !mLit.mId)
-    {
-        // Bloom and soft shadows need what the enhanced scene program writes.
-        options.mBloom = 0.0f;
-        options.mPerPixelLighting = false;
-        options.mSoftShadows = false;
-    }
+    options.mPerPixelLighting = false;
     if (mReady && !mCompose)
     {
         options.mBloom = 0.0f;
     }
+    if (mReady && !mShadow.mId)
+    {
+        options.mSoftShadows = false;
+    }
     Flush();
     mOptions = options;
-    mpScene = mLit.mId && (options.mPerPixelLighting || options.mBloom > 0.0f || options.mSoftShadows) ? &mLit : &mFaithful;
     mBloomValid = false;
     mStateValid = false;
 }
@@ -885,27 +783,26 @@ void VGLRenderer::ApplyClip()
             (GLsizei)((mClip[3] - mClip[1]) * sy));
 }
 
-void VGLRenderer::SetLights(const RLight* pLights, s32 count, const f32* pAmbient, f32 unlitAmbient)
-{
-    Flush();
-    mLights.assign(pLights, pLights + (count > 0 ? count : 0));
-    mAmbient[0] = pAmbient[0];
-    mAmbient[1] = pAmbient[1];
-    mAmbient[2] = pAmbient[2];
-    mAmbient[3] = unlitAmbient;
-    mLightsGeneration++;
-}
-
 // The blending keeps the scene's alpha as the bloom's mask: additive draws add their brightness to it, the others take it
-// away where they cover, as GLRenderer's bloom target.
-void VGLRenderer::ApplyState(u32 state)
+// away where they cover, as GLRenderer's bloom target; a lamp's pool of light keeps it.
+void VGLRenderer::ApplyState(u32 state, const SceneProgram* pProgram)
 {
-    if (mStateValid && state == mAppliedState)
+    if (mStateValid && state == mAppliedState && pProgram == mpApplied)
     {
         return;
     }
+    if (pProgram != mpApplied || !mStateValid)
+    {
+        glUseProgram(pProgram->mId);
+    }
     f32 alphaWritten = 0.0f;
-    if (state & RS_BLEND_ADD)
+    if (state & RS_BLEND_LIGHT)
+    {
+        glEnable(GL_BLEND);
+        glBlendFuncSeparate(GL_DST_COLOR, GL_ONE, GL_ZERO, GL_ONE);
+        alphaWritten = 1.0f;
+    }
+    else if (state & RS_BLEND_ADD)
     {
         glEnable(GL_BLEND);
         glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ONE, GL_ONE);
@@ -921,18 +818,17 @@ void VGLRenderer::ApplyState(u32 state)
     {
         glDisable(GL_BLEND);
     }
-    glUniform4f(mpScene->mFlags, (state & RS_ALPHA_TEST) ? 1.0f : 0.0f, (state & RS_NO_TEXTURE) ? 0.0f : 1.0f, alphaWritten,
-                (state & RS_SHADOW) ? 1.0f : 0.0f);
+    if (pProgram->mFlags >= 0)
+    {
+        glUniform4f(pProgram->mFlags, (state & RS_ALPHA_TEST) ? 1.0f : 0.0f, (state & RS_NO_TEXTURE) ? 0.0f : 1.0f,
+                    alphaWritten, 0.0f);
+    }
     glBindSampler(0, (state & kStateMipmap) ? mSamplerMip : ((state & RS_FILTER_LINEAR) ? mSamplerLinear : mSamplerNearest));
     const f32 offX = (state & RS_PIXEL_EXACT) ? 0.0f : mOffsetX;
     const f32 offY = (state & RS_PIXEL_EXACT) ? 0.0f : mOffsetY;
-    const f32 xform[4] = {2.0f / mLogicalW, 2.0f / mLogicalH, offX, offY};
-    if (memcmp(xform, mXform, sizeof(xform)) != 0)
-    {
-        memcpy(mXform, xform, sizeof(xform));
-        glUniform4fv(mpScene->mXform, 1, mXform);
-    }
+    glUniform4f(pProgram->mXform, 2.0f / mLogicalW, 2.0f / mLogicalH, offX, offY);
     mAppliedState = state;
+    mpApplied = pProgram;
     mStateValid = true;
 }
 
@@ -961,12 +857,6 @@ void VGLRenderer::SetAttributes(const RVertex* p)
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(RVertex), &p->x);
     glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(RVertex), &p->rgba);
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(RVertex), &p->u);
-    if (mpScene == &mLit)
-    {
-        glVertexAttribPointer(3, 3, GL_FLOAT, GL_FALSE, sizeof(RVertex), &p->wx);
-        glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(RVertex), &p->unlit);
-        glVertexAttribPointer(5, 3, GL_FLOAT, GL_FALSE, sizeof(RVertex), &p->shade);
-    }
 }
 
 void VGLRenderer::Flush()
@@ -976,16 +866,14 @@ void VGLRenderer::Flush()
         mBatch.clear();
         return;
     }
-    const bool lit = mpScene == &mLit;
     if (!mStateValid)
     {
         BindTarget();
-        glUseProgram(mpScene->mId);
         glActiveTexture(GL_TEXTURE0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         for (int i = 0; i < 6; i++)
         {
-            if (i < (lit ? 6 : 3))
+            if (i < 3)
             {
                 glEnableVertexAttribArray(i);
             }
@@ -994,176 +882,29 @@ void VGLRenderer::Flush()
                 glDisableVertexAttribArray(i);
             }
         }
-        mXform[0] = 0.0f; // the uniform is set again
     }
     glBindTexture(GL_TEXTURE_2D, mBatchTex ? mBatchTex->mId : mWhiteTex);
-    u32 state = mOptions.mTextureFilter == 3 && !mSmoothMagnify ? mBatchState & ~RS_FILTER_LINEAR : mBatchState;
+    // PIXELATED: blocks of texels, but for the lamps' smooth pools of light.
+    const bool pixelated = mOptions.mTextureFilter == 3 && !mSmoothMagnify && !(mBatchState & RS_BLEND_LIGHT);
+    u32 state = pixelated ? mBatchState & ~RS_FILTER_LINEAR : mBatchState;
     if ((state & RS_FILTER_LINEAR) && mBatchTex && mBatchTex->mLevels > 1)
     {
         state |= kStateMipmap;
     }
-    ApplyState(state);
+    // Each draw with the lightest program for it.
+    const bool shadow = (state & RS_SHADOW) && mShadow.mId && mBatchTex;
+    const SceneProgram* pProgram = shadow ? &mShadow : (mOptions.mBloom > 0.0f && mGlow.mId ? &mGlow : &mFaithful);
+    ApplyState(state, pProgram);
+    if (shadow)
+    {
+        glUniform4f(mShadow.mTexSize, (f32)mBatchTex->mWidth, (f32)mBatchTex->mHeight, 0.0f, 0.0f);
+    }
     const s32 count = (s32)mBatch.size();
-    if (lit)
-    {
-        if ((state & RS_SHADOW) && mBatchTex)
-        {
-            glUniform4f(mLit.mTexSize, (f32)mBatchTex->mWidth, (f32)mBatchTex->mHeight, 0.0f, 0.0f);
-        }
-        DrawLit(count);
-    }
-    else
-    {
-        SetAttributes(&mBatch[0]);
-        glDrawArrays(GL_TRIANGLES, 0, count);
-        mDrawCalls++;
-    }
+    SetAttributes(&mBatch[0]);
+    glDrawArrays(GL_TRIANGLES, 0, count);
+    mDrawCalls++;
     mVertices += (u32)count;
     mBatch.clear();
-}
-
-s32 VGLRenderer::SelectLights(const f32* pBox, u16* pOut)
-{
-    static std::vector<unsigned long long> sNear;
-    sNear.clear();
-    for (size_t i = 0; i < mLights.size(); i++)
-    {
-        const RLight& l = mLights[i];
-        const f32 dx = std::max(std::max(pBox[0] - l.x, l.x - pBox[2]), 0.0f);
-        const f32 dy = std::max(std::max(pBox[1] - l.y, l.y - pBox[3]), 0.0f);
-        const f32 d2 = dx * dx + dy * dy;
-        if (l.radius > 0.0f && d2 <= l.radius * l.radius)
-        {
-            sNear.push_back((unsigned long long)FloatKey(d2) << 32 | (u32)i);
-        }
-    }
-    const s32 n = (s32)sNear.size();
-    if (n > kShaderLights)
-    {
-        std::partial_sort(sNear.begin(), sNear.begin() + kShaderLights, sNear.end());
-    }
-    for (s32 k = 0; k < n && k < kShaderLights; k++)
-    {
-        pOut[k] = (u16)(sNear[k] & 0xFFFFu);
-    }
-    return n;
-}
-
-void VGLRenderer::UploadLights(const u16* pIndices, s32 count)
-{
-    count = count < kShaderLights ? count : kShaderLights;
-    if (mUploadedGeneration == mLightsGeneration && count == mUploadedCount && memcmp(pIndices, mUploaded, count * sizeof(u16)) == 0)
-    {
-        return;
-    }
-    if (mUploadedGeneration != mLightsGeneration)
-    {
-        glUniform4fv(mLit.mAmbient, 1, mAmbient);
-    }
-    f32 pos[kShaderLights * 4];
-    f32 col[kShaderLights * 4];
-    f32 dir[kShaderLights * 4];
-    for (s32 k = 0; k < count; k++)
-    {
-        const RLight& l = mLights[pIndices[k]];
-        const f32 p[4] = {l.x, l.y, l.z, l.radius};
-        const f32 c[4] = {l.r, l.g, l.b, l.ceiling};
-        const f32 d[4] = {l.dx, l.dy, l.width, l.beam};
-        memcpy(&pos[k * 4], p, sizeof(p));
-        memcpy(&col[k * 4], c, sizeof(c));
-        memcpy(&dir[k * 4], d, sizeof(d));
-    }
-    if (count > 0)
-    {
-        glUniform4fv(mLit.mLightPos, count, pos);
-        glUniform4fv(mLit.mLightCol, count, col);
-        glUniform4fv(mLit.mLightDir, count, dir);
-    }
-    glUniform4f(mLit.mLightCount, (f32)count, 0.0f, 0.0f, 0.0f);
-    mUploadedGeneration = mLightsGeneration;
-    mUploadedCount = count;
-    memcpy(mUploaded, pIndices, count * sizeof(u16));
-}
-
-void VGLRenderer::DrawLit(s32 count)
-{
-    const RVertex* pVerts = &mBatch[0];
-    f32 box[4] = {1e30f, 1e30f, -1e30f, -1e30f};
-    bool any = false;
-    for (s32 i = 0; i < count; i++)
-    {
-        const RVertex& v = pVerts[i];
-        if (v.lit > 0.5f)
-        {
-            any = true;
-            box[0] = std::min(box[0], v.wx);
-            box[1] = std::min(box[1], v.wy);
-            box[2] = std::max(box[2], v.wx);
-            box[3] = std::max(box[3], v.wy);
-        }
-    }
-    u16 indices[kShaderLights];
-    const s32 n = any ? SelectLights(box, indices) : 0;
-    if (n <= kShaderLights)
-    {
-        UploadLights(indices, n);
-        SetAttributes(pVerts);
-        glDrawArrays(GL_TRIANGLES, 0, count);
-        mDrawCalls++;
-        return;
-    }
-    // Too many lights for one draw: the triangles by the cell of their middle, each cell's with the lights near it.
-    const s32 triangles = count / 3;
-    mOrder.resize(triangles);
-    for (s32 t = 0; t < triangles; t++)
-    {
-        const RVertex* v = pVerts + 3 * t;
-        const s32 cx = (s32)floorf((v[0].wx + v[1].wx + v[2].wx) / (3.0f * kLightCell));
-        const s32 cy = (s32)floorf((v[0].wy + v[1].wy + v[2].wy) / (3.0f * kLightCell));
-        // 14 bits a cell's coordinate, 0 at -8192.
-        const u32 cell = ((u32)(cy + 8192) & 0x3FFFu) << 14 | ((u32)(cx + 8192) & 0x3FFFu);
-        mOrder[t] = cell;
-    }
-    // A stable order of the triangles by cell: their drawing order within a cell is kept.
-    static std::vector<unsigned long long> sKeys;
-    sKeys.resize(triangles);
-    for (s32 t = 0; t < triangles; t++)
-    {
-        sKeys[t] = (unsigned long long)mOrder[t] << 32 | (u32)t;
-    }
-    std::sort(sKeys.begin(), sKeys.end());
-    mGrouped.resize((size_t)triangles * 3);
-    for (s32 t = 0; t < triangles; t++)
-    {
-        memcpy(&mGrouped[(size_t)t * 3], pVerts + 3 * (sKeys[t] & 0xFFFFFFFFu), 3 * sizeof(RVertex));
-    }
-    SetAttributes(&mGrouped[0]);
-    for (s32 first = 0; first < triangles;)
-    {
-        s32 end = first + 1;
-        while (end < triangles && (sKeys[end] >> 32) == (sKeys[first] >> 32))
-        {
-            end++;
-        }
-        f32 cellBox[4] = {1e30f, 1e30f, -1e30f, -1e30f};
-        bool cellLit = false;
-        for (s32 i = first * 3; i < end * 3; i++)
-        {
-            const RVertex& v = mGrouped[i];
-            if (v.lit > 0.5f)
-            {
-                cellLit = true;
-                cellBox[0] = std::min(cellBox[0], v.wx);
-                cellBox[1] = std::min(cellBox[1], v.wy);
-                cellBox[2] = std::max(cellBox[2], v.wx);
-                cellBox[3] = std::max(cellBox[3], v.wy);
-            }
-        }
-        UploadLights(indices, cellLit ? SelectLights(cellBox, indices) : 0);
-        glDrawArrays(GL_TRIANGLES, first * 3, (end - first) * 3);
-        mDrawCalls++;
-        first = end;
-    }
 }
 
 void VGLRenderer::DrawQuad(GLuint program, GLuint tex, f32 v0, f32 v1, bool blend, bool linear)

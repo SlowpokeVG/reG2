@@ -56,6 +56,9 @@ enum RenderStateBits
     // alpha, into a shadow mask that FinishFrame applies; what is drawn later over it lightens the mask.
     RS_SHADOW = 1 << 6,
     RS_TEXELS = 1 << 7, // magnified as blocks of texels, without the menus' smooth edges
+    // A lamp's pool of light (port_DrawLampPool, the Vita's only): what is drawn times 1 + the texture times the vertex
+    // colour, its alpha kept.
+    RS_BLEND_LIGHT = 1 << 8,
 };
 
 // Mip levels to build for a texture: none, or averaged with or without regard to transparent texels.

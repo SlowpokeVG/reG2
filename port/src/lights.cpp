@@ -1,4 +1,5 @@
 #include "lights.hpp"
+#include "Camera.hpp"
 #include "Car.hpp"
 #include "CarInfoTable.hpp"
 #include "Char_Pool.hpp"
@@ -24,6 +25,10 @@
 #if defined(GTA2_PORT_SDL)
 void port_LampLight(f32 dx, f32 dy, f32 width);
 void port_AddSmokeLight(SLight* pLight);
+#endif
+#if defined(__vita__)
+void port_DrawLampPool(const f32* pXyw, f32 r, f32 g, f32 b);
+void port_LampPoolCorners(f32 x, f32 y, f32 dx, f32 dy, f32 range, f32* pCorners);
 #endif
 
 namespace PortLights
@@ -110,6 +115,40 @@ bool LampPosition(Sprite* pSprite, u8 delta, bool mirrored, f32& x, f32& y)
     y = (pSprite->mXy.y + offset.y).ToFloat();
     return true;
 }
+#if defined(__vita__)
+// The Vita's lamps (headlights, brake lights) are pools of light (port_DrawLampPool), not the renderer's beams: per pixel
+// lighting is beyond its GPU. Each is drawn after the sprites of its car's layer, so that the blocks drawn after them,
+// above the car, are not lit.
+struct Lamp
+{
+    s32 mLayer; // MapRenderer::Draw's zLayer that draws its car
+    f32 mX, mY, mZ, mDx, mDy, mRange;
+    f32 mR, mG, mB; // colour times intensity over a headlight's (110)
+};
+const s32 kMaxLamps = 128;
+Lamp sLamps[kMaxLamps];
+s32 sNumLamps;
+
+void AddLamp(const Sprite* pSprite, f32 x, f32 y, f32 z, f32 range, s32 intensity, u32 colour, f32 dx, f32 dy)
+{
+    if (sNumLamps >= kMaxLamps || x < sMinX || x > sMaxX || y < sMinY || y > sMaxY)
+    {
+        return;
+    }
+    Lamp& lamp = sLamps[sNumLamps++];
+    // The layer SpriteRenderer::DisplayAdd put the car in (ComputeZLayer, kept to the layers) before the map is drawn.
+    s32 layer = pSprite->mZCol != -1 ? pSprite->mZCol : static_cast<s32>(z) - 1;
+    layer = layer < 0 ? 0 : (layer > 6 ? 6 : layer);
+    lamp.mLayer = layer + 1;
+    lamp.mX = x, lamp.mY = y, lamp.mZ = z;
+    lamp.mDx = dx, lamp.mDy = dy, lamp.mRange = range;
+    const f32 k = intensity / (110.0f * 255.0f);
+    lamp.mR = ((colour >> 16) & 0xFF) * k;
+    lamp.mG = ((colour >> 8) & 0xFF) * k;
+    lamp.mB = (colour & 0xFF) * k;
+}
+#endif
+
 // One light as Light.cpp submits the game's: bit 16 on, radius in blocks * 32, intensity. A beam along
 // (dx, dy) of that length when width > 0 (port_LampLight).
 void AddLight(f32 x, f32 y, f32 z, f32 radius, s32 intensity, u32 colour, f32 dx = 0.0f, f32 dy = 0.0f, f32 width = 0.0f)
@@ -177,12 +216,20 @@ void CarLights(Car* pCar, bool headlights, bool effects)
         f32 y;
         if (headlights && bits.mask_bit(kHead[i]) && LampPosition(pSprite, kHeadlightDelta, i == 1, x, y))
         {
+#if defined(__vita__)
+            AddLamp(pSprite, x, y, z, 1.2f, 110, kHalogen, fx, fy);
+#else
             AddLight(x, y, z, 1.2f, 110, kHalogen, fx, fy, 0.06f);
+#endif
         }
         // A small red glow behind a brake light while the game shows it lit (Car::UpdateBrakeLights).
         if (effects && bits.mask_bit(kBrake[i]) && LampPosition(pSprite, kBrakeLightDelta, i == 1, x, y))
         {
+#if defined(__vita__)
+            AddLamp(pSprite, x, y, z, 0.45f, 105, kRed, -fx, -fy);
+#else
             AddLight(x, y, z, 0.45f, 105, kRed, -fx, -fy, 0.06f);
+#endif
         }
     }
 }
@@ -304,6 +351,9 @@ void SmokeLights(f32 scale)
 
 void Submit(s32 min_x, s32 min_y, s32 max_x, s32 max_y)
 {
+#if defined(__vita__)
+    sNumLamps = 0;
+#endif
     const bool headlights = PortSettings::Headlights();
     const bool effects = PortSettings::LightEffects();
     if (!gGtx_0x106C || (!headlights && !effects))
@@ -379,5 +429,48 @@ void Submit(s32 min_x, s32 min_y, s32 max_x, s32 max_y)
                      static_cast<s32>(70 * FlameNow(pPed->mId * 8u + 3)), kFire);
         }
     }
+}
+
+void DrawLamps(s32 layer)
+{
+#if defined(__vita__)
+    const Camera* pCam = gViewCamera;
+    if (pCam)
+    {
+        // Projected as Sprite::Draw and PortShadows::Draw project.
+        const f32 scale = pCam->mScreenScale.x.ToFloat();
+        const f32 camX = pCam->mCurPos.mX.ToFloat();
+        const f32 camY = pCam->mCurPos.mY.ToFloat();
+        const f32 camZ = pCam->mCurPos.mZ.ToFloat();
+        const f32 centreX = static_cast<f32>(static_cast<u32>(pCam->mScreenPxCenterX));
+        const f32 centreY = static_cast<f32>(static_cast<u32>(pCam->mScreenPxCenterY));
+        for (s32 i = 0; i < sNumLamps; i++)
+        {
+            const Lamp& lamp = sLamps[i];
+            const f32 depth = camZ + 8.0f - lamp.mZ;
+            if (lamp.mLayer != layer || depth < 0.25f)
+            {
+                continue;
+            }
+            f32 corners[8];
+            port_LampPoolCorners(lamp.mX, lamp.mY, lamp.mDx, lamp.mDy, lamp.mRange, corners);
+            f32 xyw[12];
+            for (s32 k = 0; k < 4; k++)
+            {
+                xyw[k * 3] = scale * (corners[k * 2] - camX) / depth + centreX;
+                xyw[k * 3 + 1] = scale * (corners[k * 2 + 1] - camY) / depth + centreY;
+                xyw[k * 3 + 2] = 1.0f / depth;
+            }
+            port_DrawLampPool(xyw, lamp.mR, lamp.mG, lamp.mB);
+        }
+    }
+    // The last layer: the next frame's are submitted again.
+    if (layer >= 7)
+    {
+        sNumLamps = 0;
+    }
+#else
+    (void)layer;
+#endif
 }
 } // namespace PortLights

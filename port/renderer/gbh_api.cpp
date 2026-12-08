@@ -1487,6 +1487,112 @@ void port_DrawParticles(s32 slot, s32 width, s32 height, const u32* pRgba, u32 v
     }
 }
 
+namespace
+{
+// A lamp pool's texture: a headlight's Beam (range 1.2 blocks, width 0.06, brightness 110), capped at kSpotCap and
+// over it, along u from 0.2 blocks behind the lamp to its range ahead, across v 1.1 blocks either side.
+const s32 kLampTexSize = 64;
+const f32 kLampRange = 1.2f;
+const f32 kLampBehind = 0.2f;
+const f32 kLampSide = 1.1f;
+const f32 kLampBrightness = 110.0f / 255.0f;
+RTexture* gLampTexture;
+IRenderer* gLampTextureOwner;
+
+void MakeLampTexture()
+{
+    LightInternal light = {};
+    light.mRadius = kLampRange;
+    light.mDx = 1.0f;
+    light.mWidth = 0.06f;
+    std::vector<u32> pixels((size_t)kLampTexSize * kLampTexSize);
+    for (s32 y = 0; y < kLampTexSize; y++)
+    {
+        for (s32 x = 0; x < kLampTexSize; x++)
+        {
+            const f32 along = -kLampBehind + (kLampRange + kLampBehind) * (x + 0.5f) / kLampTexSize;
+            const f32 across = kLampSide * (2.0f * (y + 0.5f) / kLampTexSize - 1.0f);
+            const bool edge = x == 0 || y == 0 || x == kLampTexSize - 1 || y == kLampTexSize - 1;
+            const f32 value = edge ? 0.0f : Cap(kLampBrightness * Beam(light, along, across)) / kSpotCap;
+            const u32 grey = (u32)(value * 255.0f + 0.5f);
+            pixels[(size_t)y * kLampTexSize + x] = grey | grey << 8 | grey << 16 | 0xFF000000u;
+        }
+    }
+    gRenderer->UploadTexture(gLampTexture, kLampTexSize, kLampTexSize, &pixels[0], RMIP_NONE);
+}
+} // namespace
+
+// A lamp's pool of light on what is drawn under it, for lamps without per pixel lighting (the Vita's CAR HEADLIGHTS and
+// brake lights, port/src/lights.cpp): pXyw, the corners of LampPoolCorners as the screen's x, y and 1 / depth; the
+// lamp's colour times its brightness over a headlight's. What is drawn is lit as the ambient light and this lamp's
+// would light it (LightVertex), the more so the darker the ambient, in one pass or two of RS_BLEND_LIGHT.
+void port_DrawLampPool(const f32* pXyw, f32 r, f32 g, f32 b)
+{
+    if (!gRenderer || (gAmbient[0] == 255.0f && gAmbient[1] == 255.0f && gAmbient[2] == 255.0f))
+    {
+        return;
+    }
+    if (gLampTextureOwner != gRenderer)
+    {
+        gLampTexture = gRenderer->CreateTexture();
+        gLampTextureOwner = gRenderer;
+        MakeLampTexture();
+    }
+    // At the texture's brightest: the ambient light a times 1 + light / a.
+    const f32 colour[3] = {r, g, b};
+    f32 more[3];
+    f32 most = 0.0f;
+    for (s32 c = 0; c < 3; c++)
+    {
+        const f32 a = (gAmbient[c] > 8.0f ? gAmbient[c] : 8.0f) / 255.0f;
+        more[c] = kSpotCap * colour[c] * gLightScale / a;
+        most = more[c] > most ? more[c] : most;
+    }
+    if (most < 1.0f / 255.0f)
+    {
+        return;
+    }
+    // Two passes for more than twice: (1 + s)^2 = 1 + more.
+    const s32 passes = most > 1.0f ? 2 : 1;
+    u32 rgba = 0xFF000000u;
+    for (s32 c = 0; c < 3; c++)
+    {
+        f32 s = passes == 1 ? more[c] : sqrtf(1.0f + more[c]) - 1.0f;
+        s = s > 1.0f ? 1.0f : s;
+        rgba |= (u32)(s * 255.0f + 0.5f) << (8 * c);
+    }
+    static const f32 kUv[4][2] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}};
+    static const s32 kOrder[6] = {0, 1, 2, 0, 2, 3};
+    RVertex tris[12];
+    for (s32 i = 0; i < 6 * passes; i++)
+    {
+        const s32 k = kOrder[i % 6];
+        RVertex& v = tris[i];
+        memset(&v, 0, sizeof(v));
+        v.x = pXyw[k * 3];
+        v.y = pXyw[k * 3 + 1];
+        v.rhw = pXyw[k * 3 + 2];
+        v.rgba = rgba;
+        v.u = kUv[k][0];
+        v.v = kUv[k][1];
+    }
+    gRenderer->DrawTriangles(tris, 6 * passes, gLampTexture, RS_BLEND_LIGHT | RS_FILTER_LINEAR);
+}
+
+// The world corners of a lamp's pool (port_DrawLampPool) at (x, y), shining along (dx, dy) for range blocks: x, y each,
+// behind it on the left, ahead on the left, ahead on the right, behind on the right.
+void port_LampPoolCorners(f32 x, f32 y, f32 dx, f32 dy, f32 range, f32* pCorners)
+{
+    const f32 k = range / kLampRange;
+    const f32 along[4] = {-kLampBehind, kLampRange, kLampRange, -kLampBehind};
+    const f32 across[4] = {-kLampSide, -kLampSide, kLampSide, kLampSide};
+    for (s32 i = 0; i < 4; i++)
+    {
+        pCorners[i * 2] = x + k * (along[i] * dx - across[i] * dy);
+        pCorners[i * 2 + 1] = y + k * (along[i] * dy + across[i] * dx);
+    }
+}
+
 GBH_EXPORT void GTA2_CC gbh_DrawQuad(s32 flags, STexture* pTexture, Vert* pVerts, s32 baseColour)
 {
     LogCall("DrawQuad", flags, pTexture, baseColour);

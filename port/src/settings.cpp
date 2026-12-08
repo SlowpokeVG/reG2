@@ -59,9 +59,10 @@ const Id kGameSettings[] = {kLanguage, kTextSpeed, kExplodingScores, kBlood,
 const s32 kNumGameSettings = sizeof(kGameSettings) / sizeof(kGameSettings[0]);
 #if defined(GTA2_PORT_SDL)
 #if defined(__vita__)
-// The Vita's renderer (port/vita/vgl_renderer.cpp) has no ambient occlusion or anti-aliasing.
+// The Vita's renderer (port/vita/vgl_renderer.cpp) has no per pixel lighting (5 frames a second at night), ambient
+// occlusion or anti-aliasing: its headlights are pools of light (port/src/lights.cpp), the other lights per vertex.
 const Id kGraphicsSettings[] = {kPreset,
-                                kLightingGroup, kPerPixelLighting, kShadows, kFireEffects, kHeadlights, kLightEffects, kBloom,
+                                kLightingGroup, kShadows, kFireEffects, kHeadlights, kLightEffects, kBloom,
                                 kImageGroup, kTrueColour, kTextureFilter};
 #else
 const Id kGraphicsSettings[] = {kPreset,
@@ -967,10 +968,15 @@ const s32 kEnhancedMsaa = 0;
 #else
 const s32 kEnhancedMsaa = 4;
 #endif
+#if defined(__vita__)
+const PresetValue kPresetValues[] = {{kTrueColour, {0, 1}}, {kBloom, {0, 2}},      {kTextureFilter, {0, 2}}, {kShadows, {0, 1}},
+                                     {kHeadlights, {0, 1}}, {kLightEffects, {0, 1}}, {kFireEffects, {0, 1}}};
+#else
 const PresetValue kPresetValues[] = {{kTrueColour, {0, 1}},   {kBloom, {0, 2}},        {kPerPixelLighting, {0, 1}},
                                      {kTextureFilter, {0, 2}}, {kAntiAliasing, {0, kEnhancedMsaa}}, {kShadows, {0, 1}},
                                      {kHeadlights, {0, 1}},    {kLightEffects, {0, 1}}, {kAmbientOcclusion, {0, 1}},
                                      {kFireEffects, {0, 1}}};
+#endif
 const s32 kNumPresetValues = sizeof(kPresetValues) / sizeof(kPresetValues[0]);
 
 // As the menu shows them: anti-aliasing at what the renderer can do, the others as their lines read them.
@@ -1159,7 +1165,7 @@ f32 SafeArea()
 
 Id Requirement(Id id)
 {
-#if defined(GTA2_PORT_SDL)
+#if defined(GTA2_PORT_SDL) && !defined(__vita__)
     if (id == kHeadlights || id == kLightEffects)
     {
         return kPerPixelLighting;
@@ -1511,7 +1517,12 @@ bool Range(Id id, s32* pMin, s32* pMax, s32* pValue)
 void ApplyRenderOptions()
 {
 #if defined(GTA2_PORT_SDL)
-    port_SetRenderOptions(Screen(kTrueColour) != 0, Clamp(Screen(kBloom), 0, kMaxBloom), Screen(kPerPixelLighting) != 0,
+#if defined(__vita__)
+    const bool perPixelLighting = false;
+#else
+    const bool perPixelLighting = Screen(kPerPixelLighting) != 0;
+#endif
+    port_SetRenderOptions(Screen(kTrueColour) != 0, Clamp(Screen(kBloom), 0, kMaxBloom), perPixelLighting,
                           kTextureFilterValues[TextureFilterIndex()], kMsaaValues[MsaaIndex()], Screen(kShadows) != 0);
 #endif
 }

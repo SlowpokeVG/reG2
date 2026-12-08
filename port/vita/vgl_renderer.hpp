@@ -1,10 +1,11 @@
 // The PS Vita's renderer on vitaGL, which turns OpenGL ES 2 calls and GLSL 1.00 shaders into the console's GXM ones. The
 // scene is drawn into a texture of the logical frame's shape at the screen's size, top row first as GLRenderer's, then
 // put on the screen.
-// Two scene programs: GLRenderer's faithful one, and an enhanced one within what vitaGL has (no multiple render targets,
-// no 3D textures): per pixel lighting with the lights near each batch (kShaderLights at most), soft-edged shadows, and
-// the bloom's mask in the scene's alpha (what additive draws add, cut by what is drawn over them). True colour and
-// trilinear filtering too; no ambient occlusion, MSAA, sharp bilinear or heat haze.
+// Scene programs as light as GLRenderer's faithful one, each where it is needed: the faithful one; it with the bloom's
+// mask in the scene's alpha (what additive draws add, cut by what is drawn over them: vitaGL has no multiple render
+// targets); soft-edged shadows. True colour and trilinear filtering too. No per pixel lighting: with 16 lights a pixel
+// it ran at 5 frames a second at night, and a whole scene drawn with one program of all the effects at 27 (the lamps are
+// pools of light instead, port/src/lights.cpp). No ambient occlusion, MSAA, sharp bilinear or heat haze.
 #pragma once
 
 #include "renderer.hpp"
@@ -55,9 +56,9 @@ class VGLRenderer : public IRenderer
     void SetSampleShift(f32) {}
     void SetOptions(const RenderOptions& options);
     s32 MaxSamples() const { return 0; }
-    // Every light: each batch takes those near it.
-    s32 MaxLights() const { return mLit.mId ? 256 : 0; }
-    const char* LightsError() const { return mLitError; }
+    // The lights are the game's, per vertex: as many as it has.
+    s32 MaxLights() const { return 256; }
+    const char* LightsError() const { return ""; }
     bool MsaaInTileMemory() const { return false; }
 
     // IRenderer
@@ -73,29 +74,21 @@ class VGLRenderer : public IRenderer
     u32 GetUploadCount() const { return mUploads; }
     u32 GetVertexCount() const { return mVertices; }
     const RenderOptions& Options() const { return mOptions; }
-    void SetLights(const RLight* pLights, s32 count, const f32* pAmbient, f32 unlitAmbient);
+    void SetLights(const RLight*, s32, const f32*, f32) {}
     void SetOcclusion(const u8*, s32, s32, s32, f32) {}
-
-    // The lights the enhanced scene program takes for one draw.
-    static const s32 kShaderLights = 16;
 
   private:
     // A scene program and its uniforms (-1 where it has none).
     struct SceneProgram
     {
         GLuint mId;
-        GLint mXform, mFlags, mTexSize, mAmbient, mLightCount, mLightPos, mLightCol, mLightDir;
+        GLint mXform, mFlags, mTexSize;
     };
 
     void Flush();
-    // The batch's count vertices drawn with the lights near them: in groups by the cells of their triangles' middles where
-    // more than kShaderLights reach the whole batch.
-    void DrawLit(s32 count);
-    // The lights reaching the box (left, top, right, bottom in world blocks) into pOut, the nearest kShaderLights; how many.
-    s32 SelectLights(const f32* pBox, u16* pOut);
-    void UploadLights(const u16* pIndices, s32 count);
     void BindTarget();
-    void ApplyState(u32 state);
+    // The batch's state with the scene program for it.
+    void ApplyState(u32 state, const SceneProgram* pProgram);
     void CreateTarget();
     void CreateBloomTargets();
     void UpdateTargetSize();
@@ -117,9 +110,9 @@ class VGLRenderer : public IRenderer
 
     GLuint mFbo, mFboTex, mDepth;
     SceneProgram mFaithful;
-    SceneProgram mLit;
-    const SceneProgram* mpScene; // the one drawing the scene
-    const char* mLitError;
+    SceneProgram mGlow;   // the faithful one with the bloom's mask
+    SceneProgram mShadow; // soft shadows
+    const SceneProgram* mpApplied; // the one ApplyState set up
     GLuint mBlit;
     GLint mUniGamma;
     GLuint mSamplerNearest, mSamplerLinear, mSamplerMip;
@@ -138,24 +131,11 @@ class VGLRenderer : public IRenderer
     s32 mBloomW, mBloomH;
     bool mBloomValid;
 
-    // Lights (SetLights) and the ambient light: 0 to 255, then how far it takes on the unlit colour.
-    std::vector<RLight> mLights;
-    f32 mAmbient[4];
-    u32 mLightsGeneration;
-    // What the enhanced program holds.
-    u32 mUploadedGeneration;
-    s32 mUploadedCount;
-    u16 mUploaded[kShaderLights];
-    // DrawLit's triangles in their groups.
-    std::vector<u32> mOrder;
-    std::vector<RVertex> mGrouped;
-
     std::vector<RVertex> mBatch;
     RTexture* mBatchTex;
     u32 mBatchState;
     u32 mAppliedState;
     bool mStateValid;
-    f32 mXform[4];
 
     f32 mOffsetX, mOffsetY;
     bool mSmoothMagnify;

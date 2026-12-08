@@ -7,17 +7,21 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
 - The Linux build's sources (the game, `port/src`, `port/compat`, the gbh layer) with a renderer of its own,
   `port/vita/vgl_renderer.cpp`, on [vitaGL](https://github.com/Rinnegatamante/vitaGL): OpenGL ES 2 calls and
   GLSL 1.00 shaders, which vitaGL turns into GXM ones (the shaders compiled at run time by vitaShaRK).
-- GLRenderer's faithful path for the original's look, and an enhanced one in what vitaGL has (no multiple render
-  targets, no 3D textures):
-  - PER PIXEL LIGHTING (with HEADLIGHTS and LIGHT EFFECTS): GLRenderer's lighting in the shader, with the lights near
-    each draw as uniforms (16 at most; a draw reaching more is split by squares of 2 blocks, each with its own).
+- GLRenderer's faithful path for the original's look, and enhancements in what the Vita's GPU and vitaGL have (no
+  multiple render targets, no 3D textures), each draw with the lightest program for it:
+  - No PER PIXEL LIGHTING: GLRenderer's lighting with 16 lights a pixel ran at 5 frames a second at night, and a scene
+    drawn wholly with one program of every effect at 27. The lights are the game's, per vertex.
+  - CAR HEADLIGHTS and brake lights (LIGHT EFFECTS' other lights per vertex) are pools of light
+    (`port_DrawLampPool`): a texture of gbh_api.cpp's Beam on a quad on the ground ahead of each lamp, drawn with the
+    sprites of its car's layer (`PortLights::DrawLamps`, from `MapRenderer::Draw`) as what is drawn times 1 + its light
+    over the ambient light, in one pass or two. The blocks drawn after them, above the car, keep their light off.
   - BLOOM: its mask in the scene's alpha, the blend keeping it (additive draws add their brightness, the others take
     it away where they cover), then GLRenderer's downsample, blur and compose.
-  - SOFT SHADOWS: the shadow's alpha blurred in the shader and drawn straight into the scene (overlaps darken twice, as
-    the original's).
+  - SOFT SHADOWS: the shadow's alpha blurred over 3 x 3 bilinear taps and drawn straight into the scene (overlaps
+    darken twice, as the original's).
   - TRUE COLOUR, and TRILINEAR filtering in place of anisotropic: vitaGL makes the mip levels (`glGenerateMipmap`).
   - No ambient occlusion, anti-aliasing, sharp bilinear or heat haze: the Vita's menus leave them out.
-  If a shader does not compile, the log says why and the game keeps the original's look.
+  If a shader does not compile, the log says why and the game goes without that effect.
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - The Vita's buttons are SDL's gamepad (the port's pad bindings); the front touch screen is the mouse in the menus.
   It has no triggers for a vehicle's accelerator and brake: CONTROLS' DRIVING puts them on the left stick's up and

@@ -3613,6 +3613,8 @@ void MapRenderer::Draw()
 #if defined(GTA2_PORT)
             // Port: FIRE SMOKE at this height, with the sprites, so that the blocks drawn next hide it as they do them.
             PortFireSmoke::DrawLayer(zLayer);
+            // Port: the Vita's lamps, on what is drawn so far at this height.
+            PortLights::DrawLamps(zLayer);
 #endif
         }
 
@@ -3742,5 +3744,6 @@ void MapRenderer::Draw()
     gSpriteRenderer->Draw(7);    // draw all sprites on the highest layer
 #if defined(GTA2_PORT)
     PortFireSmoke::DrawLayer(7);
+    PortLights::DrawLamps(7);
 #endif
 }
