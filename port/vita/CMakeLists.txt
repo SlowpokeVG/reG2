@@ -99,6 +99,9 @@ add_dependencies(gta2 reg2_commit)
 
 # vitaGL with its run-time GLSL compiler (vitaShaRK, which needs ur0:data/libshacccg.suprx on the console), and the
 # system modules it and SDL3 call.
+# vita-elf-create reads the main thread's stack size from this symbol (platform_vita.cpp), which nothing references:
+# --gc-sections would drop it, and the thread would get the default 256 KB.
+target_link_options(gta2 PRIVATE -Wl,--undefined=sceUserMainThreadStackSize)
 target_link_libraries(gta2 PRIVATE bink enet SDL3::SDL3-static
     vitaGL vitashark SceShaccCgExt mathneon taihen_stub_weak SceShaccCg_stub
     SceAppMgr_stub SceAppUtil_stub SceAudio_stub SceAudioIn_stub SceCommonDialog_stub SceCtrl_stub SceDisplay_stub

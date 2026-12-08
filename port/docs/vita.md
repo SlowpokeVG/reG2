@@ -64,6 +64,10 @@ the LiveArea images in `port/vita/sce_sys` from `port/resources/reg2_512.png`.
   unaligned addresses.
 - **Memory.** newlib's heap is 192 MB (`platform_vita.cpp`); vitaGL's pools take what is left but 16 MB for the
   system (`vglInitExtended`, `vgl_context.cpp`). The free memory before and after is in the log.
+- **Stack.** The main thread runs the game on 4 MB: WinMain's frame alone is 776 KB (clang inlines `test.cpp`'s test
+  functions and their objects into it). `vita-elf-create` takes the size from the `sceUserMainThreadStackSize`
+  symbol, which nothing references: the link keeps it with `--undefined`, else `--gc-sections` drops it and the
+  thread gets the default 256 KB (the first run's crash, a stack overflow in WinMain).
 - **Clocks.** 444 MHz CPU, 222 MHz bus and GPU, 166 MHz GPU crossbar, as most Vita ports.
 - **Frame pacing.** VSYNC on: `vglSwapBuffers` waits for the 59.94 Hz refresh, and the frame loop paces by it
   (`port_SwapRefreshNs`).

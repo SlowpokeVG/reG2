@@ -14,8 +14,9 @@
 // newlib's heap: the game, its data and the port's buffers. vitaGL's pools are taken from what is left
 // (vgl_context.cpp), less what it leaves the system.
 extern "C" int _newlib_heap_size_user = 192 * 1024 * 1024;
-// The main thread's stack: the game has large locals.
-extern "C" unsigned int sceUserMainThreadStackSize = 2 * 1024 * 1024;
+// The main thread's stack, which runs the game: WinMain's frame alone is 776 KB (clang inlines test.cpp's test
+// functions and their objects into it), Start_NetworkGame's 129 KB. vita-elf-create reads it (CMakeLists.txt).
+extern "C" unsigned int sceUserMainThreadStackSize = 4 * 1024 * 1024;
 
 namespace
 {
