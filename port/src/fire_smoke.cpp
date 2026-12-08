@@ -724,6 +724,9 @@ void Update(bool smoke)
 
 void DrawLayer(s32 layer)
 {
+#if defined(__vita__)
+    PortFrameLoop::TimeScope time(PortFrameLoop::kTimeFire);
+#endif
     static bool sEmberTexture;
     static bool sSmoke;
     PortShotFlash::DrawLayer(layer); // with the same layers, whatever FIRE EFFECTS is set to

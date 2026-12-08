@@ -66,6 +66,27 @@ void Reset();
 // SHOW FPS: the frames drawn per second, at the top right, under the health.
 void DrawFps();
 
+#if defined(__vita__)
+// The Vita's SHOW FPS lines: the time of a part of the draw in the scope (FIRE: fire, smoke and shot flashes; LAMP: the
+// car lights), summed, only while SHOW FPS is on.
+enum TimeSlot
+{
+    kTimeFire,
+    kTimeLamps,
+    kTimeSlots,
+};
+class TimeScope
+{
+  public:
+    explicit TimeScope(TimeSlot slot);
+    ~TimeScope();
+
+  private:
+    TimeSlot mSlot;
+    unsigned long long mStart;
+};
+#endif
+
 // The FRAME LIMIT setting changed.
 void ApplySettings();
 } // namespace PortFrameLoop

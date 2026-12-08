@@ -1,5 +1,6 @@
 #include "vgl_renderer.hpp"
 #include <SDL3/SDL_log.h>
+#include <psp2/kernel/processmgr.h>
 #include <algorithm>
 #include <math.h>
 #include <stddef.h>
@@ -11,9 +12,10 @@
 // varyings (Cg makes them uniforms), no out parameters, no array constructors, no names of Cg's functions (lit).
 namespace
 {
-// GLRenderer's faithful shaders: the vertex positions in logical pixels with 1/w, the D3D pixel centre offset, the
-// alpha test and the texture times the vertex colour. uXform: 2 / the logical size, the offset. uFlags: the alpha
-// test, the texture.
+// GLRenderer's faithful shaders: the vertex positions in logical pixels with 1/w, the D3D pixel centre offset and the
+// texture times the vertex colour. uXform: 2 / the logical size, the offset. No alpha test (the game never asks for
+// one) and no branch for an untextured draw (Flush binds a white texel): a discard anywhere in a program turns off the
+// PowerVR's hidden surface removal for every draw with it.
 const char* kSceneVS =
     "attribute vec3 aPos;\n"
     "attribute vec4 aCol;\n"
@@ -33,14 +35,11 @@ const char* kSceneVS =
 const char* kSceneFS =
     "precision highp float;\n"
     "uniform sampler2D uTex;\n"
-    "uniform vec4 uFlags;\n"
     "varying vec4 vCol;\n"
     "varying vec2 vUV;\n"
     "void main()\n"
     "{\n"
-    "    vec4 tc = uFlags.y > 0.5 ? texture2D(uTex, vUV) : vec4(1.0);\n"
-    "    if (uFlags.x > 0.5 && tc.a < 0.5) discard;\n"
-    "    gl_FragColor = tc * vCol;\n"
+    "    gl_FragColor = texture2D(uTex, vUV) * vCol;\n"
     "}\n";
 
 // kSceneFS with the bloom's mask as the alpha written (uFlags.z: 0 an opaque draw's none, 1 the blend's, 2 an additive
@@ -53,9 +52,7 @@ const char* kGlowFS =
     "varying vec2 vUV;\n"
     "void main()\n"
     "{\n"
-    "    vec4 tc = uFlags.y > 0.5 ? texture2D(uTex, vUV) : vec4(1.0);\n"
-    "    if (uFlags.x > 0.5 && tc.a < 0.5) discard;\n"
-    "    vec4 o = tc * vCol;\n"
+    "    vec4 o = texture2D(uTex, vUV) * vCol;\n"
     "    if (uFlags.z > 1.5) o.a = max(o.r, max(o.g, o.b));\n"
     "    else if (uFlags.z < 0.5) o.a = 0.0;\n"
     "    gl_FragColor = o;\n"
@@ -385,7 +382,57 @@ void Dilate(const u32* pSrc, s32 w, s32 h, std::vector<u32>& out)
         sFilled.swap(sNext);
     }
 }
+
+// SHOW FPS's times of the calls into vitaGL (VGLRenderer::SetTiming), in microseconds: all of them, POST's (the bloom
+// and the frame's last copy), the scene's longest single call since the last read. Only the outermost of nested calls
+// counts; no clock is read while timing is off.
+bool sTiming;
+s32 sTimingDepth;
+SceUInt64 sGlUs, sPostUs, sGlMaxUs;
+
+class GLTime
+{
+  public:
+    explicit GLTime(bool post = false) : mStart(sTimingDepth++ == 0 && sTiming ? sceKernelGetProcessTimeWide() : 0), mPost(post)
+    {
+    }
+    ~GLTime()
+    {
+        sTimingDepth--;
+        if (!mStart)
+        {
+            return;
+        }
+        const SceUInt64 us = sceKernelGetProcessTimeWide() - mStart;
+        sGlUs += us;
+        if (mPost)
+        {
+            sPostUs += us;
+        }
+        else if (us > sGlMaxUs)
+        {
+            sGlMaxUs = us;
+        }
+    }
+
+  private:
+    SceUInt64 mStart;
+    bool mPost;
+};
 } // namespace
+
+void VGLRenderer::SetTiming(bool on)
+{
+    sTiming = on;
+}
+
+void VGLRenderer::ReadTimes(unsigned long long* pGlUs, unsigned long long* pPostUs, unsigned long long* pMaxUs)
+{
+    *pGlUs = sGlUs;
+    *pPostUs = sPostUs;
+    *pMaxUs = sGlMaxUs;
+    sGlMaxUs = 0;
+}
 
 VGLRenderer::VGLRenderer()
     : mReady(false), mLogicalW(640), mLogicalH(480), mTargetW(640), mTargetH(480), mDrawableW(kScreenW), mDrawableH(kScreenH),
@@ -520,8 +567,8 @@ bool VGLRenderer::Init(void* (*)(const char*), const char** ppError)
     glGenRenderbuffers(1, &mDepth);
     if (mCompose)
     {
-        glGenFramebuffers(2, mBloomFbo);
-        glGenTextures(2, mBloomTex);
+        glGenFramebuffers(3, mBloomFbo);
+        glGenTextures(3, mBloomTex);
     }
     mReady = true;
     UpdateTargetSize();
@@ -539,7 +586,7 @@ void VGLRenderer::Shutdown()
     {
         return;
     }
-    const GLuint textures[6] = {mFboTex, mWhiteTex, mSurfaceTex, mImageTex, mBloomTex[0], mBloomTex[1]};
+    const GLuint textures[7] = {mFboTex, mWhiteTex, mSurfaceTex, mImageTex, mBloomTex[0], mBloomTex[1], mBloomTex[2]};
     for (GLuint t : textures)
     {
         if (t)
@@ -547,7 +594,7 @@ void VGLRenderer::Shutdown()
             glDeleteTextures(1, &t);
         }
     }
-    const GLuint framebuffers[3] = {mFbo, mBloomFbo[0], mBloomFbo[1]};
+    const GLuint framebuffers[4] = {mFbo, mBloomFbo[0], mBloomFbo[1], mBloomFbo[2]};
     for (GLuint f : framebuffers)
     {
         if (f)
@@ -658,7 +705,9 @@ void VGLRenderer::CreateTarget()
     mStateValid = false;
 }
 
-// A quarter of the scene's size a side, twice: the blur goes from one to the other and back.
+// A quarter of the scene's size a side, three times: the downsample, the horizontal blur, the vertical one. Each its own
+// target, drawn once a frame: vitaGL gives a framebuffer one scene a frame, and a second one waits for the GPU to finish
+// the first (the bloom's whole cost was that wait).
 void VGLRenderer::CreateBloomTargets()
 {
     mBloomValid = false;
@@ -668,7 +717,7 @@ void VGLRenderer::CreateBloomTargets()
     }
     mBloomW = (mTargetW + 3) / 4;
     mBloomH = (mTargetH + 3) / 4;
-    for (int i = 0; i < 2; i++)
+    for (int i = 0; i < 3; i++)
     {
         glBindTexture(GL_TEXTURE_2D, mBloomTex[i]);
         TextureParameters();
@@ -718,6 +767,7 @@ void VGLRenderer::Clear(u8 r, u8 g, u8 b, s32 left, s32 top, s32 right, s32 bott
     {
         return;
     }
+    GLTime time;
     Flush();
     BindTarget();
     const bool full = (left == 0 && top == 0 && right == 0 && bottom == 0) ||
@@ -749,6 +799,7 @@ void VGLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32
     {
         return;
     }
+    GLTime time;
     if (pTex == mBatchTex)
     {
         Flush();
@@ -807,6 +858,7 @@ void VGLRenderer::FreeTexture(RTexture* pTex)
     {
         return;
     }
+    GLTime time;
     if (pTex == mBatchTex)
     {
         Flush();
@@ -835,6 +887,7 @@ void VGLRenderer::SetClipRect(f32 left, f32 top, f32 right, f32 bottom)
     {
         return;
     }
+    GLTime time;
     Flush();
     mClipping = left > 0 || top > 0 || right < mLogicalW || bottom < mLogicalH;
     mClip[0] = left;
@@ -954,6 +1007,7 @@ void VGLRenderer::Flush()
         mBatchCount = 0;
         return;
     }
+    GLTime time;
     if (!mStateValid)
     {
         BindTarget();
@@ -971,7 +1025,7 @@ void VGLRenderer::Flush()
             }
         }
     }
-    glBindTexture(GL_TEXTURE_2D, mBatchTex ? mBatchTex->mId : mWhiteTex);
+    glBindTexture(GL_TEXTURE_2D, mBatchTex && !(mBatchState & RS_NO_TEXTURE) ? mBatchTex->mId : mWhiteTex);
     // PIXELATED: blocks of texels, but for the lamps' smooth pools of light.
     const bool pixelated = mOptions.mTextureFilter == 3 && !mSmoothMagnify && !(mBatchState & RS_BLEND_LIGHT);
     u32 state = pixelated ? mBatchState & ~RS_FILTER_LINEAR : mBatchState;
@@ -1036,6 +1090,7 @@ void VGLRenderer::CompositeSurface(const u16* pPixels, s32 pitchBytes, s32 width
     {
         return;
     }
+    GLTime time;
     Flush();
     mSurfaceRgba.resize((size_t)width * height);
     for (s32 y = 0; y < height; y++)
@@ -1066,6 +1121,7 @@ void VGLRenderer::FinishFrame()
     {
         return;
     }
+    GLTime time(true);
     Flush();
     // A clip left set must not cut the next frame's clear, nor the bloom's passes.
     mClipping = false;
@@ -1085,7 +1141,7 @@ void VGLRenderer::FinishFrame()
     glUseProgram(mBlur);
     glUniform4f(mUniBlurStep, 1.0f / mBloomW, 0.0f, 0.0f, 0.0f);
     DrawQuad(mBlur, mBloomTex[0], 0.0f, 1.0f, false, true);
-    glBindFramebuffer(GL_FRAMEBUFFER, mBloomFbo[0]);
+    glBindFramebuffer(GL_FRAMEBUFFER, mBloomFbo[2]);
     glUniform4f(mUniBlurStep, 0.0f, 1.0f / mBloomH, 0.0f, 0.0f);
     DrawQuad(mBlur, mBloomTex[1], 0.0f, 1.0f, false, true);
     mBloomValid = true;
@@ -1120,6 +1176,7 @@ void VGLRenderer::Present(s32 drawableW, s32 drawableH)
     {
         return;
     }
+    GLTime time(true);
     Flush();
     Scissor(false, 0, 0, 0, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -1137,7 +1194,7 @@ void VGLRenderer::Present(s32 drawableW, s32 drawableH)
         glUseProgram(add ? mAdd : mCompose);
         glUniform4f(add ? mUniAddBloom : mUniComposeGamma, mGamma[0], mGamma[1], mGamma[2], mOptions.mBloom * 2.0f);
         glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, mBloomTex[0]);
+        glBindTexture(GL_TEXTURE_2D, mBloomTex[2]);
         glBindSampler(1, mSamplerLinear);
         DrawQuad(add ? mAdd : mCompose, mFboTex, 1.0f, 0.0f, false, !exact);
     }

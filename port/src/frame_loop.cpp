@@ -29,7 +29,9 @@ void port_PresentContent(unsigned long long gameNs);
 unsigned long long port_SwapRefreshNs();
 void port_PresentAgain();
 #if defined(__vita__)
-void port_FrameCounters(unsigned long long* pSwapNs, u32* pDrawCalls, u32* pBlendSwitches);
+void port_FrameCounters(unsigned long long* pSwapNs, unsigned long long* pGlUs, unsigned long long* pPostUs,
+                        unsigned long long* pMaxUs, u32* pDrawCalls, u32* pBlendSwitches);
+void port_SetFrameTiming(bool on);
 #endif
 #else
 namespace
@@ -116,12 +118,30 @@ u32 sFpsDraws;
 unsigned long long sFpsStart;
 u32 sFps;
 #if defined(__vita__)
-// SHOW FPS's lines below it on the Vita, per frame drawn over the same half second: milliseconds of logic steps, of the
-// draw's own work (DrawAndFlip without the swap), of the wait in the swap for the GPU and the screen; draw calls and
-// changes of blending.
-unsigned long long sLogicStart, sLogicNs, sDrawStart, sDrawNs, sSwapNs;
+// SHOW FPS's lines below it on the Vita, per frame drawn over the same half second, in milliseconds: LOGIC the logic
+// steps; DRAW the draw's own work (DrawAndFlip without the swap), with GL the calls into vitaGL in it, GLMAX the longest
+// single call of the scene's over the half second, POST the bloom and the last copy (in GL), FIRE and LAMP their parts
+// (TimeScope, their own calls into vitaGL with them); WAIT the swap's wait for the GPU and the screen. Then draw calls and
+// changes of blending a frame. Short lines: the pause menu's box covers the screen's middle.
+enum
+{
+    kLineLogic,
+    kLineDraw,
+    kLineGl,
+    kLineGlMax,
+    kLinePost,
+    kLineFire,
+    kLineLamp,
+    kLineWait,
+    kLineCalls,
+    kLineBlends,
+    kLines,
+};
+bool sTiming;
+unsigned long long sLogicStart, sLogicNs, sDrawStart, sDrawNs, sSwapNs, sGlUs, sPostUs;
+unsigned long long sSlotNs[kTimeSlots];
 u32 sDrawCalls, sBlendSwitches;
-wchar_t sTimes[3][32];
+wchar_t sTimes[kLines][20];
 #endif
 
 bool Original()
@@ -453,6 +473,8 @@ void BeginDraw()
 {
 #if defined(__vita__)
     sDrawStart = port_NowNs();
+    sTiming = PortSettings::ShowFps();
+    port_SetFrameTiming(sTiming);
 #endif
     sInDraw = true;
     sDrawSteps = sStepsSinceDraw;
@@ -486,20 +508,29 @@ void EndDraw()
     {
         sFps = sFpsStart ? static_cast<u32>(sFpsDraws * 1e9 / (now - sFpsStart) + 0.5) : 0;
 #if defined(__vita__)
-        unsigned long long swapNs;
+        unsigned long long swapNs, glUs, postUs, maxUs;
         u32 drawCalls, blendSwitches;
-        port_FrameCounters(&swapNs, &drawCalls, &blendSwitches);
+        port_FrameCounters(&swapNs, &glUs, &postUs, &maxUs, &drawCalls, &blendSwitches);
         const f64 ms = 1e6 * (sFpsDraws ? sFpsDraws : 1);
         const f64 wait = (swapNs - sSwapNs) / ms;
         const f64 draw = sDrawNs / ms - wait;
-        swprintf(sTimes[0], L"LOGIC %.1f DRAW %.1f", sLogicNs / ms, draw > 0.0 ? draw : 0.0);
-        swprintf(sTimes[1], L"WAIT %.1f", wait);
-        swprintf(sTimes[2], L"CALLS %u BLENDS %u", static_cast<u32>((drawCalls - sDrawCalls) * 1e6 / ms + 0.5),
-                 static_cast<u32>((blendSwitches - sBlendSwitches) * 1e6 / ms + 0.5));
+        swprintf(sTimes[kLineLogic], L"LOGIC %.1f", sLogicNs / ms);
+        swprintf(sTimes[kLineDraw], L"DRAW %.1f", draw > 0.0 ? draw : 0.0);
+        swprintf(sTimes[kLineGl], L"GL %.1f", (glUs - sGlUs) * 1e3 / ms);
+        swprintf(sTimes[kLineGlMax], L"GLMAX %.1f", maxUs / 1e3);
+        swprintf(sTimes[kLinePost], L"POST %.1f", (postUs - sPostUs) * 1e3 / ms);
+        swprintf(sTimes[kLineFire], L"FIRE %.1f", sSlotNs[kTimeFire] / ms);
+        swprintf(sTimes[kLineLamp], L"LAMP %.1f", sSlotNs[kTimeLamps] / ms);
+        swprintf(sTimes[kLineWait], L"WAIT %.1f", wait);
+        swprintf(sTimes[kLineCalls], L"CALLS %u", static_cast<u32>((drawCalls - sDrawCalls) * 1e6 / ms + 0.5));
+        swprintf(sTimes[kLineBlends], L"BLENDS %u", static_cast<u32>((blendSwitches - sBlendSwitches) * 1e6 / ms + 0.5));
         sSwapNs = swapNs;
+        sGlUs = glUs;
+        sPostUs = postUs;
         sDrawCalls = drawCalls;
         sBlendSwitches = blendSwitches;
         sLogicNs = sDrawNs = 0;
+        memset(sSlotNs, 0, sizeof(sSlotNs));
 #endif
         sFpsStart = now;
         sFpsDraws = 0;
@@ -517,7 +548,7 @@ void DrawFps()
     // Clear of the briefs along the bottom and of the power-ups' icons lower on the right.
     DrawStringScaled(text, Fix16(636 - Frontend::GetMaxTextWidth(text, gDebugFont)), Fix16(48), gDebugFont);
 #if defined(__vita__)
-    for (s32 i = 0; i < 3; i++)
+    for (s32 i = 0; i < kLines; i++)
     {
         if (sTimes[i][0])
         {
@@ -526,6 +557,20 @@ void DrawFps()
     }
 #endif
 }
+
+#if defined(__vita__)
+TimeScope::TimeScope(TimeSlot slot) : mSlot(slot), mStart(sTiming ? port_NowNs() : 0)
+{
+}
+
+TimeScope::~TimeScope()
+{
+    if (mStart)
+    {
+        sSlotNs[mSlot] += port_NowNs() - mStart;
+    }
+}
+#endif
 
 u32 StepsBeforeDraw()
 {

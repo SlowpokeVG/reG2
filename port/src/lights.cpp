@@ -352,6 +352,7 @@ void SmokeLights(f32 scale)
 void Submit(s32 min_x, s32 min_y, s32 max_x, s32 max_y)
 {
 #if defined(__vita__)
+    PortFrameLoop::TimeScope time(PortFrameLoop::kTimeLamps);
     sNumLamps = 0;
 #endif
     const bool headlights = PortSettings::Headlights();
@@ -434,6 +435,7 @@ void Submit(s32 min_x, s32 min_y, s32 max_x, s32 max_y)
 void DrawLamps(s32 layer)
 {
 #if defined(__vita__)
+    PortFrameLoop::TimeScope time(PortFrameLoop::kTimeLamps);
     const Camera* pCam = gViewCamera;
     if (pCam)
     {

@@ -75,6 +75,10 @@ class VGLRenderer : public IRenderer
     u32 GetVertexCount() const { return mVertices; }
     // Changes of the blending between draws: vitaGL patches the program's fragment shader again for each.
     u32 GetBlendSwitchCount() const { return mBlendSwitches; }
+    // SHOW FPS: whether to time the calls into vitaGL, and the microseconds spent in them so far: all, the bloom's and
+    // the frame's last copy's (both in all too), the longest single call of the scene's since the last read.
+    void SetTiming(bool on);
+    void ReadTimes(unsigned long long* pGlUs, unsigned long long* pPostUs, unsigned long long* pMaxUs);
     const RenderOptions& Options() const { return mOptions; }
     void SetLights(const RLight*, s32, const f32*, f32) {}
     void SetOcclusion(const u8*, s32, s32, s32, f32) {}
@@ -142,7 +146,7 @@ class VGLRenderer : public IRenderer
     GLint mUniDownTexel, mUniBlurStep, mUniComposeGamma;
     GLuint mAdd; // mCompose without the gamma, 0 if it did not compile
     GLint mUniAddBloom;
-    GLuint mBloomFbo[2], mBloomTex[2];
+    GLuint mBloomFbo[3], mBloomTex[3];
     s32 mBloomW, mBloomH;
     bool mBloomValid;
 

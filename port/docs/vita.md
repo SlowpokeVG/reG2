@@ -17,7 +17,8 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
     over the ambient light, in one pass or two. The blocks drawn after them, above the car, keep their light off.
   - BLOOM: its mask in the scene's alpha, the blend keeping it (additive draws add their brightness, the others take
     it away where they cover), then GLRenderer's downsample, blur and compose, the blur's 9 taps as 5 bilinear ones and
-    every tap's coordinates from the vertex shader (the SGX fetches those ahead).
+    every tap's coordinates from the vertex shader (the SGX fetches those ahead). Each pass draws into a target of its
+    own: vitaGL gives a framebuffer one scene a frame, and a second one waits there for the GPU to finish the first.
   - FIRE EFFECTS: half the smoke's wisps, each as opaque as two over each other, and each quad cut to its frame's
     texels, for half the overdraw or less; no heat haze.
   - SOFT SHADOWS: the shadow's alpha blurred over 3 x 3 bilinear taps and drawn straight into the scene (overlaps
@@ -27,9 +28,22 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   If a shader does not compile, the log says why and the game goes without that effect.
 - The batch is sent with only what the programs read of a vertex (24 bytes, not RVertex's 52): vitaGL copies a draw's
   whole stride. The frame goes to the screen without `pow` while the gamma is 1.
-- SHOW FPS adds the frame's time under the rate, per frame over the same half second: LOGIC (the game's steps), DRAW
-  (the rest of the CPU's work on the frame, vitaGL's included), WAIT (in the swap, for the GPU and the screen), the
-  draw calls and the changes of blending between them (vitaGL patches the fragment program again for each).
+- The scene's shaders have no alpha test (the game asks for none) and no branch for untextured draws (a white texel
+  instead): a `discard` in a program turns off the PowerVR's hidden surface removal for all its draws.
+- The GPU's command rings (VDM, vertex, fragment) are twice sceGxm's defaults: when one is full the CPU waits inside
+  a draw call.
+- SHOW FPS adds the frame's time under the rate, in milliseconds a frame over the same half second, a short line each
+  (the pause menu covers the screen's middle):
+  - LOGIC: the game's steps.
+  - DRAW: the rest of the CPU's work on the frame, all of the following but WAIT included.
+  - GL: in the calls into vitaGL. GLMAX: the scene's longest single call over the half second (a draw call that
+    waited for the GPU). POST: the bloom and the frame's last copy, in GL.
+  - FIRE: fire, smoke and shot flashes (`PortFireSmoke::DrawLayer`); LAMP: the car lights (`PortLights::Submit` and
+    `DrawLamps`). Their own calls into vitaGL are in GL as well.
+  - WAIT: in the swap, for the GPU and the screen.
+  - CALLS and BLENDS: draw calls, and changes of blending between them (vitaGL patches the fragment program again for
+    each).
+  The timers read the clock only while SHOW FPS is on.
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - The Vita's buttons are SDL's gamepad (the port's pad bindings). No touch: both panels are off
   (`SDL_HINT_VITA_ENABLE_FRONT_TOUCH` and `_BACK_TOUCH`), as the front screen would be the mouse, which aims and fires.

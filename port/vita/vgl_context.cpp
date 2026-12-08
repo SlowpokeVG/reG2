@@ -4,6 +4,7 @@
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_messagebox.h>
 #include <psp2/common_dialog.h>
+#include <psp2/gxm.h>
 #include <psp2/kernel/sysmem.h>
 #include <psp2/message_dialog.h>
 #include <vitaGL.h>
@@ -54,6 +55,11 @@ IGLContext* CreateGLContext(SDL_Window*, const char** ppError)
         // vitaGL's pools from the memory left after newlib's heap (platform_vita.cpp), less 16 MB for the system's
         // own allocations (sound, the shader compiler); no MSAA. It returns whether it fell back to a smaller screen
         // size, not whether it started (GL_FALSE when all went well: the second run's "could not start").
+        // The GPU's command rings at twice sceGxm's defaults (2.6 MB more): when one fills, the CPU waits inside a
+        // draw call for the GPU to free it, and a frame of fire and smoke has thousands of small draws.
+        vglSetVDMBufferSize(2 * SCE_GXM_DEFAULT_VDM_RING_BUFFER_SIZE);
+        vglSetVertexBufferSize(2 * SCE_GXM_DEFAULT_VERTEX_RING_BUFFER_SIZE);
+        vglSetFragmentBufferSize(2 * SCE_GXM_DEFAULT_FRAGMENT_RING_BUFFER_SIZE);
         if (vglInitExtended(0, kScreenW, kScreenH, 16 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE))
         {
             SDL_Log("vitaGL: the screen is smaller than %dx%d", kScreenW, kScreenH);

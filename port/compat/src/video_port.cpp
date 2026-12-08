@@ -163,12 +163,29 @@ unsigned long long port_SwapRefreshNs()
 }
 
 #if defined(__vita__)
-// The Vita's SHOW FPS (src/frame_loop.cpp): nanoseconds spent in the swap so far, draw calls and changes of blending.
-void port_FrameCounters(unsigned long long* pSwapNs, u32* pDrawCalls, u32* pBlendSwitches)
+// The Vita's SHOW FPS (src/frame_loop.cpp): nanoseconds spent in the swap so far, microseconds in the calls into vitaGL
+// (all, the bloom's and the last copy's, the longest of the scene's since the last read), draw calls and changes of
+// blending.
+void port_FrameCounters(unsigned long long* pSwapNs, unsigned long long* pGlUs, unsigned long long* pPostUs,
+                        unsigned long long* pMaxUs, u32* pDrawCalls, u32* pBlendSwitches)
 {
     *pSwapNs = sVidSystem ? static_cast<unsigned long long>(sVidSystem->SwapSeconds() * 1e9) : 0;
+    *pGlUs = *pPostUs = *pMaxUs = 0;
+    if (sVidSystem)
+    {
+        sVidSystem->Renderer().ReadTimes(pGlUs, pPostUs, pMaxUs);
+    }
     *pDrawCalls = sVidSystem ? sVidSystem->Renderer().GetDrawCallCount() : 0;
     *pBlendSwitches = sVidSystem ? sVidSystem->Renderer().GetBlendSwitchCount() : 0;
+}
+
+// Whether SHOW FPS is on: the calls into vitaGL are timed only then.
+void port_SetFrameTiming(bool on)
+{
+    if (sVidSystem)
+    {
+        sVidSystem->Renderer().SetTiming(on);
+    }
 }
 #endif
 
