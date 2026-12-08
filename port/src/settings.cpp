@@ -71,6 +71,10 @@ const Id kDisplaySettings[] = {kScreenGroup, kFrameLimit, kShowFps, kViewGroup, 
 const Id kDisplaySettings[] = {kScreenGroup, kVsync, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera,
                                kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin, kMinimapOnly,
                                kTouchGroup, kTouchControls, kTouchSize, kTouchOpacity};
+#elif defined(__vita__)
+// The Vita: always its whole screen at its refresh, which has no overscan to keep clear.
+const Id kDisplaySettings[] = {kScreenGroup, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale,
+                               kMinimap, kMinimapSkin, kMinimapOnly};
 #else
 const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kDisplayMode, kVsync, kFrameLimit, kShowFps,
                                kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin,
@@ -83,7 +87,8 @@ const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kFrameLimit, kShowFps,
 #endif
 const s32 kNumGraphicsSettings = sizeof(kGraphicsSettings) / sizeof(kGraphicsSettings[0]);
 const s32 kNumDisplaySettings = sizeof(kDisplaySettings) / sizeof(kDisplaySettings[0]);
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+// No OpenAL there for 3D sound.
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(__vita__)
 const Id kSoundSettings[] = {kSfxVolume, kMusicVolume};
 #else
 const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, k3dSound};
@@ -519,6 +524,8 @@ const Translation kTranslations[] = {
     {L"DEFAULT KEYS", NULL, {L"CONTROLES PAR DEFAUT", L"STANDARDSTEUERUNG", L"COMANDI PREDEFINITI", L"CONTROLES PREDETERMINADOS"}},
     {L"KEYBOARD", NULL, {L"CLAVIER", L"TASTATUR", L"TASTIERA", L"TECLADO"}},
     {L"GAMEPAD", NULL, {L"MANETTE", L"GAMEPAD", L"GAMEPAD", L"MANDO"}},
+    {L"BUTTONS", NULL, {L"BOUTONS", L"TASTEN", L"PULSANTI", L"BOTONES"}},
+    {L"DEFAULT BUTTONS", NULL, {L"BOUTONS PAR DEFAUT", L"STANDARDTASTEN", L"PULSANTI PREDEFINITI", L"BOTONES PREDETERMINADOS"}},
     {L"ALTERNATE", NULL, {L"SECONDAIRE", L"ALTERNATIV", L"ALTERNATIVO", L"ALTERNATIVA"}},
     {L"MOUSE", NULL, {L"SOURIS", L"MAUS", L"MOUSE", L"RATÓN"}},
     {L"WHEEL", NULL, {L"MOLETTE", L"RAD", L"ROTELLA", L"RUEDA"}},

@@ -476,7 +476,12 @@ bool port_ControlHeld(int control)
 
 bool port_PadMode()
 {
+#if defined(__vita__)
+    // The Vita's buttons are its only keys: the touch screen, the mouse in the menus, leaves their hints.
+    return true;
+#else
     return sMode == kPadMode;
+#endif
 }
 
 SDL_Gamepad* port_ActivePad()

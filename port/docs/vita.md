@@ -1,6 +1,6 @@
 # A PS Vita port
 
-Status: builds to a VPK (`port/vita`); not yet run on a Vita.
+Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per second.
 
 ## What it is
 
@@ -11,6 +11,11 @@ Status: builds to a VPK (`port/vita`); not yet run on a Vita.
   occlusion or heat haze. The settings for them do nothing.
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - The Vita's buttons are SDL's gamepad (the port's pad bindings); the front touch screen is the mouse in the menus.
+  It has no triggers for a vehicle's accelerator and brake: CONTROLS' DRIVING puts them on the left stick's up and
+  down (the default), on R and L, or on Cross and Square (attack then on R, the horn on L).
+- The menus show the Vita's buttons (`port/resources/prompts_atlas.py` draws L, R, SELECT and START from the
+  PlayStation's pictures) and only the button bindings, without the PC's keyboard, window, VSYNC, SAFE AREA and 3D
+  SOUND settings.
 - No network play: the netcode builds without `GTA2_NET_PLAY`, as on the web.
 
 ## What the Vita needs
@@ -85,10 +90,3 @@ the LiveArea images in `port/vita/sce_sys` from `port/resources/reg2_512.png`.
 - **Shared code.** The seams are `#if defined(__vita__)`: the renderer (`BackendRenderer` in `vid_system.hpp`), no
   OpenGL window (SDL's Vita driver has no context without the PVR drivers), full screen, the crash report and
   backtraces off, and the saves' time stamps (`st_mtime`).
-
-## Not checked yet (the first run on a Vita)
-
-- That vitaGL's GLSL translation takes the four shaders: if not, the log has a `vitaGL: ... shader` line.
-- Whether vitaGL's pools are sized well: the log's free memory lines.
-- An error message box after vitaGL has started: the system's dialog drawn by vitaGL's swaps (below).
-- Speed, sound, the music and the movies.

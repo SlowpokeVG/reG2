@@ -115,8 +115,13 @@ const wchar_t* const kControlNames[kNumControls] = {L"FORWARD", L"BACKWARD", L"L
                                                     L"JUMP OR BRAKE", L"PREVIOUS WEAPON", L"NEXT WEAPON", L"HORN OR TAUNT",
                                                     L"LOOK AROUND", L"SPECIAL 3", L"SCORES", L"PREVIOUS STATION",
                                                     L"NEXT STATION"};
-// Pad binding codes (compat/src/pad.cpp): buttons 0 to 11, then the stick and d-pad directions.
+// Pad binding codes (compat/src/pad.cpp): buttons 0 to 11, then the stick and d-pad directions. The Vita has no stick
+// buttons or triggers.
+#if defined(__vita__)
+const wchar_t* const kPadButtonNames[12] = {L"CROSS", L"CIRCLE", L"SQUARE", L"TRIANGLE", L"L", L"R", L"SELECT", L"START", L"L3", L"R3", L"LT", L"RT"};
+#else
 const wchar_t* const kPadButtonNames[12] = {L"A", L"B", L"X", L"Y", L"LB", L"RB", L"BACK", L"START", L"L3", L"R3", L"LT", L"RT"};
+#endif
 const s32 kPadB = 1;
 const s32 kPadBack = 6;
 const s32 kPadLeft = 224;
@@ -127,20 +132,35 @@ const s32 kPadDown = 227;
 const s32 kMouseCode = 0x100;
 const s32 kWheelUpCode = 0x110;
 
-// A binding's columns, KEYBOARD alone without SDL.
+// A binding's columns, the first kColumns shown: KEYBOARD alone without SDL, the buttons alone on the Vita.
 enum Column
 {
+#if defined(__vita__)
+    kPadColumn,
+    kKeyColumn,
+    kAltColumn,
+#else
     kKeyColumn,
     kAltColumn,
     kPadColumn,
+#endif
     kNumColumns,
 };
-#if defined(GTA2_PORT_SDL)
+#if defined(GTA2_PORT_SDL) && !defined(__vita__)
 const s32 kColumns = kNumColumns;
 #else
 const s32 kColumns = 1;
 #endif
-const wchar_t* const kColumnNames[kNumColumns] = {L"KEYBOARD", L"ALTERNATE", L"GAMEPAD"};
+
+const wchar_t* ColumnName(s32 column)
+{
+#if defined(__vita__)
+    const wchar_t* const pPad = L"BUTTONS";
+#else
+    const wchar_t* const pPad = L"GAMEPAD";
+#endif
+    return column == kKeyColumn ? L"KEYBOARD" : (column == kAltColumn ? L"ALTERNATE" : pPad);
+}
 // A save's line: its kind, then its money, jobs and date under their headings.
 const s32 kSaveColumns = 3;
 const wchar_t* const kSaveHeadings[kSaveColumns] = {L"MONEY", L"JOBS", L"DATE"};
@@ -339,7 +359,11 @@ const wchar_t* EnglishName(const Item& item)
         case kBinding:
             return kControlNames[item.mArg];
         case kDefaultKeys:
+#if defined(__vita__)
+            return L"DEFAULT BUTTONS";
+#else
             return L"DEFAULT KEYS";
+#endif
         case kResume:
             return L"RESUME";
         case kQuit:
@@ -1018,11 +1042,10 @@ void ItemValues(const Item& item, wchar_t (*pTexts)[kTextLength])
     }
     else if (item.mKind == kBinding)
     {
-        KeyName(GetKey(item.mArg), pTexts[kKeyColumn]);
-        for (s32 c = kAltColumn; c < kColumns; c++)
+        for (s32 c = 0; c < kColumns; c++)
         {
             const s32 binding = GetBinding(c, item.mArg);
-            c == kAltColumn ? AltName(binding, pTexts[c]) : PadName(binding, pTexts[c]);
+            c == kKeyColumn ? KeyName(binding, pTexts[c]) : (c == kAltColumn ? AltName(binding, pTexts[c]) : PadName(binding, pTexts[c]));
         }
         if (sCapturing == item.mArg)
         {
@@ -1159,7 +1182,7 @@ void GetLayout(Layout* pLayout)
     f32 widths[kNumColumns] = {};
     for (s32 c = 0; c < columns && controls; c++)
     {
-        widths[c] = Width(Translate(kColumnNames[c]), normal);
+        widths[c] = Width(Translate(ColumnName(c)), normal);
     }
     wchar_t texts[kMaxTexts][kTextLength];
     for (s32 c = 0; c < columns && saves; c++)
@@ -1300,6 +1323,19 @@ f32 GlyphAt(PortPrompts::Glyph glyph, f32 x, f32 y, bool draw, bool selected = f
     return PortPrompts::Width(glyph, size) / sScale;
 }
 
+// A pad binding's button picture, as printed on the pad used last, at x if the column is the pad's; false if not
+// drawn: another column, the directions (in words) or a binding being captured.
+bool PadGlyphAt(const Item& item, s32 column, f32 x, f32 y, bool selected)
+{
+    const s32 code = item.mKind == kBinding && column == kPadColumn && sCapturing != item.mArg ? GetBinding(column, item.mArg) : -1;
+    if (code < 0 || code >= 12 || !PortPrompts::Available())
+    {
+        return false;
+    }
+    GlyphAt(static_cast<PortPrompts::Glyph>(code), x, y, true, selected, kListGlyphHeight);
+    return true;
+}
+
 // The pictures of one or two keys or buttons, or the keys' names without them, then what they do.
 struct Hint
 {
@@ -1392,7 +1428,13 @@ void DrawHints(f32 y)
     const Hint kCapture[] = {{{cancel, kNoGlyph}, pad && padColumn ? L"BACK" : L"ESC", L"CANCEL"},
                              {{PortPrompts::kKeyDelete, kNoGlyph}, L"DEL", L"CLEAR"}};
     const bool capturing = sCapturing >= 0;
-    const s32 count = capturing && sColumn == kKeyColumn ? 1 : (!capturing && sPage == kSavesPage && !touch ? 3 : 2);
+#if defined(__vita__)
+    // No keyboard to clear a binding with.
+    const bool clears = false;
+#else
+    const bool clears = sColumn != kKeyColumn;
+#endif
+    const s32 count = capturing ? (clears ? 2 : 1) : (sPage == kSavesPage && !touch ? 3 : 2);
     DrawHintRow(capturing ? kCapture : kNavigate, count, y);
 }
 
@@ -2002,7 +2044,7 @@ void Draw(f32 scale, f32 left, f32 top, bool panel)
     }
     for (s32 c = 0; c < layout.mColumns && layout.mControls; c++)
     {
-        Text(Translate(kColumnNames[c]), layout.mColumnX[c], ListTop() - 20, normal);
+        Text(Translate(ColumnName(c)), layout.mColumnX[c], ListTop() - 20, normal);
     }
     if (sPage == kSavesPage)
     {
@@ -2046,7 +2088,10 @@ void Draw(f32 scale, f32 left, f32 top, bool panel)
             DrawSlider(slider, layout.mColumnX[0], y, selected, dim);
         }
         const f32 valueX = layout.mColumnX[0] + TextOffset(item);
-        Text(texts[0], valueX, y, normal, selected, dim);
+        if (!PadGlyphAt(item, 0, valueX, y, selected))
+        {
+            Text(texts[0], valueX, y, normal, selected, dim);
+        }
         if (selected && dim && item.mKind == kSetting)
         {
             DrawRequirement(item, Max(layout.mX, helpLeft), underPage);
@@ -2061,13 +2106,7 @@ void Draw(f32 scale, f32 left, f32 top, bool panel)
         }
         for (s32 c = 1; c < layout.mColumns && (item.mKind == kBinding || item.mKind == kSave); c++)
         {
-            // A pad button's picture, as printed on the pad used last; the directions in words.
-            const s32 code = item.mKind == kBinding && c == kPadColumn && sCapturing != item.mArg ? GetBinding(c, item.mArg) : -1;
-            if (code >= 0 && code < 12 && PortPrompts::Available())
-            {
-                GlyphAt(static_cast<PortPrompts::Glyph>(code), layout.mColumnX[c], y, true, selected, kListGlyphHeight);
-            }
-            else
+            if (!PadGlyphAt(item, c, layout.mColumnX[c], y, selected))
             {
                 Text(texts[c], layout.mColumnX[c], y, normal, selected);
             }

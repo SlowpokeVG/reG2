@@ -18,7 +18,8 @@ namespace
 #if defined(GTA2_PORT_SDL)
 // One row of 16 pixel cells, by port/resources/prompts_atlas.py: each pad's A, B, X and Y (or their symbols),
 // shoulders, Back, Start and triggers, the sticks, the d-pad's left, then Enter (two cells), Escape, Delete, Left, Right,
-// Backspace (two cells), the letters and Discord's logo.
+// Backspace (two cells), the letters, Discord's logo, and the Vita's buttons in the pads' order (SELECT and START two
+// cells each).
 const unsigned char kColourPng[] = {
 #embed "../resources/prompts_colour.png"
 };
@@ -33,7 +34,9 @@ enum Cell
     kBackspaceCell = 28,
     kLetterCells = 29,
     kDiscordCell = 55,
+    kVitaCells = 56,
 };
+const s32 kWideCells[] = {kEnterCell, kBackspaceCell, kVitaCells + 6, kVitaCells + 7};
 // After the welcome screen's.
 const s32 kSlot = 3;
 
@@ -57,16 +60,32 @@ bool Load()
 
 bool Wide(s32 cell)
 {
-    return cell == kEnterCell || cell == kBackspaceCell;
+    for (const s32 wide : kWideCells)
+    {
+        if (cell == wide)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 s32 CellX(s32 cell)
 {
-    return cell * 16 + (cell > kEnterCell ? 16 : 0) + (cell > kBackspaceCell ? 16 : 0);
+    s32 x = cell * 16;
+    for (const s32 wide : kWideCells)
+    {
+        x += cell > wide ? 16 : 0;
+    }
+    return x;
 }
 
 s32 PadCells(SDL_Gamepad* pPad)
 {
+#if defined(__vita__)
+    (void)pPad;
+    return kVitaCells;
+#else
     switch (SDL_GetGamepadType(pPad))
     {
         case SDL_GAMEPAD_TYPE_PS3:
@@ -77,6 +96,7 @@ s32 PadCells(SDL_Gamepad* pPad)
         default:
             return kXboxCells;
     }
+#endif
 }
 
 s32 CellOf(Glyph glyph)
@@ -107,6 +127,10 @@ s32 CellOf(Glyph glyph)
     {
         return cells + (glyph > kPadStart ? glyph - 2 : glyph);
     }
+#if defined(__vita__)
+    // The Vita's own buttons, whatever SDL calls them.
+    return cells + glyph;
+#else
     // The label printed on the button there: a Nintendo pad has B at the bottom and A on the right.
     static const SDL_GamepadButton kFaces[4] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST,
                                                 SDL_GAMEPAD_BUTTON_NORTH};
@@ -127,6 +151,7 @@ s32 CellOf(Glyph glyph)
         default:
             return cells + glyph;
     }
+#endif
 }
 #endif
 } // namespace
