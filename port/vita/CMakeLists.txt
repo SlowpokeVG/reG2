@@ -102,6 +102,8 @@ add_dependencies(gta2 reg2_commit)
 # vita-elf-create reads the main thread's stack size from this symbol (platform_vita.cpp), which nothing references:
 # --gc-sections would drop it, and the thread would get the default 256 KB.
 target_link_options(gta2 PRIVATE -Wl,--undefined=sceUserMainThreadStackSize)
+# The port's message boxes once vitaGL runs: vitaGL draws the system's dialog (vgl_context.cpp).
+target_link_options(gta2 PRIVATE -Wl,--wrap=SDL_ShowSimpleMessageBox)
 target_link_libraries(gta2 PRIVATE bink enet SDL3::SDL3-static
     vitaGL vitashark SceShaccCgExt mathneon taihen_stub_weak SceShaccCg_stub
     SceAppMgr_stub SceAppUtil_stub SceAudio_stub SceAudioIn_stub SceCommonDialog_stub SceCtrl_stub SceDisplay_stub

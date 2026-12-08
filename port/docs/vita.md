@@ -71,6 +71,12 @@ the LiveArea images in `port/vita/sce_sys` from `port/resources/reg2_512.png`.
   symbol, which nothing references: the link keeps it with `--undefined`, else `--gc-sections` drops it and the
   thread gets the default 256 KB (the first run's crash, a stack overflow in WinMain).
 - **Clocks.** 444 MHz CPU, 222 MHz bus and GPU, 166 MHz GPU crossbar, as most Vita ports.
+- **vitaGL.** `vglInitExtended` returns whether it fell back to a smaller screen size, not whether it started. It
+  compiles GLSL in `glLinkProgram` (its default `VGL_MODE_POSTPONED`), where a shader that failed still "compiled"
+  and its program "linked": the renderer asks again outside that mode, and logs the compiler's messages.
+- **Message boxes.** SDL's Vita message box sets GXM up for the system's dialog and takes it down after: fine before
+  vitaGL starts, a crash after it (its display buffers on vitaGL's display queue). The link wraps
+  `SDL_ShowSimpleMessageBox` (`--wrap`): once vitaGL runs, `vgl_context.cpp` shows the dialog over vitaGL's swaps.
 - **Frame pacing.** VSYNC on: `vglSwapBuffers` waits for the 59.94 Hz refresh, and the frame loop paces by it
   (`port_SwapRefreshNs`).
 - **What newlib lacks.** `fnmatch` (Win32 masks: `*` and `?`) and `alarm` (no signal reaches an app) are in
@@ -84,6 +90,5 @@ the LiveArea images in `port/vita/sce_sys` from `port/resources/reg2_512.png`.
 
 - That vitaGL's GLSL translation takes the four shaders: if not, the log has a `vitaGL: ... shader` line.
 - Whether vitaGL's pools are sized well: the log's free memory lines.
-- An error message box after vitaGL has started: SDL's `sceMsgDialog` uses its own display buffers on vitaGL's
-  display queue. The start-up ones (no data, no `libshacccg.suprx`) come before vitaGL.
+- An error message box after vitaGL has started: the system's dialog drawn by vitaGL's swaps (below).
 - Speed, sound, the music and the movies.

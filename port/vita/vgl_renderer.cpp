@@ -105,13 +105,42 @@ GLuint Link(const char* pVs, const char* pFs, const char* const* ppNames, int na
         glBindAttribLocation(program, i, ppNames[i]);
     }
     glLinkProgram(program);
+    // vitaGL translates and compiles GLSL shaders in glLinkProgram (its default VGL_MODE_POSTPONED), where a shader
+    // always "compiled" and the program linked even when the compiler failed: outside that mode, the compile status is
+    // whether vitaShaRK made the shader, and the log is its compiler's.
+    vglSetSemanticBindingMode(VGL_MODE_SHADER_PAIR);
+    const GLuint stages[2] = {vs, fs};
+    bool compiled = true;
+    for (GLuint shader : stages)
+    {
+        GLint status = GL_FALSE;
+        glGetShaderiv(shader, GL_COMPILE_STATUS, &status);
+        static char sLog[1024];
+        sLog[0] = 0;
+        glGetShaderInfoLog(shader, sizeof(sLog) - 1, NULL, sLog);
+        if (sLog[0] || status != GL_TRUE)
+        {
+            SDL_Log("vitaGL: %s shader %s: %s", shader == vs ? "vertex" : "fragment",
+                    status == GL_TRUE ? "compiled" : "did not compile", sLog[0] ? sLog : "(no log)");
+        }
+        if (status != GL_TRUE)
+        {
+            compiled = false;
+            *ppError = sLog[0] ? sLog : "a shader did not compile (is ur0:data/libshacccg.suprx there?)";
+            break; // its log stays the error's
+        }
+    }
+    vglSetSemanticBindingMode(VGL_MODE_POSTPONED);
     glDeleteShader(vs);
     glDeleteShader(fs);
     GLint ok = GL_FALSE;
     glGetProgramiv(program, GL_LINK_STATUS, &ok);
-    if (ok != GL_TRUE)
+    if (!compiled || ok != GL_TRUE)
     {
-        *ppError = "a shader program did not link";
+        if (compiled)
+        {
+            *ppError = "a shader program did not link";
+        }
         glDeleteProgram(program);
         return 0;
     }
