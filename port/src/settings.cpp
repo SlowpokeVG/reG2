@@ -95,7 +95,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"DRIVING"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -337,6 +337,25 @@ const Translation kTranslations[] = {
     {L"TOUCH CONTROLS", NULL, {L"COMMANDES TACTILES", L"TOUCH-STEUERUNG", L"COMANDI TATTILI", L"CONTROLES TÁCTILES"}},
     {L"SIZE", NULL, {L"TAILLE", L"GRÖSSE", L"DIMENSIONE", L"TAMAÑO"}},
     {L"OPACITY", NULL, {L"OPACITE", L"DECKKRAFT", L"OPACITÀ", L"OPACIDAD"}},
+    {L"DRIVING", NULL, {L"CONDUITE", L"FAHREN", L"GUIDA", L"CONDUCCIÓN"}},
+    {L"STICK", NULL, {L"STICK", L"STICK", L"STICK", L"STICK"}},
+    {L"R AND L", NULL, {L"R ET L", L"R UND L", L"R E L", L"R Y L"}},
+    {L"CROSS AND SQUARE", NULL, {L"CROIX ET CARRE", L"KREUZ UND QUADRAT", L"CROCE E QUADRATO", L"CRUZ Y CUADRADO"}},
+    {L"IN A VEHICLE: THE LEFT STICK STEERS, ACCELERATES AND BRAKES", NULL,
+     {L"EN VEHICULE : LE STICK GAUCHE DIRIGE, ACCELERE ET FREINE",
+      L"IM FAHRZEUG: DER LINKE STICK LENKT, GIBT GAS UND BREMST",
+      L"IN UN VEICOLO: LO STICK SINISTRO STERZA, ACCELERA E FRENA",
+      L"EN UN VEHICULO: EL STICK IZQUIERDO GIRA, ACELERA Y FRENA"}},
+    {L"IN A VEHICLE: R ACCELERATES, L BRAKES, THE LEFT STICK STEERS", NULL,
+     {L"EN VEHICULE : R ACCELERE, L FREINE, LE STICK GAUCHE DIRIGE",
+      L"IM FAHRZEUG: R GIBT GAS, L BREMST, DER LINKE STICK LENKT",
+      L"IN UN VEICOLO: R ACCELERA, L FRENA, LO STICK SINISTRO STERZA",
+      L"EN UN VEHICULO: R ACELERA, L FRENA, EL STICK IZQUIERDO GIRA"}},
+    {L"IN A VEHICLE: CROSS ACCELERATES, SQUARE BRAKES. R ATTACKS, L HORNS", NULL,
+     {L"EN VEHICULE : CROIX ACCELERE, CARRE FREINE. R ATTAQUE, L KLAXONNE",
+      L"IM FAHRZEUG: KREUZ GIBT GAS, QUADRAT BREMST. R GREIFT AN, L HUPT",
+      L"IN UN VEICOLO: CROCE ACCELERA, QUADRATO FRENA. R ATTACCA, L SUONA IL CLACSON",
+      L"EN UN VEHICULO: CRUZ ACELERA, CUADRADO FRENA. R ATACA, L TOCA EL CLAXON"}},
     {L"AUTO", NULL, {L"AUTO", L"AUTO", L"AUTO", L"AUTO"}},
     {L"SHOWN WHILE YOU PLAY BY TOUCH, HIDDEN WHILE A GAMEPAD OR KEYBOARD IS USED", NULL,
      {L"AFFICHEES QUAND VOUS JOUEZ AU DOIGT, CACHEES AVEC UNE MANETTE OU UN CLAVIER",
@@ -613,6 +632,8 @@ const char* ScreenName(Id id)
             return "touch_size";
         case kTouchOpacity:
             return "touch_opacity";
+        case kDriving:
+            return "port_driving";
         case kLightEffects:
             return "light_effects";
         case kTextureFilter:
@@ -834,6 +855,7 @@ const s32 kMaxTouchSize = 200;
 const s32 kMinTouchOpacity = 10;
 const s32 kMaxTouchOpacity = 100;
 const wchar_t* const kTouchModes[] = {L"AUTO", L"ON", L"OFF"};
+const wchar_t* const kDrivingModes[] = {L"STICK", L"R AND L", L"CROSS AND SQUARE"};
 s32 sHudScale = -1;
 s32 sSafeArea = -1;
 s32 sTwinStick = -1;
@@ -1091,6 +1113,11 @@ s32 TouchControls()
     return Clamp(Screen(kTouchControls), 0, 2);
 }
 
+s32 Driving()
+{
+    return Clamp(Screen(kDriving), 0, 2);
+}
+
 f32 TouchSize()
 {
     return Clamp(Screen(kTouchSize), kMinTouchSize, kMaxTouchSize) / 10 * 10 / 100.0f;
@@ -1259,6 +1286,10 @@ const wchar_t* Help(Id id)
             return L"THE HUD'S DISTANCE FROM THE SCREEN'S EDGES, IN PERCENT";
         case kTouchControls:
             return TouchControls() == 0 ? L"SHOWN WHILE YOU PLAY BY TOUCH, HIDDEN WHILE A GAMEPAD OR KEYBOARD IS USED" : NULL;
+        case kDriving:
+            return Driving() == 0   ? L"IN A VEHICLE: THE LEFT STICK STEERS, ACCELERATES AND BRAKES"
+                   : Driving() == 1 ? L"IN A VEHICLE: R ACCELERATES, L BRAKES, THE LEFT STICK STEERS"
+                                    : L"IN A VEHICLE: CROSS ACCELERATES, SQUARE BRAKES. R ATTACKS, L HORNS";
         case kTouchSize:
             return L"THE TOUCH CONTROLS' SIZE, IN PERCENT";
         case kTouchOpacity:
@@ -1544,6 +1575,9 @@ void Value(Id id, wchar_t* pOut)
         case kTouchControls:
             wcscpy(pOut, Translate(kTouchModes[TouchControls()]));
             break;
+        case kDriving:
+            wcscpy(pOut, Translate(kDrivingModes[Driving()]));
+            break;
         case kTouchSize:
         case kTouchOpacity:
             swprintf(pOut, L"%d", Clamp(Screen(id), id == kTouchSize ? kMinTouchSize : kMinTouchOpacity,
@@ -1823,6 +1857,9 @@ void Change(Id id, s32 delta)
         case kTouchControls:
             gRegistry.Set_Screen_Setting(ScreenName(id), Wrap(TouchControls() + delta, 3));
             break;
+        case kDriving:
+            gRegistry.Set_Screen_Setting(ScreenName(id), Wrap(Driving() + delta, 3));
+            break;
         case kTouchSize:
             gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(Clamp(Screen(id), kMinTouchSize, kMaxTouchSize) / 10 * 10 + delta * 10,
                                                                kMinTouchSize, kMaxTouchSize));
@@ -1891,3 +1928,11 @@ Fix16 PortCarCameraZoom(Fix16 zoom)
     const s32 step = PortSettings::Clamp(PortSettings::Zoom() + PortSettings::CarZoom(), PortSettings::kMinZoom, PortSettings::kMaxZoom);
     return zoom * PortSettings::ZoomFactor(step) / PortSettings::sZoomFactor;
 }
+
+#if defined(__vita__)
+// DRIVING, for compat/src/pad.cpp.
+int port_VitaDriving()
+{
+    return PortSettings::Driving();
+}
+#endif

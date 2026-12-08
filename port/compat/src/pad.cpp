@@ -27,7 +27,13 @@ const DWORD kDefaultKeys[kNumBindings] = {DIK_UP, DIK_DOWN, DIK_LEFT, DIK_RIGHT,
                                           DIK_X, DIK_C, DIK_LMENU, DIK_RSHIFT, DIK_TAB, DIK_F1, DIK_F2};
 // Forward, backward, left, right, attack, enter/exit, jump/handbrake, previous and next weapon,
 // special 1 to 3, scores (Back, fixed: the capture takes Back as cancel), the stations (none).
+#if defined(__vita__)
+// The Vita has no triggers, L3 or R3: LOOK AROUND (special 2) on Select, which SCORES has no use for without a network
+// game; special 3 does nothing in the game.
+const int kDefaultPad[kNumBindings] = {kPadUp, kPadDown, kPadLeft, kPadRight, 0, 3, 1, 4, 5, 2, 6, -1, -1, -1, -1};
+#else
 const int kDefaultPad[kNumBindings] = {kPadUp, kPadDown, kPadLeft, kPadRight, 0, 3, 1, 4, 5, 2, 10, 11, 6, -1, -1};
+#endif
 // W, S, A, D, F and E by position.
 const int kDefaultAlt[kNumBindings] = {DIK_W, DIK_S, DIK_A, DIK_D, kMouseCode + SDL_BUTTON_LEFT, DIK_F, 0,
                                        kWheelUpCode, kWheelDownCode, DIK_E, 0, 0, 0, 0, 0};
@@ -303,15 +309,77 @@ float Beyond(Sint16 value, Sint16 deadZone)
     return t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
 }
 
+// A vehicle's accelerator (RT) or brake (LT), 0 to 32767. The Vita has no triggers: DRIVING's choice, the left stick's up
+// and down, R and L, or Cross and Square.
+Sint16 Pedal(bool brake)
+{
+#if defined(__vita__)
+    switch (port_VitaDriving())
+    {
+        case 1:
+            return Button(brake ? SDL_GAMEPAD_BUTTON_LEFT_SHOULDER : SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER) ? 32767 : 0;
+        case 2:
+            return Button(brake ? SDL_GAMEPAD_BUTTON_WEST : SDL_GAMEPAD_BUTTON_SOUTH) ? 32767 : 0;
+        default:
+        {
+            const int y = Axis(SDL_GAMEPAD_AXIS_LEFTY); // down positive
+            const int v = brake ? y : -y;
+            return static_cast<Sint16>(v < 0 ? 0 : (v > 32767 ? 32767 : v));
+        }
+    }
+#else
+    return Axis(brake ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+#endif
+}
+
+// Where a pedal starts to count: the stick's dead zone on the Vita's stick.
+Sint16 PedalDeadZone()
+{
+#if defined(__vita__)
+    return port_VitaDriving() == 0 ? kStickDeadZone : kTriggerDeadZone;
+#else
+    return kTriggerDeadZone;
+#endif
+}
+
+// The pad code that presses a control in a vehicle in place of its own. On the Vita, the buttons DRIVING makes the pedals
+// give them up: R and L, or Cross and Square, whose controls (ATTACK and HORN OR TAUNT by default) take R and L instead.
+int CarCode(int code)
+{
+#if defined(__vita__)
+    switch (port_VitaDriving())
+    {
+        case 1:
+            return code == 4 || code == 5 ? -1 : code;
+        case 2:
+            return code == 0 ? 5 : (code == 2 ? 4 : (code == 4 || code == 5 ? -1 : code));
+    }
+#endif
+    return code;
+}
+
+// The button a vehicle's accelerator is on, held from the vehicle so its own control waits for its release (as RT with
+// TWIN STICK); -1 if none.
+int AccelCode()
+{
+#if defined(__vita__)
+    const int style = port_VitaDriving();
+    return style == 1 ? 5 : (style == 2 ? 0 : -1);
+#else
+    return 11;
+#endif
+}
+
 // In a vehicle: RT accelerates and LT brakes or reverses, as do the d-pad's up and down, and the stick only
-// steers. The triggers' own controls give them up, SPECIAL 2 (the camera pan) to L3 if no control uses it.
+// steers (the Vita's pedals: Pedal). The triggers' own controls give them up, SPECIAL 2 (the camera pan) to L3 if no
+// control uses it.
 bool CarPadDown(int control, int code, bool l3Free)
 {
     if (control < 2)
     {
-        return Button(control ? SDL_GAMEPAD_BUTTON_DPAD_DOWN : SDL_GAMEPAD_BUTTON_DPAD_UP) ||
-            Axis(control ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > kTriggerDeadZone;
+        return Button(control ? SDL_GAMEPAD_BUTTON_DPAD_DOWN : SDL_GAMEPAD_BUTTON_DPAD_UP) || Pedal(control == 1) > PedalDeadZone();
     }
+    code = CarCode(code);
     if (code == kPadLeft || code == kPadRight)
     {
         const Sint16 x = Axis(SDL_GAMEPAD_AXIS_LEFTX);
@@ -785,7 +853,7 @@ void port_UpdatePad()
     const int twin = inGame && !quitShown ? port_TwinStick() : 0;
     // RT both accelerates and, on foot in TWIN STICK, fires: held from a car or while getting in one, it stays the
     // accelerator until released, so the player doesn't shoot as he gets in or out.
-    sAccelHeld = CodeDown(11) && (sAccelHeld || port_Driving() || port_EnteringCar());
+    sAccelHeld = CodeDown(AccelCode()) && (sAccelHeld || port_Driving() || port_EnteringCar());
     // The vehicle's triggers, unless FORWARD or BACKWARD has a pad input of the player's choice; how far they and the
     // stick press only in single player, as a network game's server gets the input bits alone.
     const bool car = inGame && !quitShown && port_InVehicle() && port_GetPadBinding(0) == kPadUp && port_GetPadBinding(1) == kPadDown;
@@ -797,13 +865,20 @@ void port_UpdatePad()
     }
     const bool lt = LtLooks();
     // TWIN STICK in a vehicle with a roof gun: RB fires, so the thumb stays on the aiming stick.
-    const bool rbFires = twin == 2 && port_TwinStickAims() && port_GetPadBinding(8) == 5;
+    const bool rbFires = twin == 2 && port_TwinStickAims() && port_GetPadBinding(8) == 5 && CarCode(5) == 5;
+#if defined(__vita__)
+    // Out of the vehicle with DRIVING's accelerator button still held: its control waits for its release, so Cross
+    // doesn't attack as the player gets out.
+    const bool accelWaits = !car && sAccelHeld;
+#else
+    const bool accelWaits = false;
+#endif
     const auto key = [](int control) { return sKeyDown[KeyFor(control)] || AltDown(control); };
     const Sint16 x = Axis(SDL_GAMEPAD_AXIS_LEFTX);
     const bool steerFull = key(2) || key(3) || Button(SDL_GAMEPAD_BUTTON_DPAD_LEFT) || Button(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
     const float steer = CarAnalog(steerFull, x < 0 ? static_cast<Sint16>(-(x + 1)) : x, kStickDeadZone);
-    sCarForward = CarAnalog(!analog || key(0) || Button(SDL_GAMEPAD_BUTTON_DPAD_UP), Axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER), kTriggerDeadZone);
-    sCarBackward = CarAnalog(!analog || key(1) || Button(SDL_GAMEPAD_BUTTON_DPAD_DOWN), Axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), kTriggerDeadZone);
+    sCarForward = CarAnalog(!analog || key(0) || Button(SDL_GAMEPAD_BUTTON_DPAD_UP), Pedal(false), PedalDeadZone());
+    sCarBackward = CarAnalog(!analog || key(1) || Button(SDL_GAMEPAD_BUTTON_DPAD_DOWN), Pedal(true), PedalDeadZone());
     // From three fifths of the wheels' turn: less, a car at town speeds slides sideways without turning. A thumb on the
     // touch controls has no spring to hold a stick part way: from two fifths.
     SDL_Gamepad* pActive = port_ActivePad();
@@ -820,7 +895,7 @@ void port_UpdatePad()
         const int code = port_GetPadBinding(i);
         const bool move = twin == 1 && i < 4;
         const bool pad = (car ? CarPadDown(i, code, l3Free) : CodeDown(code) && !(twin == 1 && (code == 11 || (code == 10 && lt)))) &&
-            !(rbFires && code == 5);
+            !(rbFires && code == 5) && !(accelWaits && code == AccelCode());
         const bool down = !move && (pad || (AltDown(i) && !chatting) || (twin == 1 && i == 4 && CodeDown(11) && !sAccelHeld) || (rbFires && i == 4 && CodeDown(5)));
         // No station keys in a network game: it has no radio, and F1 is its READY.
         Press(i, inGame && !quitShown && !roundMenu && down && (i < kNumControls || !roundPad));

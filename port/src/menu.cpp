@@ -100,10 +100,10 @@ const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"D
 const s32 kScoresControl = 12;
 const s32 kPreviousStationControl = 13;
 const s32 kNumControls = 15;
-// The page's order. SPECIAL 3 does nothing in the game: it keeps its bindings but is not shown. The DirectX build has no
-// network game, so no SCORES.
+// The page's order. SPECIAL 3 does nothing in the game: it keeps its bindings but is not shown. The DirectX build and the
+// Vita's have no network game, so no SCORES.
 const s32 kShownControls[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 14,
-#if defined(GTA2_PORT_SDL)
+#if defined(GTA2_PORT_SDL) && !defined(__vita__)
                               kScoresControl
 #endif
 };
@@ -311,6 +311,9 @@ s32 Items(Page page, Item* pItems)
             }
 #if defined(GTA2_PORT_SDL)
             pItems[n++] = Item{kSetting, PortSettings::kControls, true};
+#if defined(__vita__)
+            pItems[n++] = Item{kSetting, PortSettings::kDriving, false};
+#endif
             pItems[n++] = Item{kSetting, PortSettings::kAimCamera, false};
             pItems[n++] = Item{kSetting, PortSettings::kStrafeAnimation, false};
             pItems[n++] = Item{kSetting, PortSettings::kCrosshair, false};

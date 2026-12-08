@@ -29,6 +29,8 @@ void port_WebCanvasResized();
 // VSYNC on the Vita (port/vita/vgl_context.cpp): the swap waits for the screen's refresh; its period, 0 when off.
 void port_VitaSetVsync(bool on);
 unsigned long long port_VitaRefreshNs();
+// DRIVING (port/src/settings.cpp): a vehicle's accelerator and brake on 0 the left stick, 1 R and L, 2 Cross and Square.
+int port_VitaDriving();
 #endif
 // Windows (crash_win32.cpp): an unhandled exception or abort() reported in the log and a message box.
 void port_InstallCrashHandler();

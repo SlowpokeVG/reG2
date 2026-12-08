@@ -57,6 +57,7 @@ enum Id
     kTouchControls,
     kTouchSize,
     kTouchOpacity,
+    kDriving,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -133,6 +134,9 @@ bool TwinStick();
 bool AimCamera();
 // STRAFE ANIMATION: with TWIN STICK, the legs follow the walk rather than the aim.
 bool StrafeAnimation();
+// DRIVING (the Vita, which has no triggers): a vehicle's accelerator and brake on 0 the left stick's up and down, 1 R and
+// L, 2 Cross and Square (compat/src/pad.cpp).
+s32 Driving();
 bool Crosshair();
 // VIBRATION: the gamepad shakes as the player is hit, in explosions and in crashes (rumble.hpp).
 bool Vibration();
