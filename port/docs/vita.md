@@ -16,12 +16,20 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
     sprites of its car's layer (`PortLights::DrawLamps`, from `MapRenderer::Draw`) as what is drawn times 1 + its light
     over the ambient light, in one pass or two. The blocks drawn after them, above the car, keep their light off.
   - BLOOM: its mask in the scene's alpha, the blend keeping it (additive draws add their brightness, the others take
-    it away where they cover), then GLRenderer's downsample, blur and compose.
+    it away where they cover), then GLRenderer's downsample, blur and compose, the blur's 9 taps as 5 bilinear ones and
+    every tap's coordinates from the vertex shader (the SGX fetches those ahead).
+  - FIRE EFFECTS: half the smoke's wisps, each as opaque as two over each other, and each quad cut to its frame's
+    texels, for half the overdraw or less; no heat haze.
   - SOFT SHADOWS: the shadow's alpha blurred over 3 x 3 bilinear taps and drawn straight into the scene (overlaps
     darken twice, as the original's).
   - TRUE COLOUR, and TRILINEAR filtering in place of anisotropic: vitaGL makes the mip levels (`glGenerateMipmap`).
   - No ambient occlusion, anti-aliasing, sharp bilinear or heat haze: the Vita's menus leave them out.
   If a shader does not compile, the log says why and the game goes without that effect.
+- The batch is sent with only what the programs read of a vertex (24 bytes, not RVertex's 52): vitaGL copies a draw's
+  whole stride. The frame goes to the screen without `pow` while the gamma is 1.
+- SHOW FPS adds the frame's time under the rate, per frame over the same half second: LOGIC (the game's steps), DRAW
+  (the rest of the CPU's work on the frame, vitaGL's included), WAIT (in the swap, for the GPU and the screen), the
+  draw calls and the changes of blending between them (vitaGL patches the fragment program again for each).
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - The Vita's buttons are SDL's gamepad (the port's pad bindings). No touch: both panels are off
   (`SDL_HINT_VITA_ENABLE_FRONT_TOUCH` and `_BACK_TOUCH`), as the front screen would be the mouse, which aims and fires.

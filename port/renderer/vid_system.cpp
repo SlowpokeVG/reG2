@@ -27,7 +27,7 @@ void* LoadGL(const char* name)
 } // namespace
 
 VidSystem::VidSystem()
-    : mContext(0), mEnumIdx(0), mEnumBpp(0), mSurfaceW(0), mSurfaceH(0), mSurfaceGrabbed(false), mSurfaceClean(false), mFrame(0), mCaptureFlips(false), mTestFrame(0), mCapturedFrame(~0u), mStatsInterval(0), mStatsStart(0), mPresentSeconds(0), mWaitSeconds(0),
+    : mContext(0), mEnumIdx(0), mEnumBpp(0), mSurfaceW(0), mSurfaceH(0), mSurfaceGrabbed(false), mSurfaceClean(false), mFrame(0), mCaptureFlips(false), mTestFrame(0), mCapturedFrame(~0u), mStatsInterval(0), mStatsStart(0), mPresentSeconds(0), mWaitSeconds(0), mSwapSeconds(0),
       mStatsDraws(0), mStatsUploads(0), mStatsVerts(0)
 {
     memset(&mHeader, 0, sizeof(mHeader));
@@ -344,8 +344,10 @@ void VidSystem::Flip(bool scanSurface)
     int w = 0, h = 0;
     mContext->GetDrawableSize(&w, &h);
     mRenderer.Present(w, h);
+    const double ts = Now();
     mContext->SwapBuffers();
-    const double tw = mStatsInterval ? Now() : 0.0;
+    const double tw = Now();
+    mSwapSeconds += tw - ts;
     mRenderer.ThrottleFrames();
     const double wait = mStatsInterval ? Now() - tw : 0.0;
     for (size_t i = 0; i < mToggleFrames.size(); i++)
@@ -414,7 +416,9 @@ void VidSystem::Represent()
     mContext->GetDrawableSize(&w, &h);
     PresentLog::Repeat();
     mRenderer.Present(w, h);
+    const double ts = Now();
     mContext->SwapBuffers();
+    mSwapSeconds += Now() - ts;
     mRenderer.ThrottleFrames();
 }
 

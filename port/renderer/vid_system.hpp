@@ -63,6 +63,8 @@ class VidSystem
 
     BackendRenderer& Renderer() { return mRenderer; }
     const u32* FrameCounter() const { return &mFrame; }
+    // Seconds spent in the context's swap so far, which waits for the GPU and the screen (the Vita's SHOW FPS).
+    double SwapSeconds() const { return mSwapSeconds; }
     // GTA2GL_CAPTURE frames are these test frames (port_FrameCount), or flips with GTA2GL_CAPTURE_FLIPS=1.
     void SetTestFrame(u32 frame) { mTestFrame = frame; }
 
@@ -95,6 +97,7 @@ class VidSystem
     double mStatsStart;
     double mPresentSeconds;
     double mWaitSeconds;
+    double mSwapSeconds;
     u32 mStatsDraws;
     u32 mStatsUploads;
     u32 mStatsVerts;

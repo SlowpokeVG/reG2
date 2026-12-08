@@ -107,38 +107,87 @@ const char* kBlitFS =
     "    gl_FragColor = vec4(pow(c.rgb, 1.0 / uGamma), c.a);\n"
     "}\n";
 
-// Bloom, as GLRenderer's: a 4x4 box down (four bilinear taps) of the colour under the mask, a separable 9 tap gaussian,
-// added as the frame is shown.
+// kBlitFS without the gamma (all 1, the default): no pow over the whole screen.
+const char* kCopyFS =
+    "precision highp float;\n"
+    "uniform sampler2D uTex;\n"
+    "varying vec2 vUV;\n"
+    "void main()\n"
+    "{\n"
+    "    gl_FragColor = texture2D(uTex, vUV);\n"
+    "}\n";
+
+// Bloom, as GLRenderer's: a 4x4 box down (four bilinear taps) of the colour under the mask, a separable 9 tap gaussian
+// (five bilinear taps, between texels where two weigh in), added as the frame is shown. The taps' coordinates come
+// from the vertex shader: the SGX reads the texture ahead for those, not for ones the fragment shader works out.
+const char* kDownVS =
+    "attribute vec2 aPos;\n"
+    "attribute vec2 aUV;\n"
+    "uniform vec4 uTexel;\n"
+    "varying vec2 vUV0;\n"
+    "varying vec2 vUV1;\n"
+    "varying vec2 vUV2;\n"
+    "varying vec2 vUV3;\n"
+    "void main()\n"
+    "{\n"
+    "    gl_Position = vec4(aPos, 0.0, 1.0);\n"
+    "    vUV0 = aUV - uTexel.xy;\n"
+    "    vUV1 = aUV + vec2(uTexel.x, -uTexel.y);\n"
+    "    vUV2 = aUV + vec2(-uTexel.x, uTexel.y);\n"
+    "    vUV3 = aUV + uTexel.xy;\n"
+    "}\n";
+
 const char* kDownFS =
     "precision highp float;\n"
     "uniform sampler2D uTex;\n"
-    "uniform vec4 uTexel;\n"
-    "varying vec2 vUV;\n"
-    "vec3 Masked(vec2 uv)\n"
-    "{\n"
-    "    vec4 c = texture2D(uTex, uv);\n"
-    "    return c.rgb * c.a;\n"
-    "}\n"
+    "varying vec2 vUV0;\n"
+    "varying vec2 vUV1;\n"
+    "varying vec2 vUV2;\n"
+    "varying vec2 vUV3;\n"
     "void main()\n"
     "{\n"
-    "    vec3 c = Masked(vUV + uTexel.xy * vec2(-1.0, -1.0)) + Masked(vUV + uTexel.xy * vec2(1.0, -1.0)) +\n"
-    "             Masked(vUV + uTexel.xy * vec2(-1.0, 1.0)) + Masked(vUV + uTexel.xy * vec2(1.0, 1.0));\n"
-    "    gl_FragColor = vec4(c * 0.25, 1.0);\n"
+    "    vec4 a = texture2D(uTex, vUV0);\n"
+    "    vec4 b = texture2D(uTex, vUV1);\n"
+    "    vec4 c = texture2D(uTex, vUV2);\n"
+    "    vec4 d = texture2D(uTex, vUV3);\n"
+    "    gl_FragColor = vec4((a.rgb * a.a + b.rgb * b.a + c.rgb * c.a + d.rgb * d.a) * 0.25, 1.0);\n"
+    "}\n";
+
+// Weights 0.227027 at the centre, 0.1945946 + 0.1216216 at 1.3846154 texels out and 0.054054 + 0.016216 at 3.2307692.
+const char* kBlurVS =
+    "attribute vec2 aPos;\n"
+    "attribute vec2 aUV;\n"
+    "uniform vec4 uStep;\n"
+    "varying vec2 vUV0;\n"
+    "varying vec2 vUV1;\n"
+    "varying vec2 vUV2;\n"
+    "varying vec2 vUV3;\n"
+    "varying vec2 vUV4;\n"
+    "void main()\n"
+    "{\n"
+    "    gl_Position = vec4(aPos, 0.0, 1.0);\n"
+    "    vec2 o1 = uStep.xy * 1.3846154;\n"
+    "    vec2 o2 = uStep.xy * 3.2307692;\n"
+    "    vUV0 = aUV;\n"
+    "    vUV1 = aUV + o1;\n"
+    "    vUV2 = aUV - o1;\n"
+    "    vUV3 = aUV + o2;\n"
+    "    vUV4 = aUV - o2;\n"
     "}\n";
 
 const char* kBlurFS =
     "precision highp float;\n"
     "uniform sampler2D uTex;\n"
-    "uniform vec4 uStep;\n"
-    "varying vec2 vUV;\n"
+    "varying vec2 vUV0;\n"
+    "varying vec2 vUV1;\n"
+    "varying vec2 vUV2;\n"
+    "varying vec2 vUV3;\n"
+    "varying vec2 vUV4;\n"
     "void main()\n"
     "{\n"
-    "    vec2 o = uStep.xy;\n"
-    "    vec4 c = texture2D(uTex, vUV) * 0.227027;\n"
-    "    c += (texture2D(uTex, vUV + o) + texture2D(uTex, vUV - o)) * 0.1945946;\n"
-    "    c += (texture2D(uTex, vUV + o * 2.0) + texture2D(uTex, vUV - o * 2.0)) * 0.1216216;\n"
-    "    c += (texture2D(uTex, vUV + o * 3.0) + texture2D(uTex, vUV - o * 3.0)) * 0.054054;\n"
-    "    c += (texture2D(uTex, vUV + o * 4.0) + texture2D(uTex, vUV - o * 4.0)) * 0.016216;\n"
+    "    vec4 c = texture2D(uTex, vUV0) * 0.2270270;\n"
+    "    c += (texture2D(uTex, vUV1) + texture2D(uTex, vUV2)) * 0.3162162;\n"
+    "    c += (texture2D(uTex, vUV3) + texture2D(uTex, vUV4)) * 0.0702703;\n"
     "    gl_FragColor = c;\n"
     "}\n";
 
@@ -153,6 +202,18 @@ const char* kComposeFS =
     "{\n"
     "    vec3 c = min(texture2D(uTex, vUV).rgb + texture2D(uBloom, vUV).rgb * uGammaBloom.w, vec3(1.0));\n"
     "    gl_FragColor = vec4(pow(c, 1.0 / uGammaBloom.xyz), 1.0);\n"
+    "}\n";
+
+// kComposeFS without the gamma.
+const char* kAddFS =
+    "precision highp float;\n"
+    "uniform sampler2D uTex;\n"
+    "uniform sampler2D uBloom;\n"
+    "uniform vec4 uGammaBloom;\n"
+    "varying vec2 vUV;\n"
+    "void main()\n"
+    "{\n"
+    "    gl_FragColor = vec4(min(texture2D(uTex, vUV).rgb + texture2D(uBloom, vUV).rgb * uGammaBloom.w, vec3(1.0)), 1.0);\n"
     "}\n";
 
 const s32 kMaxBatchVerts = 6 * 4096;
@@ -328,12 +389,12 @@ void Dilate(const u32* pSrc, s32 w, s32 h, std::vector<u32>& out)
 
 VGLRenderer::VGLRenderer()
     : mReady(false), mLogicalW(640), mLogicalH(480), mTargetW(640), mTargetH(480), mDrawableW(kScreenW), mDrawableH(kScreenH),
-      mClipping(false), mScissorOn(false), mFbo(0), mFboTex(0), mDepth(0), mpApplied(0), mBlit(0), mUniGamma(-1),
+      mClipping(false), mScissorOn(false), mFbo(0), mFboTex(0), mDepth(0), mpApplied(0), mBlit(0), mUniGamma(-1), mCopy(0),
       mSamplerNearest(0), mSamplerLinear(0), mSamplerMip(0), mWhiteTex(0), mSurfaceTex(0), mSurfaceW(0), mSurfaceH(0),
       mImageTex(0), mImageW(0), mImageH(0), mDown(0), mBlur(0), mCompose(0), mUniDownTexel(-1), mUniBlurStep(-1),
-      mUniComposeGamma(-1), mBloomW(0), mBloomH(0), mBloomValid(false), mBatchTex(0), mBatchState(0), mAppliedState(0),
+      mUniComposeGamma(-1), mAdd(0), mUniAddBloom(-1), mBloomW(0), mBloomH(0), mBloomValid(false), mBatchCount(0), mBatchTex(0), mBatchState(0), mAppliedState(0),
       mStateValid(false), mOffsetX(0.5f - 1.0f / 2048.0f), mOffsetY(0.5f - 1.0f / 2048.0f), mSmoothMagnify(false),
-      mDrawCalls(0), mUploads(0), mVertices(0)
+      mDrawCalls(0), mUploads(0), mVertices(0), mAppliedBlend(-1), mBlendSwitches(0)
 {
     memset(mClip, 0, sizeof(mClip));
     memset(mScissor, 0, sizeof(mScissor));
@@ -369,6 +430,8 @@ bool VGLRenderer::Init(void* (*)(const char*), const char** ppError)
     }
     Uniforms(&mFaithful);
     mUniGamma = glGetUniformLocation(mBlit, "uGamma");
+    const char* pCopyError = "";
+    mCopy = Link(kBlitVS, kCopyFS, kBlitAttribs, 2, &pCopyError);
 
     // The enhanced programs: without them, the original's look.
     const char* pError = "";
@@ -392,8 +455,8 @@ bool VGLRenderer::Init(void* (*)(const char*), const char** ppError)
         SDL_Log("vitaGL renderer: no soft shadows, %s", pError);
     }
     pError = "";
-    mDown = mGlow.mId ? Link(kBlitVS, kDownFS, kBlitAttribs, 2, &pError) : 0;
-    mBlur = mDown ? Link(kBlitVS, kBlurFS, kBlitAttribs, 2, &pError) : 0;
+    mDown = mGlow.mId ? Link(kDownVS, kDownFS, kBlitAttribs, 2, &pError) : 0;
+    mBlur = mDown ? Link(kBlurVS, kBlurFS, kBlitAttribs, 2, &pError) : 0;
     mCompose = mBlur ? Link(kBlitVS, kComposeFS, kBlitAttribs, 2, &pError) : 0;
     if (mCompose)
     {
@@ -402,6 +465,13 @@ bool VGLRenderer::Init(void* (*)(const char*), const char** ppError)
         mUniComposeGamma = glGetUniformLocation(mCompose, "uGammaBloom");
         glUseProgram(mCompose);
         glUniform1i(glGetUniformLocation(mCompose, "uBloom"), 1);
+        const char* pAddError = "";
+        mAdd = Link(kBlitVS, kAddFS, kBlitAttribs, 2, &pAddError);
+        if (mAdd)
+        {
+            mUniAddBloom = glGetUniformLocation(mAdd, "uGammaBloom");
+            glUniform1i(glGetUniformLocation(mAdd, "uBloom"), 1);
+        }
     }
     else
     {
@@ -464,7 +534,7 @@ bool VGLRenderer::Init(void* (*)(const char*), const char** ppError)
 
 void VGLRenderer::Shutdown()
 {
-    mBatch.clear();
+    mBatchCount = 0;
     if (!mFaithful.mId && !mBlit && !mReady)
     {
         return;
@@ -495,7 +565,7 @@ void VGLRenderer::Shutdown()
         glDeleteSamplers(1, &mSamplerLinear);
         glDeleteSamplers(1, &mSamplerMip);
     }
-    const GLuint programs[7] = {mFaithful.mId, mGlow.mId, mShadow.mId, mBlit, mDown, mBlur, mCompose};
+    const GLuint programs[9] = {mFaithful.mId, mGlow.mId, mShadow.mId, mBlit, mCopy, mDown, mBlur, mCompose, mAdd};
     for (GLuint program : programs)
     {
         if (program)
@@ -507,7 +577,7 @@ void VGLRenderer::Shutdown()
     memset(&mGlow, 0, sizeof(mGlow));
     memset(&mShadow, 0, sizeof(mShadow));
     mpApplied = 0;
-    mFbo = mFboTex = mDepth = mWhiteTex = mSurfaceTex = mImageTex = mBlit = mDown = mBlur = mCompose = 0;
+    mFbo = mFboTex = mDepth = mWhiteTex = mSurfaceTex = mImageTex = mBlit = mCopy = mDown = mBlur = mCompose = mAdd = 0;
     memset(mBloomFbo, 0, sizeof(mBloomFbo));
     memset(mBloomTex, 0, sizeof(mBloomTex));
     mSamplerNearest = mSamplerLinear = mSamplerMip = 0;
@@ -796,6 +866,9 @@ void VGLRenderer::ApplyState(u32 state, const SceneProgram* pProgram)
         glUseProgram(pProgram->mId);
     }
     f32 alphaWritten = 0.0f;
+    const s32 blend = (state & RS_BLEND_LIGHT) ? 3 : ((state & RS_BLEND_ADD) ? 2 : ((state & (RS_BLEND_ALPHA | RS_SHADOW)) ? 1 : 0));
+    mBlendSwitches += blend != mAppliedBlend ? 1 : 0;
+    mAppliedBlend = blend;
     if (state & RS_BLEND_LIGHT)
     {
         glEnable(GL_BLEND);
@@ -843,27 +916,42 @@ void VGLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex
         state |= RS_NO_TEXTURE;
         pTex = 0;
     }
-    if (!mBatch.empty() && (pTex != mBatchTex || state != mBatchState || (s32)mBatch.size() + count > kMaxBatchVerts))
+    if (mBatchCount && (pTex != mBatchTex || state != mBatchState || mBatchCount + count > kMaxBatchVerts))
     {
         Flush();
     }
     mBatchTex = pTex;
     mBatchState = state;
-    mBatch.insert(mBatch.end(), pVerts, pVerts + count);
+    if ((size_t)(mBatchCount + count) > mBatch.size())
+    {
+        mBatch.resize((size_t)(mBatchCount + count));
+    }
+    BatchVertex* pOut = &mBatch[(size_t)mBatchCount];
+    for (s32 i = 0; i < count; i++)
+    {
+        const RVertex& v = pVerts[i];
+        pOut[i].x = v.x;
+        pOut[i].y = v.y;
+        pOut[i].rhw = v.rhw;
+        pOut[i].rgba = v.rgba;
+        pOut[i].u = v.u;
+        pOut[i].v = v.v;
+    }
+    mBatchCount += count;
 }
 
-void VGLRenderer::SetAttributes(const RVertex* p)
+void VGLRenderer::SetAttributes(const BatchVertex* p)
 {
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(RVertex), &p->x);
-    glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(RVertex), &p->rgba);
-    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(RVertex), &p->u);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(BatchVertex), &p->x);
+    glVertexAttribPointer(1, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(BatchVertex), &p->rgba);
+    glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(BatchVertex), &p->u);
 }
 
 void VGLRenderer::Flush()
 {
-    if (mBatch.empty() || !mReady)
+    if (!mBatchCount || !mReady)
     {
-        mBatch.clear();
+        mBatchCount = 0;
         return;
     }
     if (!mStateValid)
@@ -899,12 +987,12 @@ void VGLRenderer::Flush()
     {
         glUniform4f(mShadow.mTexSize, (f32)mBatchTex->mWidth, (f32)mBatchTex->mHeight, 0.0f, 0.0f);
     }
-    const s32 count = (s32)mBatch.size();
+    const s32 count = mBatchCount;
     SetAttributes(&mBatch[0]);
     glDrawArrays(GL_TRIANGLES, 0, count);
     mDrawCalls++;
     mVertices += (u32)count;
-    mBatch.clear();
+    mBatchCount = 0;
 }
 
 void VGLRenderer::DrawQuad(GLuint program, GLuint tex, f32 v0, f32 v1, bool blend, bool linear)
@@ -939,6 +1027,7 @@ void VGLRenderer::DrawQuad(GLuint program, GLuint tex, f32 v0, f32 v1, bool blen
     glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(f32), quad + 2);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     mStateValid = false;
+    mAppliedBlend = -1;
 }
 
 void VGLRenderer::CompositeSurface(const u16* pPixels, s32 pitchBytes, s32 width, s32 height, u16 key)
@@ -967,10 +1056,8 @@ void VGLRenderer::CompositeSurface(const u16* pPixels, s32 pitchBytes, s32 width
     }
     UploadImage(mSurfaceTex, &mSurfaceW, &mSurfaceH, width, height, &mSurfaceRgba[0]);
     BindTarget();
-    glUseProgram(mBlit);
-    glUniform3f(mUniGamma, 1.0f, 1.0f, 1.0f);
     // The surface's top row on the target's first, as the scene's.
-    DrawQuad(mBlit, mSurfaceTex, 0.0f, 1.0f, true, false);
+    DrawQuad(BlitProgram(false), mSurfaceTex, 0.0f, 1.0f, true, false);
 }
 
 void VGLRenderer::FinishFrame()
@@ -1004,6 +1091,22 @@ void VGLRenderer::FinishFrame()
     mBloomValid = true;
 }
 
+bool VGLRenderer::GammaIsOne() const
+{
+    return mGamma[0] == 1.0f && mGamma[1] == 1.0f && mGamma[2] == 1.0f;
+}
+
+GLuint VGLRenderer::BlitProgram(bool gamma)
+{
+    if (mCopy && (!gamma || GammaIsOne()))
+    {
+        return mCopy;
+    }
+    glUseProgram(mBlit);
+    glUniform3f(mUniGamma, gamma ? mGamma[0] : 1.0f, gamma ? mGamma[1] : 1.0f, gamma ? mGamma[2] : 1.0f);
+    return mBlit;
+}
+
 void VGLRenderer::SetGamma(f32 r, f32 g, f32 b)
 {
     mGamma[0] = r > 0.05f ? r : 0.05f;
@@ -1030,18 +1133,17 @@ void VGLRenderer::Present(s32 drawableW, s32 drawableH)
     // The target's first row is the frame's top.
     if (mBloomValid && mOptions.mBloom > 0.0f)
     {
-        glUseProgram(mCompose);
-        glUniform4f(mUniComposeGamma, mGamma[0], mGamma[1], mGamma[2], mOptions.mBloom * 2.0f);
+        const bool add = mAdd && GammaIsOne();
+        glUseProgram(add ? mAdd : mCompose);
+        glUniform4f(add ? mUniAddBloom : mUniComposeGamma, mGamma[0], mGamma[1], mGamma[2], mOptions.mBloom * 2.0f);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, mBloomTex[0]);
         glBindSampler(1, mSamplerLinear);
-        DrawQuad(mCompose, mFboTex, 1.0f, 0.0f, false, !exact);
+        DrawQuad(add ? mAdd : mCompose, mFboTex, 1.0f, 0.0f, false, !exact);
     }
     else
     {
-        glUseProgram(mBlit);
-        glUniform3f(mUniGamma, mGamma[0], mGamma[1], mGamma[2]);
-        DrawQuad(mBlit, mFboTex, 1.0f, 0.0f, false, !exact);
+        DrawQuad(BlitProgram(true), mFboTex, 1.0f, 0.0f, false, !exact);
     }
     ApplyClip();
     if (drawableW != mDrawableW || drawableH != mDrawableH)
@@ -1068,9 +1170,7 @@ void VGLRenderer::PresentImage(const u8* pRgba, s32 width, s32 height, s32 drawa
     s32 x, y, w, h;
     Letterbox(width, height, drawableW, drawableH, &x, &y, &w, &h);
     glViewport(x, y, w, h);
-    glUseProgram(mBlit);
-    glUniform3f(mUniGamma, mGamma[0], mGamma[1], mGamma[2]);
-    DrawQuad(mBlit, mImageTex, 1.0f, 0.0f, false, !(w % width == 0 && h % height == 0));
+    DrawQuad(BlitProgram(true), mImageTex, 1.0f, 0.0f, false, !(w % width == 0 && h % height == 0));
     ApplyClip();
 }
 

@@ -162,6 +162,16 @@ unsigned long long port_SwapRefreshNs()
     return pMode && pMode->refresh_rate > 0.0f ? static_cast<unsigned long long>(1e9 / pMode->refresh_rate + 0.5) : 0;
 }
 
+#if defined(__vita__)
+// The Vita's SHOW FPS (src/frame_loop.cpp): nanoseconds spent in the swap so far, draw calls and changes of blending.
+void port_FrameCounters(unsigned long long* pSwapNs, u32* pDrawCalls, u32* pBlendSwitches)
+{
+    *pSwapNs = sVidSystem ? static_cast<unsigned long long>(sVidSystem->SwapSeconds() * 1e9) : 0;
+    *pDrawCalls = sVidSystem ? sVidSystem->Renderer().GetDrawCallCount() : 0;
+    *pBlendSwitches = sVidSystem ? sVidSystem->Renderer().GetBlendSwitchCount() : 0;
+}
+#endif
+
 void port_PresentAgain()
 {
 #if defined(__EMSCRIPTEN__)

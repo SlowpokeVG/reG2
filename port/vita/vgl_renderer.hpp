@@ -73,6 +73,8 @@ class VGLRenderer : public IRenderer
     u32 GetDrawCallCount() const { return mDrawCalls; }
     u32 GetUploadCount() const { return mUploads; }
     u32 GetVertexCount() const { return mVertices; }
+    // Changes of the blending between draws: vitaGL patches the program's fragment shader again for each.
+    u32 GetBlendSwitchCount() const { return mBlendSwitches; }
     const RenderOptions& Options() const { return mOptions; }
     void SetLights(const RLight*, s32, const f32*, f32) {}
     void SetOcclusion(const u8*, s32, s32, s32, f32) {}
@@ -97,7 +99,14 @@ class VGLRenderer : public IRenderer
     // top. Blending keeps the scene's alpha, the bloom's mask, under what covers it.
     void DrawQuad(GLuint program, GLuint tex, f32 v0, f32 v1, bool blend, bool linear);
     void UploadImage(GLuint tex, s32* pW, s32* pH, s32 width, s32 height, const void* pRgba);
-    void SetAttributes(const RVertex* pVerts);
+    // What the scene programs read of an RVertex: vitaGL copies a batch's whole stride for each draw.
+    struct BatchVertex
+    {
+        f32 x, y, rhw;
+        u32 rgba;
+        f32 u, v;
+    };
+    void SetAttributes(const BatchVertex* pVerts);
 
     bool mReady;
     s32 mLogicalW, mLogicalH;
@@ -115,6 +124,10 @@ class VGLRenderer : public IRenderer
     const SceneProgram* mpApplied; // the one ApplyState set up
     GLuint mBlit;
     GLint mUniGamma;
+    GLuint mCopy; // mBlit without the gamma, 0 if it did not compile
+    // The program to show a texture with: the gamma's (pass false for none), mCopy where it is 1.
+    GLuint BlitProgram(bool gamma);
+    bool GammaIsOne() const;
     GLuint mSamplerNearest, mSamplerLinear, mSamplerMip;
     GLuint mWhiteTex;
     GLuint mSurfaceTex;
@@ -127,11 +140,14 @@ class VGLRenderer : public IRenderer
     // Bloom: the scene's mask times its colour at a quarter of its size, blurred across then down, added as it is shown.
     GLuint mDown, mBlur, mCompose;
     GLint mUniDownTexel, mUniBlurStep, mUniComposeGamma;
+    GLuint mAdd; // mCompose without the gamma, 0 if it did not compile
+    GLint mUniAddBloom;
     GLuint mBloomFbo[2], mBloomTex[2];
     s32 mBloomW, mBloomH;
     bool mBloomValid;
 
-    std::vector<RVertex> mBatch;
+    std::vector<BatchVertex> mBatch; // its first mBatchCount
+    s32 mBatchCount;
     RTexture* mBatchTex;
     u32 mBatchState;
     u32 mAppliedState;
@@ -142,4 +158,6 @@ class VGLRenderer : public IRenderer
     RenderOptions mOptions;
     f32 mGamma[3];
     u32 mDrawCalls, mUploads, mVertices;
+    s32 mAppliedBlend; // ApplyState's last blending, -1 unknown
+    u32 mBlendSwitches;
 };

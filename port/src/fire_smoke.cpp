@@ -55,6 +55,20 @@ const f32 kTrail = 5.0f; // wisps a block a moving fire adds
 const f32 kTurbulence = 0.35f; // blocks a wisp is pushed about by the moving noise, at the end of its life
 const f32 kEmberLift = 1.1f; // blocks a second squared pulling an ember's climb back
 
+#if defined(__vita__)
+// The Vita's GPU: half the wisps, each as opaque as two of them over each other (Opacity), so that the smoke is as thick
+// with half the overdraw.
+const f32 kWispShare = 0.5f;
+#else
+const f32 kWispShare = 1.0f;
+#endif
+
+// A wisp's opacity for kWispShare: n wisps of alpha a cover as n * share of alpha 1 - (1 - a)^(1 / share).
+f32 Opacity(f32 alpha)
+{
+    return kWispShare < 1.0f ? 1.0f - powf(1.0f - alpha, 1.0f / kWispShare) : alpha;
+}
+
 const s32 kMaxEmitters = 48;
 const s32 kMaxPuffs = 256;
 const s32 kMaxEmbers = 64;
@@ -357,13 +371,13 @@ f32 Share(const Emitter& e, u32 salt, f32 base, f32 range)
 void Emit(Emitter& e, f64 now, f32 dt)
 {
     const Kind& k = *e.mpKind;
-    const f32 rate = k.mRate * e.mLevel;
+    const f32 rate = k.mRate * e.mLevel * kWispShare;
     // Smouldering once the flames are gone: thinner smoke, no glow and no embers.
     const bool burning = e.mSeen && e.mTarget > 0.0f;
     // Wisps come at random times (each due after an exponential share of the rate), in gusts.
     const f32 gust = 0.35f + 1.3f * Noise3(e.mSeed, 0.0f, 0.0f, static_cast<f32>(fmod(now, 4096.0)) * 0.9f);
     // A moving fire (a car driven while burning) lays a trail: more wisps for every block it covers.
-    e.mPuffs += rate * gust * dt + (burning ? kTrail * e.mLevel * e.mMoved : 0.0f);
+    e.mPuffs += rate * gust * dt + (burning ? kTrail * kWispShare * e.mLevel * e.mMoved : 0.0f);
     e.mMoved = 0.0f;
     for (f32 share = -logf(1.0f - 0.95f * Hash(e.mSeed, e.mCount * 8 + 4)); e.mPuffs >= share;
          share = -logf(1.0f - 0.95f * Hash(e.mSeed, e.mCount * 8 + 4)))
@@ -539,7 +553,7 @@ void BuildPuffs(f64 now, bool trim)
         const u32 r = static_cast<u32>(255.0f * fminf(shade + 0.25f * warm, 1.0f));
         const u32 g = static_cast<u32>(255.0f * shade * (1.0f - 0.45f * warm));
         const u32 b = static_cast<u32>(255.0f * shade * (1.0f - 0.75f * warm));
-        const u32 a = static_cast<u32>(alpha * 255.0f);
+        const u32 a = static_cast<u32>(Opacity(alpha) * 255.0f);
         const f32 spin = Hash(p.mSeed, 4) * 6.2831853f + (Hash(p.mSeed, 5) - 0.5f) * 1.2f * u;
         const bool flip = Hash(p.mSeed, 6) < 0.5f;
         const f32 du = static_cast<f32>(kCell) / kAtlasW, dv = static_cast<f32>(kCell) / kAtlasH;
@@ -695,7 +709,10 @@ void Update(bool smoke)
     memset(sPuffStart, 0, sizeof(sPuffStart));
     if (smoke)
     {
-#if defined(GTA2_PORT_SDL)
+#if defined(__vita__)
+        // Trimmed even with the light per corner, which then spreads a little differently: much less to fill.
+        BuildPuffs(now, true);
+#elif defined(GTA2_PORT_SDL)
         BuildPuffs(now, port_PerPixelLighting());
 #else
         BuildPuffs(now, false);

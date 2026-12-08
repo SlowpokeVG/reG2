@@ -28,6 +28,9 @@ void port_SetGameFlip(bool gameFlip);
 void port_PresentContent(unsigned long long gameNs);
 unsigned long long port_SwapRefreshNs();
 void port_PresentAgain();
+#if defined(__vita__)
+void port_FrameCounters(unsigned long long* pSwapNs, u32* pDrawCalls, u32* pBlendSwitches);
+#endif
 #else
 namespace
 {
@@ -112,6 +115,14 @@ unsigned long long sStatsStart;
 u32 sFpsDraws;
 unsigned long long sFpsStart;
 u32 sFps;
+#if defined(__vita__)
+// SHOW FPS's lines below it on the Vita, per frame drawn over the same half second: milliseconds of logic steps, of the
+// draw's own work (DrawAndFlip without the swap), of the wait in the swap for the GPU and the screen; draw calls and
+// changes of blending.
+unsigned long long sLogicStart, sLogicNs, sDrawStart, sDrawNs, sSwapNs;
+u32 sDrawCalls, sBlendSwitches;
+wchar_t sTimes[3][32];
+#endif
 
 bool Original()
 {
@@ -408,6 +419,9 @@ Action Next(s32 stepUs, bool forceStep, bool noDraw)
 
 void BeforeStep()
 {
+#if defined(__vita__)
+    sLogicStart = port_NowNs();
+#endif
     PortInterp::Snapshot();
 }
 
@@ -430,10 +444,16 @@ void AfterStep()
     sStatsSteps++;
     port_CountGameStep();
     Trace('S');
+#if defined(__vita__)
+    sLogicNs += port_NowNs() - sLogicStart;
+#endif
 }
 
 void BeginDraw()
 {
+#if defined(__vita__)
+    sDrawStart = port_NowNs();
+#endif
     sInDraw = true;
     sDrawSteps = sStepsSinceDraw;
     if (!Original())
@@ -459,9 +479,28 @@ void EndDraw()
     sStatsDraws++;
     sFpsDraws++;
     const unsigned long long now = port_NowNs();
+#if defined(__vita__)
+    sDrawNs += now - sDrawStart;
+#endif
     if (now - sFpsStart >= 500000000ull)
     {
         sFps = sFpsStart ? static_cast<u32>(sFpsDraws * 1e9 / (now - sFpsStart) + 0.5) : 0;
+#if defined(__vita__)
+        unsigned long long swapNs;
+        u32 drawCalls, blendSwitches;
+        port_FrameCounters(&swapNs, &drawCalls, &blendSwitches);
+        const f64 ms = 1e6 * (sFpsDraws ? sFpsDraws : 1);
+        const f64 wait = (swapNs - sSwapNs) / ms;
+        const f64 draw = sDrawNs / ms - wait;
+        swprintf(sTimes[0], L"LOGIC %.1f DRAW %.1f", sLogicNs / ms, draw > 0.0 ? draw : 0.0);
+        swprintf(sTimes[1], L"WAIT %.1f", wait);
+        swprintf(sTimes[2], L"CALLS %u BLENDS %u", static_cast<u32>((drawCalls - sDrawCalls) * 1e6 / ms + 0.5),
+                 static_cast<u32>((blendSwitches - sBlendSwitches) * 1e6 / ms + 0.5));
+        sSwapNs = swapNs;
+        sDrawCalls = drawCalls;
+        sBlendSwitches = blendSwitches;
+        sLogicNs = sDrawNs = 0;
+#endif
         sFpsStart = now;
         sFpsDraws = 0;
     }
@@ -477,6 +516,15 @@ void DrawFps()
     swprintf(text, L"%u FPS", sFps);
     // Clear of the briefs along the bottom and of the power-ups' icons lower on the right.
     DrawStringScaled(text, Fix16(636 - Frontend::GetMaxTextWidth(text, gDebugFont)), Fix16(48), gDebugFont);
+#if defined(__vita__)
+    for (s32 i = 0; i < 3; i++)
+    {
+        if (sTimes[i][0])
+        {
+            DrawStringScaled(sTimes[i], Fix16(636 - Frontend::GetMaxTextWidth(sTimes[i], gDebugFont)), Fix16(64 + 16 * i), gDebugFont);
+        }
+    }
+#endif
 }
 
 u32 StepsBeforeDraw()
