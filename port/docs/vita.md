@@ -23,9 +23,13 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   - No ambient occlusion, anti-aliasing, sharp bilinear or heat haze: the Vita's menus leave them out.
   If a shader does not compile, the log says why and the game goes without that effect.
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
-- The Vita's buttons are SDL's gamepad (the port's pad bindings); the front touch screen is the mouse in the menus.
+- The Vita's buttons are SDL's gamepad (the port's pad bindings). No touch: both panels are off
+  (`SDL_HINT_VITA_ENABLE_FRONT_TOUCH` and `_BACK_TOUCH`), as the front screen would be the mouse, which aims and fires.
   It has no triggers for a vehicle's accelerator and brake: CONTROLS' DRIVING puts them on the left stick's up and
   down (the default), on R and L, or on Cross and Square (attack then on R, the horn on L).
+- TWIN STICK on foot: with ATTACK on Cross (the default) R attacks and Cross takes R's control (NEXT WEAPON), so the
+  right thumb stays on the aiming stick; R2, where there is one (a PS TV's pad), attacks as well. Attacking without
+  the aiming stick keeps the player's facing. Out of a vehicle with DRIVING's R still held, R waits for its release.
 - The menus show the Vita's buttons (`port/resources/prompts_atlas.py` draws L, R, SELECT and START from the
   PlayStation's pictures) and only the button bindings, without the PC's keyboard, window, VSYNC, SAFE AREA and 3D
   SOUND settings.

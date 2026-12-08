@@ -444,6 +444,12 @@ bool HandleKey(s32 action, Player* pPlayer)
         {
             return false;
         }
+        // Not before the game's first draw, which sets the camera the menu is laid out by (Game::Draw): a game started
+        // again (RETRY) takes its first logic step's keys, Start pressed during the loading among them, before it.
+        if (!gViewCamera)
+        {
+            return true;
+        }
         sOpen = true;
         sNetwork = false;
         sMapDirect = map;

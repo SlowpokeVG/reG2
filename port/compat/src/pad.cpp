@@ -358,6 +358,20 @@ int CarCode(int code)
     return code;
 }
 
+// The pad code that presses a control on foot with TWIN STICK in place of its own. The Vita has no RT to attack with: with
+// ATTACK on Cross (its default) R attacks, so the thumb stays on the aiming stick, and Cross takes R's control (NEXT
+// WEAPON by default).
+int FootCode(int code)
+{
+#if defined(__vita__)
+    if (port_GetPadBinding(4) == 0)
+    {
+        return code == 0 ? 5 : (code == 5 ? 0 : code);
+    }
+#endif
+    return code;
+}
+
 // The button a vehicle's accelerator is on, held from the vehicle so its own control waits for its release (as RT with
 // TWIN STICK); -1 if none.
 int AccelCode()
@@ -872,8 +886,8 @@ void port_UpdatePad()
     // TWIN STICK in a vehicle with a roof gun: RB fires, so the thumb stays on the aiming stick.
     const bool rbFires = twin == 2 && port_TwinStickAims() && port_GetPadBinding(8) == 5 && CarCode(5) == 5;
 #if defined(__vita__)
-    // Out of the vehicle with DRIVING's accelerator button still held: its control waits for its release, so Cross
-    // doesn't attack as the player gets out.
+    // Out of the vehicle with DRIVING's accelerator button still held: its control on foot waits for its release, so R
+    // (ATTACK with TWIN STICK, FootCode) or Cross doesn't fire as the player gets out.
     const bool accelWaits = !car && sAccelHeld;
 #else
     const bool accelWaits = false;
@@ -897,7 +911,7 @@ void port_UpdatePad()
             continue;
         }
         // TWIN STICK on foot: the stick, d-pad and movement second keys move (port_TwinStickInput), RT attacks.
-        const int code = port_GetPadBinding(i);
+        const int code = twin == 1 ? FootCode(port_GetPadBinding(i)) : port_GetPadBinding(i);
         const bool move = twin == 1 && i < 4;
         const bool pad = (car ? CarPadDown(i, code, l3Free) : CodeDown(code) && !(twin == 1 && (code == 11 || (code == 10 && lt)))) &&
             !(rbFires && code == 5) && !(accelWaits && code == AccelCode());

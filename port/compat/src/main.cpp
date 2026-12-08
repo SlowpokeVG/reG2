@@ -262,6 +262,11 @@ int main(int argc, char** argv)
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#elif defined(__vita__)
+    // No touch: the buttons do it all. The front screen would be the mouse, which aims and fires in game, and neither
+    // panel is read.
+    SDL_SetHint(SDL_HINT_VITA_ENABLE_FRONT_TOUCH, "0");
+    SDL_SetHint(SDL_HINT_VITA_ENABLE_BACK_TOUCH, "0");
 #endif
     if (port_Headless())
     {

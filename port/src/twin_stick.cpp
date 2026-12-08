@@ -646,8 +646,15 @@ void PedControls(Player* pPlayer, Ped* pPed)
     const s32 move = moving ? Angle(mx, my) : 0;
     Aim(pPed->GetSprite(), ax, ay);
     const bool aiming = sAimSteps > 0;
+#if defined(__vita__)
+    // Attacking without the aiming stick keeps the facing, rather than turning to the walk: the Vita's sticks are small
+    // and the thumb slips off.
+    const bool holdFacing = !aiming && pPlayer->mNowAttackPressed;
+#else
+    const bool holdFacing = false;
+#endif
     const s32 rotation = pChar->mRotation.rValue;
-    s32 turn = aiming || moving ? Diff(aiming ? sAim : move, rotation) : 0;
+    s32 turn = (aiming || moving) && !holdFacing ? Diff(aiming ? sAim : move, rotation) : 0;
     turn = sMouse ? turn : (turn > kTurnStep ? kTurnStep : (turn < -kTurnStep ? -kTurnStep : turn));
     const bool jumping = pChar->GetCharState() == Char_B4_state::Jumping_15;
     if (jumping && moving && pPlayer->mNowHandBrakeOrJumpPressed && pPlayer->mHandBrakeOrJumpChanged)
