@@ -58,9 +58,16 @@ const Id kGameSettings[] = {kLanguage, kTextSpeed, kExplodingScores, kBlood,
 };
 const s32 kNumGameSettings = sizeof(kGameSettings) / sizeof(kGameSettings[0]);
 #if defined(GTA2_PORT_SDL)
+#if defined(__vita__)
+// The Vita's renderer (port/vita/vgl_renderer.cpp) has no ambient occlusion or anti-aliasing.
+const Id kGraphicsSettings[] = {kPreset,
+                                kLightingGroup, kPerPixelLighting, kShadows, kFireEffects, kHeadlights, kLightEffects, kBloom,
+                                kImageGroup, kTrueColour, kTextureFilter};
+#else
 const Id kGraphicsSettings[] = {kPreset,
                                 kLightingGroup, kPerPixelLighting, kShadows, kAmbientOcclusion, kFireEffects, kHeadlights,
                                 kLightEffects, kBloom, kImageGroup, kTrueColour, kTextureFilter, kAntiAliasing};
+#endif
 // On the web the page owns full screen, there are no display modes, the frames follow the browser's and
 // there is no OpenAL for 3D sound.
 #if defined(__EMSCRIPTEN__)
@@ -114,9 +121,15 @@ const s32 kNumLanguages = sizeof(kLanguages) / sizeof(kLanguages[0]);
 const wchar_t* const kTextSpeeds[] = {L"VERY FAST", L"FAST", L"NORMAL", L"SLOW", L"VERY SLOW"};
 const s32 kMaxFpsValues[] = {30, 60, 120, 144, 240, 0};
 const s32 kNumMaxFpsValues = sizeof(kMaxFpsValues) / sizeof(kMaxFpsValues[0]);
+#if defined(__vita__)
+// The Vita's GPU has no anisotropic filtering: its 2 is trilinear. No sharp bilinear there.
+const wchar_t* const kTextureFilters[] = {L"BILINEAR", L"TRILINEAR", L"PIXELATED"};
+const s32 kTextureFilterValues[] = {0, 2, 3};
+#else
 const wchar_t* const kTextureFilters[] = {L"BILINEAR", L"ANISOTROPIC", L"PIXELATED", L"SHARP BILINEAR"};
 // The gl_texture_filter value of each; a stored 1 (trilinear) shows as anisotropic.
 const s32 kTextureFilterValues[] = {0, 2, 3, 4};
+#endif
 const s32 kNumTextureFilters = sizeof(kTextureFilters) / sizeof(kTextureFilters[0]);
 // In the order of PortMinimap's kSkins (minimap.cpp).
 const wchar_t* const kMinimapSkins[] = {L"SCANNER", L"RADAR"};
@@ -260,6 +273,9 @@ const Translation kTranslations[] = {
     {L"HEAT HAZE, SMOKE AND EMBERS AROUND FIRES", NULL,
      {L"AIR CHAUD, FUMEE ET BRAISES AUTOUR DES FEUX", L"HITZEFLIMMERN, RAUCH UND GLUT UM FEUER",
       L"ARIA CALDA, FUMO E BRACI INTORNO AI FUOCHI", L"AIRE CALIENTE, HUMO Y BRASAS EN LOS FUEGOS"}},
+    {L"SMOKE AND EMBERS AROUND FIRES", NULL,
+     {L"FUMEE ET BRAISES AUTOUR DES FEUX", L"RAUCH UND GLUT UM FEUER", L"FUMO E BRACI INTORNO AI FUOCHI",
+      L"HUMO Y BRASAS EN LOS FUEGOS"}},
     {L"SOFT SHADE IN CORNERS AND AT THE FOOT OF WALLS", NULL,
      {L"OMBRE DOUCE DANS LES COINS ET AU PIED DES MURS", L"WEICHER SCHATTEN IN ECKEN UND AM FUSS DER WÄNDE",
       L"OMBRA MORBIDA NEGLI ANGOLI E AI PIEDI DEI MURI", L"SOMBRA SUAVE EN LAS ESQUINAS Y AL PIE DE LOS MUROS"}},
@@ -402,6 +418,7 @@ const Translation kTranslations[] = {
     {L"TEXTURE FILTERING", NULL, {L"FILTRAGE TEXTURES", L"TEXTURFILTER", L"FILTRO TEXTURE", L"FILTRADO TEXTURAS"}},
     {L"BILINEAR", NULL, {L"BILINEAIRE", L"BILINEAR", L"BILINEARE", L"BILINEAL"}},
     {L"ANISOTROPIC", NULL, {L"ANISOTROPE", L"ANISOTROP", L"ANISOTROPICO", L"ANISOTRÓPICO"}},
+    {L"TRILINEAR", NULL, {L"TRILINEAIRE", L"TRILINEAR", L"TRILINEARE", L"TRILINEAL"}},
     {L"PIXELATED", NULL, {L"PIXELISE", L"VERPIXELT", L"PIXELLATO", L"PIXELADO"}},
     {L"SHARP BILINEAR", NULL, {L"BILINEAIRE NET", L"SCHARF BILINEAR", L"BILINEARE NITIDO", L"BILINEAL NÍTIDO"}},
     {L"ANTI-ALIASING", NULL, {L"ANTICRENELAGE", L"KANTENGLÄTTUNG", L"ANTI-ALIASING", L"ANTIALIASING"}},
@@ -1321,7 +1338,12 @@ const wchar_t* Help(Id id)
         case kAmbientOcclusion:
             return L"SOFT SHADE IN CORNERS AND AT THE FOOT OF WALLS";
         case kFireEffects:
+#if defined(__vita__)
+            // No heat haze on the Vita's renderer.
+            return L"SMOKE AND EMBERS AROUND FIRES";
+#else
             return L"HEAT HAZE, SMOKE AND EMBERS AROUND FIRES";
+#endif
         case kMinimap:
             return L"A MAP OF THE STREETS AROUND YOU, WITH JOBS AND TARGETS";
         case kMinimapOnly:
@@ -1394,7 +1416,12 @@ bool LightEffects()
 
 bool AmbientOcclusion()
 {
+#if defined(__vita__)
+    // Not on the Vita's renderer: nor the work of the occlusion it would not draw.
+    return false;
+#else
     return Screen(kAmbientOcclusion) != 0;
+#endif
 }
 
 bool FireEffects()

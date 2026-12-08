@@ -7,8 +7,17 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
 - The Linux build's sources (the game, `port/src`, `port/compat`, the gbh layer) with a renderer of its own,
   `port/vita/vgl_renderer.cpp`, on [vitaGL](https://github.com/Rinnegatamante/vitaGL): OpenGL ES 2 calls and
   GLSL 1.00 shaders, which vitaGL turns into GXM ones (the shaders compiled at run time by vitaShaRK).
-- The original's look only (GLRenderer's faithful path): no bloom, per-pixel lighting, soft shadows, MSAA, ambient
-  occlusion or heat haze. The settings for them do nothing.
+- GLRenderer's faithful path for the original's look, and an enhanced one in what vitaGL has (no multiple render
+  targets, no 3D textures):
+  - PER PIXEL LIGHTING (with HEADLIGHTS and LIGHT EFFECTS): GLRenderer's lighting in the shader, with the lights near
+    each draw as uniforms (16 at most; a draw reaching more is split by squares of 2 blocks, each with its own).
+  - BLOOM: its mask in the scene's alpha, the blend keeping it (additive draws add their brightness, the others take
+    it away where they cover), then GLRenderer's downsample, blur and compose.
+  - SOFT SHADOWS: the shadow's alpha blurred in the shader and drawn straight into the scene (overlaps darken twice, as
+    the original's).
+  - TRUE COLOUR, and TRILINEAR filtering in place of anisotropic: vitaGL makes the mip levels (`glGenerateMipmap`).
+  - No ambient occlusion, anti-aliasing, sharp bilinear or heat haze: the Vita's menus leave them out.
+  If a shader does not compile, the log says why and the game keeps the original's look.
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - The Vita's buttons are SDL's gamepad (the port's pad bindings); the front touch screen is the mouse in the menus.
   It has no triggers for a vehicle's accelerator and brake: CONTROLS' DRIVING puts them on the left stick's up and
@@ -76,6 +85,9 @@ the LiveArea images in `port/vita/sce_sys` from `port/resources/reg2_512.png`.
   symbol, which nothing references: the link keeps it with `--undefined`, else `--gc-sections` drops it and the
   thread gets the default 256 KB (the first run's crash, a stack overflow in WinMain).
 - **Clocks.** 444 MHz CPU, 222 MHz bus and GPU, 166 MHz GPU crossbar, as most Vita ports.
+- **Shaders.** vitaGL turns GLSL into Cg with macros: no names `s`, `t`, `st` or `ts` (the texture coordinates'
+  letters), no global variables but uniforms and varyings (Cg makes them uniforms), no `out` parameters, no names of
+  Cg's functions (`lit`). `glslangValidator` checks them as GLSL ES 1.00, not as Cg.
 - **vitaGL.** `vglInitExtended` returns whether it fell back to a smaller screen size, not whether it started. It
   compiles GLSL in `glLinkProgram` (its default `VGL_MODE_POSTPONED`), where a shader that failed still "compiled"
   and its program "linked": the renderer asks again outside that mode, and logs the compiler's messages.
