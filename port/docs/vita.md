@@ -23,7 +23,9 @@ Status: builds to a VPK (`port/vita`); not yet run on a Vita.
    folder the desktop port's setup fills (`port/README.md`). Without it reG2 says where to copy it.
 
 The settings (`gta2_registry.ini`), saves (`player/`) and logs go to the same folder: `reG2.log` (every log line
-as it comes) and `stderr.txt`.
+as it comes) and `stderr.txt`. A crash leaves a core dump in `ux0:data/` (`psp2core-*.psp2dmp`): `port/vita/parse_core.py <dump>
+build_vita/gta2` shows the crashed thread's registers and the code addresses on its stack, by function and line
+(the ELF of the same build).
 
 ## Building
 
