@@ -204,9 +204,9 @@ CAMERA ZOOM goes from 5 steps closer to 12 further (each 9/8 of the next): at -1
 CHEATS, not in a network game (nor in a replay, which plays as recorded): GOD MODE (`port_god_mode`, nothing hurts the
 player: the RSJABBER cheat's invulnerability), ALL WEAPONS (`port_all_weapons`: the GODOFGTA cheat's weapons, their
 ammo kept full), PEDESTRIANS and TRAFFIC (`port_ped_density`, `port_traffic_density`): up to 4 times the people the
-original has walk about (at most 110 of the 200 it can have) and the cars it has drive about (64 at most), and with
-them CAMERA ZOOM and SHOW FPS, for a test of the frame rate. Many more people and cars can leave a job short of
-people: what doesn't fit is not created, and the log says so.
+original has walk about (200 at most) and the cars it has drive about (64 at most), and with them CAMERA ZOOM and
+SHOW FPS, for a test of the frame rate. For them the port has twice the original's slots for people (400, and 800 for
+their bodies) and 4 times its collision grid; what doesn't fit is still not created, and the log says so.
 On GRAPHICS, AMBIENT OCCLUSION (`gl_ambient_occlusion`, on in ENHANCED) softly shades inner corners and the foot of
 walls, worked out from the map's blocks, in every LIGHTING mode.
 FIRE EFFECTS (`gl_fire_effects`, on in ENHANCED) adds heat haze over the flames and a plume of smoke, drawn from the

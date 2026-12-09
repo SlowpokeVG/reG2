@@ -11,6 +11,13 @@
 
 class Camera;
 
+#if defined(GTA2_PORT)
+// Port: twice the original's slots (200 peds, a char each and as many spare), for the PEDESTRIANS setting
+// (port/src/settings.cpp): no save or network state holds a pool's size, and only lists walk them
+const s32 kPortPedPoolSize = 400;
+const s32 kPortCharPoolSize = 800;
+#endif
+
 class CharPool
 {
   public:
@@ -39,7 +46,11 @@ class CharPool
         mPool.DeAllocate(pChar);
     }
 
+#if defined(GTA2_PORT)
+    PoolBasic<Char, kPortCharPoolSize> mPool; // 0x0
+#else
     PoolBasic<Char, 400> mPool; // 0x0
+#endif
 };
 
 class PedListNode
@@ -225,7 +236,11 @@ class PedPool
         return mPool.mpPrev;
     }
 
+#if defined(GTA2_PORT)
+    Pool<Ped, kPortPedPoolSize> mPool; // 0x0
+#else
     Pool<Ped, 200> mPool; // 0x0
+#endif
 };
 
 EXTERN_GLOBAL(PedManager*, gPedManager);

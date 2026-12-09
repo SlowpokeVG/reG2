@@ -609,14 +609,15 @@ void PedManager::Dummies()
 {
     s16 max_dummies = gPedManager->mMaxDummyChars;
 #if defined(GTA2_PORT)
-    // As many per player (a network server's), up to what leaves the ped pool (200) room for the traffic's drivers, the
-    // players, police and crews. A fixed 80, not counted from the pool
+    // As many per player (a network server's), up to what leaves the original's ped pool (200) room for the traffic's
+    // drivers, the players, police and crews. A fixed 80, not counted from the pool
     max_dummies = (s16)(max_dummies * gPortSpawnPlayers < 80 ? max_dummies * gPortSpawnPlayers : 80);
-    // PEDESTRIANS: as many more, up to 110 of the pool's 200, with room for TRAFFIC's 64 drivers at most, the players,
-    // police and the jobs' people.
+    // PEDESTRIANS: as many more, up to 200 of the port's pool of 400 (kPortPedPoolSize), with room for TRAFFIC's 64
+    // drivers at most, the players, police and the jobs' people. Under 255 with a step's spawns (sSpawnCountLimit), for
+    // the u8 gNumDummyChars
     if (PortPedDensity() > 1)
     {
-        max_dummies = (s16)(max_dummies * PortPedDensity() < 110 ? max_dummies * PortPedDensity() : 110);
+        max_dummies = (s16)(max_dummies * PortPedDensity() < 200 ? max_dummies * PortPedDensity() : 200);
     }
 #endif
     if (gPolice_7B8->mMaxWantedLevel > cop_level_enum::police_3)

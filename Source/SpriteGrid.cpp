@@ -86,6 +86,15 @@ void SpriteGrid::AddToRegionBuckets(Sprite* pSprite)
 {
     pSprite->UpdateCollisionBoundsIfNeeded();
     pSprite->mpCollisionShape->SetCurrentRect();
+#if defined(GTA2_PORT)
+    // Port: a link in each cell of the rect, or none: a sprite in some of them only would stop RemoveFromRowBuckets,
+    // which steps over the cells as if the sprite were in all, at a row's end. Left out, it collides with nothing
+    const s32 links = (gSpriteGrid_bottom - gSpriteGrid_top + 1) * (gSpriteGrid_right - gSpriteGrid_left + 1);
+    if (links > 0 && !PortPool::RoomOrSkip(gGridSpriteLink_Pool->PortRoom(links), "a sprite's collision grid entry"))
+    {
+        return;
+    }
+#endif
     for (s32 y_pos = gSpriteGrid_top; y_pos <= gSpriteGrid_bottom; ++y_pos)
     {
         AddToRowBuckets(y_pos, pSprite);
@@ -569,6 +578,13 @@ void SpriteGrid::AddToSingleBucketAt(s32 x_pos, s32 y_pos, Sprite* pSprite)
     y_pos = y_pos < 0 ? 0 : y_pos > 255 ? 255 : y_pos;
 #endif
     GridSpriteLink* pNewCollide = gGridSpriteLink_Pool->Allocate();
+#if defined(GTA2_PORT)
+    if (!pNewCollide)
+    {
+        PortPool::Skipped("a sprite's collision grid entry"); // DoRemove finds none then: it collides with nothing
+        return;
+    }
+#endif
 
     pNewCollide->mpSprite = pSprite;
 
