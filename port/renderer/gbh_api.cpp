@@ -437,6 +437,123 @@ f32 Ambient(s32 i, u32 channel)
 // The lights that can reach a primitive, in their order: those LightVertex skips at every corner are left out.
 u16 gNearLights[256];
 
+// The lights binned by the cells of the map they can reach (a block, or more where they spread wider than 128), so that
+// a primitive looks at those of its cells and not at all of them: a hundred lights at night, a thousand and more tiles a
+// frame. Built again when the list changes (gLightsGen: reset, a light added or taken out), at the next primitive lit.
+// A light is in every cell its square of its radius (and NearLights' margin) touches, so it is among a primitive's if it
+// can reach it at all; NearLights tests those as before and in the same order: the same lights, the same colours.
+u32 gLightsGen = 1;
+const u32 kFewLights = 12; // up to these all are tested: no grid
+const s32 kGridMax = 128;  // cells across at most
+struct NearGrid
+{
+    u32 mGen;
+    f32 mX0, mY0, mInvCell;
+    s32 mW, mH;
+    std::vector<u32> mStart; // mW * mH + 1: each cell's first in mItems
+    std::vector<u16> mItems; // the lights in each cell, in their order
+    std::vector<s32> mSpan;  // each light's cells: x0, x1, y0, y1 (x0 > x1 for none)
+};
+NearGrid gNearGrid;
+
+// A light's reach on each axis, a little past NearLights' test (sqrt 1.001 is 1.0005).
+f32 GridReach(const LightInternal& light)
+{
+    return light.mRadius * 1.001f + 0.01f;
+}
+
+s32 GridCell(f32 v, f32 origin, f32 inv, s32 n)
+{
+    const f32 f = (v - origin) * inv;
+    return f < 0.0f ? 0 : (f >= (f32)(n - 1) ? n - 1 : (s32)f);
+}
+
+void BuildNearGrid()
+{
+    NearGrid& g = gNearGrid;
+    g.mGen = gLightsGen;
+    PortProfile::Count(PortProfile::kLightGrids);
+    f32 x0 = FLT_MAX, y0 = FLT_MAX, x1 = -FLT_MAX, y1 = -FLT_MAX;
+    for (u32 j = 0; j < gNumLights; j++)
+    {
+        const LightInternal& light = gLights[j];
+        if ((light.mFlags & 0x30000) != 0x10000)
+        {
+            continue;
+        }
+        const f32 r = GridReach(light);
+        x0 = light.mX - r < x0 ? light.mX - r : x0;
+        y0 = light.mY - r < y0 ? light.mY - r : y0;
+        x1 = light.mX + r > x1 ? light.mX + r : x1;
+        y1 = light.mY + r > y1 ? light.mY + r : y1;
+    }
+    if (x0 > x1)
+    {
+        g.mW = g.mH = 1;
+        g.mX0 = g.mY0 = 0.0f;
+        g.mInvCell = 1.0f;
+        g.mStart.assign(2, 0);
+        g.mItems.clear();
+        return;
+    }
+    const f32 extent = (x1 - x0 > y1 - y0 ? x1 - x0 : y1 - y0);
+    const f32 cell = extent > (f32)kGridMax ? extent / (f32)kGridMax : 1.0f;
+    g.mX0 = x0, g.mY0 = y0;
+    g.mInvCell = 1.0f / cell;
+    g.mW = (s32)((x1 - x0) * g.mInvCell) + 1;
+    g.mH = (s32)((y1 - y0) * g.mInvCell) + 1;
+    g.mW = g.mW > kGridMax + 1 ? kGridMax + 1 : g.mW;
+    g.mH = g.mH > kGridMax + 1 ? kGridMax + 1 : g.mH;
+    const s32 cells = g.mW * g.mH;
+    g.mStart.assign((size_t)cells + 1, 0);
+    g.mSpan.resize((size_t)gNumLights * 4);
+    for (u32 j = 0; j < gNumLights; j++)
+    {
+        const LightInternal& light = gLights[j];
+        s32* pSpan = &g.mSpan[(size_t)j * 4];
+        if ((light.mFlags & 0x30000) != 0x10000)
+        {
+            pSpan[0] = pSpan[2] = 1, pSpan[1] = pSpan[3] = 0;
+            continue;
+        }
+        const f32 r = GridReach(light);
+        pSpan[0] = GridCell(light.mX - r, g.mX0, g.mInvCell, g.mW);
+        pSpan[1] = GridCell(light.mX + r, g.mX0, g.mInvCell, g.mW);
+        pSpan[2] = GridCell(light.mY - r, g.mY0, g.mInvCell, g.mH);
+        pSpan[3] = GridCell(light.mY + r, g.mY0, g.mInvCell, g.mH);
+        for (s32 cy = pSpan[2]; cy <= pSpan[3]; cy++)
+        {
+            for (s32 cx = pSpan[0]; cx <= pSpan[1]; cx++)
+            {
+                g.mStart[(size_t)(cy * g.mW + cx) + 1]++;
+            }
+        }
+    }
+    for (s32 c = 0; c < cells; c++)
+    {
+        g.mStart[(size_t)c + 1] += g.mStart[(size_t)c];
+    }
+    g.mItems.resize(g.mStart[(size_t)cells]);
+    std::vector<u32>& fill = g.mStart; // each cell's next free place, put back after
+    for (u32 j = 0; j < gNumLights; j++)
+    {
+        const s32* pSpan = &g.mSpan[(size_t)j * 4];
+        for (s32 cy = pSpan[2]; cy <= pSpan[3]; cy++)
+        {
+            for (s32 cx = pSpan[0]; cx <= pSpan[1]; cx++)
+            {
+                g.mItems[fill[(size_t)(cy * g.mW + cx)]++] = (u16)j;
+            }
+        }
+    }
+    // Each cell's start was moved to the next one's: shift back
+    for (s32 c = cells; c > 0; c--)
+    {
+        fill[(size_t)c] = fill[(size_t)c - 1];
+    }
+    fill[0] = 0;
+}
+
 u32 NearLights(const Vert* pWorld, s32 count)
 {
     f32 x0 = pWorld[0].x, x1 = x0, y0 = pWorld[0].y, y1 = y0, z0 = pWorld[0].z, z1 = z0;
@@ -449,24 +566,67 @@ u32 NearLights(const Vert* pWorld, s32 count)
         z0 = pWorld[i].z < z0 ? pWorld[i].z : z0;
         z1 = pWorld[i].z > z1 ? pWorld[i].z : z1;
     }
-    u32 n = 0;
-    for (u32 j = 0; j < gNumLights; j++)
+    // The lights to test, as bits: all, or those of the primitive's cells
+    u32 bits[8];
+    const u32 words = (gNumLights + 31) / 32;
+    if (gNumLights <= kFewLights)
     {
-        const LightInternal& light = gLights[j];
-        if ((light.mFlags & 0x30000) != 0x10000)
+        for (u32 w = 0; w < words; w++)
         {
-            continue;
+            bits[w] = gNumLights - w * 32 >= 32 ? 0xFFFFFFFFu : (1u << (gNumLights - w * 32)) - 1;
         }
-        // No corner is nearer on any axis; the margin covers rounding against LightVertex's own distance.
-        const f32 dx = light.mX < x0 ? x0 - light.mX : (light.mX > x1 ? light.mX - x1 : 0.0f);
-        const f32 dy = light.mY < y0 ? y0 - light.mY : (light.mY > y1 ? light.mY - y1 : 0.0f);
-        const f32 dz = light.mZ < z0 ? z0 - light.mZ : (light.mZ > z1 ? light.mZ - z1 : 0.0f);
-        if (dx * dx + dy * dy + dz * dz > light.mRadiusSquared * 1.001f)
-        {
-            continue;
-        }
-        gNearLights[n++] = (u16)j;
     }
+    else
+    {
+        if (gNearGrid.mGen != gLightsGen)
+        {
+            BuildNearGrid();
+        }
+        const NearGrid& g = gNearGrid;
+        for (u32 w = 0; w < words; w++)
+        {
+            bits[w] = 0;
+        }
+        const s32 cx0 = GridCell(x0, g.mX0, g.mInvCell, g.mW), cx1 = GridCell(x1, g.mX0, g.mInvCell, g.mW);
+        const s32 cy0 = GridCell(y0, g.mY0, g.mInvCell, g.mH), cy1 = GridCell(y1, g.mY0, g.mInvCell, g.mH);
+        for (s32 cy = cy0; cy <= cy1; cy++)
+        {
+            for (s32 cx = cx0; cx <= cx1; cx++)
+            {
+                const size_t c = (size_t)(cy * g.mW + cx);
+                for (u32 k = g.mStart[c]; k < g.mStart[c + 1]; k++)
+                {
+                    const u32 j = g.mItems[k];
+                    bits[j >> 5] |= 1u << (j & 31);
+                }
+            }
+        }
+    }
+    u32 n = 0;
+    u32 tests = 0;
+    for (u32 w = 0; w < words; w++)
+    {
+        for (u32 m = bits[w]; m; m &= m - 1)
+        {
+            const u32 j = w * 32 + (u32)__builtin_ctz(m);
+            const LightInternal& light = gLights[j];
+            if ((light.mFlags & 0x30000) != 0x10000)
+            {
+                continue;
+            }
+            tests++;
+            // No corner is nearer on any axis; the margin covers rounding against LightVertex's own distance.
+            const f32 dx = light.mX < x0 ? x0 - light.mX : (light.mX > x1 ? light.mX - x1 : 0.0f);
+            const f32 dy = light.mY < y0 ? y0 - light.mY : (light.mY > y1 ? light.mY - y1 : 0.0f);
+            const f32 dz = light.mZ < z0 ? z0 - light.mZ : (light.mZ > z1 ? light.mZ - z1 : 0.0f);
+            if (dx * dx + dy * dy + dz * dz > light.mRadiusSquared * 1.001f)
+            {
+                continue;
+            }
+            gNearLights[n++] = (u16)j;
+        }
+    }
+    PortProfile::Count(PortProfile::kLightTests, tests);
     return n;
 }
 
@@ -693,7 +853,6 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     if (lit || (shadowLit && !perPixel))
     {
         PortProfile::Count(PortProfile::kLitDraws);
-        PortProfile::Count(PortProfile::kLightTests, gNumLights);
         PortProfile::Count(PortProfile::kNearLights, numNear);
     }
     if (lit)
@@ -1138,6 +1297,7 @@ GBH_EXPORT void GTA2_CC gbh_ResetLights()
 {
     gNumLights = 0;
     gLightsDirty = true;
+    gLightsGen++;
 }
 
 GBH_EXPORT s32 GTA2_CC gbh_AddLight(SLight* pLight)
@@ -1149,6 +1309,7 @@ GBH_EXPORT s32 GTA2_CC gbh_AddLight(SLight* pLight)
     }
     const u32 idx = gNumLights++;
     gLightsDirty = true;
+    gLightsGen++;
     LightInternal& l = gLights[idx];
     const f32 k = 1.0f / 255.0f;
     l.mFlags = pLight->field_0;
@@ -1269,6 +1430,7 @@ void port_ClearSmokeLights()
         }
     }
     gLightsDirty = gLightsDirty || kept != gNumLights;
+    gLightsGen += kept != gNumLights ? 1 : 0;
     gNumLights = kept;
 }
 
@@ -1637,7 +1799,6 @@ GBH_EXPORT s32 GTA2_CC gbh_DrawTilePart(u32 flags, STexture* pTexture, Vert* pDa
 
 static s32 DrawTileImpl(u32 flags, STexture* pTexture, Vert* pData, s32 diffuseColour)
 {
-    PORT_PROFILE(kTiles);
     u32 drawFlags = flags;
     if (!(flags & FLAG_TILE_UV))
     {

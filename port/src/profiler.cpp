@@ -36,7 +36,7 @@ const s32 kMaxDepth = 32;
 
 const char* const kNames[kZones] = {"step", "update", "players", "peds", "peds update", "peds spawn", "transport", "cars", "cars update",
                                     "traffic", "objects", "scripts", "police", "particles", "hud update", "sound", "after step", "draw",
-                                    "interp", "game draw", "collect", "map", "ambient occlusion", "lights submit", "tiles", "sprites",
+                                    "interp", "game draw", "collect", "map", "ambient occlusion", "lights submit", "blocks and tiles", "sprites",
                                     "shadows", "quads", "lamps", "fire", "haze", "hud", "end scene", "flip", "gl"};
 // Where a part is listed: under this one (kZones for none), as it is usually met.
 const Zone kParents[kZones] = {kZones,   kStep,     kUpdate,   kUpdate, kPeds,     kPeds,    kUpdate, kUpdate,  kCars,
@@ -142,8 +142,9 @@ void Report(unsigned long long now)
              gCounts[kSpritesDrawn] / frames, gCounts[kShadowsDrawn] / frames, gCounts[kTilesDrawn] / frames, gCounts[kBlocks] / frames,
              gCounts[kMasksBuilt] / frames);
     Line(line);
-    snprintf(line, sizeof(line), "a frame: %.0f lights, %.0f tiles and quads lit on the CPU, %.0f lights looked at for them, %.0f near",
-             gCounts[kLights] / frames, gCounts[kLitDraws] / frames, gCounts[kLightTests] / frames, gCounts[kNearLights] / frames);
+    snprintf(line, sizeof(line), "a frame: %.0f lights in %.1f grids, %.0f tiles and quads lit on the CPU, %.0f lights looked at for them, %.0f near",
+             gCounts[kLights] / frames, gCounts[kLightGrids] / frames, gCounts[kLitDraws] / frames, gCounts[kLightTests] / frames,
+             gCounts[kNearLights] / frames);
     Line(line);
     snprintf(line, sizeof(line), "the profiler: %.0f probes a frame at %.2f microseconds each, in the times above",
              sProbes / frames, ProbeUs());

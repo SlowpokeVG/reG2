@@ -3739,6 +3739,8 @@ void MapRenderer::Draw()
             DrawListBlock* pIter = &mDrawList[mCurrDrawLayerSize - 1];
 #if defined(GTA2_PORT)
             PortProfile::Count(PortProfile::kBlocks, mCurrDrawLayerSize);
+            // The whole layer's blocks: a part a tile cost more in the profiler's clock than in the tile (port/src/profiler.hpp)
+            PORT_PROFILE(kTiles);
 #endif
             while (j >= 0)
             {

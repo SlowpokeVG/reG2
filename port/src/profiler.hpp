@@ -36,7 +36,7 @@ enum Zone
     kMap, // MapRenderer::Draw: the blocks, with the sprites between their layers
     kAo, // ambient occlusion's blocks kept up to date (PortAmbientOcclusion::Update)
     kLightsSubmit, // the level's lights in view and the port's handed to the renderer
-    kTiles, // the renderer's side of the blocks' faces (gbh_DrawTile): lighting, the vertices batched
+    kTiles, // a layer's blocks drawn (MapRenderer::RenderBlockAt): the game's faces, and the renderer's side (lighting, batching)
     kSprites, // SpriteRenderer's sprites of a layer
     kShadows, // the sprites' soft shadows (shadows.cpp)
     kQuads, // the renderer's side of a sprite or a picture (gbh_DrawQuad)
@@ -59,7 +59,8 @@ enum Counter
     kMasksBuilt, // a car's damage or lights mask built again, its texture uploaded again
     kLights, // the lights handed to the renderer
     kLitDraws, // the tiles and quads lit by them on the CPU
-    kLightTests, // the lights looked at for those (NearLights)
+    kLightGrids, // the lights binned by the map's cells (NearLights' grid), built again when the list changed
+    kLightTests, // the lights looked at for those (NearLights): those of their cells
     kNearLights, // and found near
     kCounters
 };

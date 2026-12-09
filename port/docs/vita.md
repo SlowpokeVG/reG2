@@ -10,7 +10,9 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
 - GLRenderer's faithful path for the original's look, and enhancements in what the Vita's GPU and vitaGL have (no
   multiple render targets, no 3D textures), each draw with the lightest program for it:
   - No PER PIXEL LIGHTING: GLRenderer's lighting with 16 lights a pixel ran at 5 frames a second at night, and a scene
-    drawn wholly with one program of every effect at 27. The lights are the game's, per vertex.
+    drawn wholly with one program of every effect at 27. The lights are the game's, per vertex. Each tile and quad
+    looks at the lights of the map's cells it is in (`NearLights`' grid in `gbh_api.cpp`) and not at all of them: at
+    night a hundred, zoomed out for a thousand tiles and more a frame, took 20 ms of a frame on the Vita's CPU.
   - CAR HEADLIGHTS and brake lights (LIGHT EFFECTS' other lights per vertex) are pools of light
     (`port_DrawLampPool`): a texture of gbh_api.cpp's Beam on a quad on the ground ahead of each lamp, drawn with the
     sprites of its car's layer (`PortLights::DrawLamps`, from `MapRenderer::Draw`) as what is drawn times 1 + its light
