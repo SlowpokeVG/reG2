@@ -51,6 +51,11 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   would be with the game's sprites and tiles in one texture and with the shadows in the sprites' program as well,
   vitaGL's time by kind (draws, uploads, post, the swap), the textures (all, the game's sprites and tiles) and vitaGL's
   memory left.
+- **Uploads.** A texture with mips first has its transparent texels filled from their visible neighbours (`Dilate`),
+  which skips the ones with none near (most of a sprite's slot): the cars' sprites with their damage or lights are
+  uploaded each time one is made again. The original keeps 48 of them, 16 for sprites taller than 64 texels (the
+  cars): with more such cars in view than that, some were made again each frame, ~2 ms an upload, a hundred ms a frame
+  zoomed out in a fight. The port keeps 256 (`Source/Pool.hpp`), up to ~8 MB of textures.
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - **Loading.** newlib's stdio buffers 1 KB and reads a large `fread` through it, a call to the memory card for each
   1 KB: the files the game opens get 64 KB (`port_fopen`, `compat/src/crt.cpp`). RETRY and the pause menu's LOAD

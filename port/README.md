@@ -207,14 +207,18 @@ ammo kept full), PEDESTRIANS and TRAFFIC (`port_ped_density`, `port_traffic_dens
 original has walk about (400 at most, the traffic's drivers among them, as in the original) and the cars it has drive
 about (128 at most), and with them CAMERA ZOOM and SHOW FPS, for a test of the frame rate. For them the port has more
 room than the original (`Source/Pool.hpp`): 600 people (200), 512 cars (306), 6144 sprites (5031), 4096 sprites drawn
-a frame (1000), and its walkers counted past 255. The scripts, police and crews keep ~180 people, more than the
+a frame (1000), 256 cars' sprites with their damage or lights (48: with more cars in view each draw made one again and
+uploaded it), and its walkers counted past 255. Above X1, PEDESTRIANS also fills the streets in view once at a
+level's start, before its first frames (`PortPrefillDummies` in `Source/Char_Pool.cpp`): the original's walkers appear
+only past the screen's edges and walk in, so the crowd took a while to come. At X1 it is the original's. The scripts, police and crews keep ~180 people, more than the
 original's ~144; what doesn't fit is still not created, and the log says so. The sprites drawn go in the same order
 as the original's, without its walk past every sprite at the same height for each one more (`port/src/sprite_tree.hpp`).
 PROFILER (`port_profiler`, on the same page) writes where the frame's time goes to the log every 5 seconds, lines that
 start with `PROFILE` (`port/src/profiler.hpp`): the game's steps and the drawing split into their parts (players,
 peds, cars, traffic, scripts, police, the sprites in view put in order, the map, the sprites, their shadows, lamps,
 fire, HUD, the flip...), each one's whole time, its own and the calls into the renderer inside it, in milliseconds a
-frame drawn; how many sprites, shadows and tiles a frame; the pools' use; and on the Vita the draw calls by kind (tiles,
+frame drawn; how many sprites, shadows and tiles a frame, the map's places looked at, the cars' sprites made again,
+the lights, the draws lit and the lights tested for them; the profiler's own cost; the pools' use; and on the Vita the draw calls by kind (tiles,
 quads, shadows), why each batch ended, how many would be left with the game's sprites and tiles in one texture (and with
 the shadows drawn by the sprites' program), the time in vitaGL by kind, the textures and the memory left.
 On GRAPHICS, AMBIENT OCCLUSION (`gl_ambient_occlusion`, on in ENHANCED) softly shades inner corners and the foot of

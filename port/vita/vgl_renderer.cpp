@@ -331,27 +331,40 @@ void Letterbox(s32 frameW, s32 frameH, s32 drawableW, s32 drawableH, s32* pX, s3
 
 // An alpha texture with its transparent texels given the colour of their visible neighbours (two texels out), alpha
 // kept: vitaGL's mip levels are plain 2x2 boxes, which would otherwise bring in the transparent texels' palette colour
-// at the edges (GLRenderer's Downsample weighs by alpha instead).
+// at the edges (GLRenderer's Downsample weighs by alpha instead). A texel with no visible neighbour is passed over at
+// the cost of a test: a sprite's slot is mostly empty, and the cars' damage textures are uploaded again and again.
 void Dilate(const u32* pSrc, s32 w, s32 h, std::vector<u32>& out)
 {
     static std::vector<u8> sFilled;
     static std::vector<u8> sNext;
+    static std::vector<u8> sNear;
     const size_t n = (size_t)w * h;
     out.assign(pSrc, pSrc + n);
     sFilled.resize(n);
+    sNear.resize(n);
     for (size_t i = 0; i < n; i++)
     {
         sFilled[i] = (pSrc[i] >> 24) != 0;
     }
     for (int pass = 0; pass < 2; pass++)
     {
+        // A filled texel in the row at x - 1 .. x + 1: with the rows above and below, whether any neighbour is.
+        for (s32 y = 0; y < h; y++)
+        {
+            const u8* pRow = &sFilled[(size_t)y * w];
+            u8* pNear = &sNear[(size_t)y * w];
+            for (s32 x = 0; x < w; x++)
+            {
+                pNear[x] = pRow[x] | (x > 0 ? pRow[x - 1] : 0) | (x + 1 < w ? pRow[x + 1] : 0);
+            }
+        }
         sNext = sFilled;
         for (s32 y = 0; y < h; y++)
         {
             for (s32 x = 0; x < w; x++)
             {
                 const size_t i = (size_t)y * w + x;
-                if (sFilled[i])
+                if (sFilled[i] || !(sNear[i] | (y > 0 ? sNear[i - w] : 0) | (y + 1 < h ? sNear[i + w] : 0)))
                 {
                     continue;
                 }
@@ -372,11 +385,8 @@ void Dilate(const u32* pSrc, s32 w, s32 h, std::vector<u32>& out)
                         count++;
                     }
                 }
-                if (count)
-                {
-                    out[i] = ((sum[0] + count / 2) / count) | (((sum[1] + count / 2) / count) << 8) | (((sum[2] + count / 2) / count) << 16);
-                    sNext[i] = 1;
-                }
+                out[i] = ((sum[0] + count / 2) / count) | (((sum[1] + count / 2) / count) << 8) | (((sum[2] + count / 2) / count) << 16);
+                sNext[i] = 1;
             }
         }
         sFilled.swap(sNext);

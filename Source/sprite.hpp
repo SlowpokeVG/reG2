@@ -707,12 +707,18 @@ class SpriteMaskCache
         return mMasks[idx].mPixels;
     }
 
+#if defined(GTA2_PORT)
+    SpriteMask mMasks[kPortSpriteMasks]; // Port: kPortSmallSpriteMasks, then kPortLargeSpriteMasks (Source/Pool.hpp)
+#else
     SpriteMask mMasks[48]; // 0x0
+#endif
     s32 mUseCounter; // 0x3C0
     u8* mAlignedBuffer; // 0x3C4
     s32* mUnalignedAlloc; // 0x3C8
 };
+#if !defined(GTA2_PORT)
 GTA2_ASSERT_SIZEOF_ALWAYS(SpriteMaskCache, 0x3CC);
+#endif
 
 class SpriteManager_8
 {

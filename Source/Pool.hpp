@@ -53,6 +53,12 @@ const s32 kPortSpriteShapePoolSize = 6656;
 const s32 kPortGridSpriteLinks = 8 * 4096;
 // Ped list entries (cars' passengers, the threatening peds, the path queue): 100
 const s32 kPortPedListNodes = 400;
+// The sprite masks (SpriteMaskCache): a car's sprite with its damage, or at night its lights, one or two for each car
+// drawn: 32 of up to 64 texels high and 16 taller. With more cars in view than that, each draw built a mask again and
+// uploaded its texture (a few milliseconds each on the Vita); TRAFFIC's cars and the wrecks of a fight fill more.
+const s32 kPortSmallSpriteMasks = 128;
+const s32 kPortLargeSpriteMasks = 128;
+const s32 kPortSpriteMasks = kPortSmallSpriteMasks + kPortLargeSpriteMasks;
 #endif
 
 // A free list only, with O(1) allocate and deallocate: unlike Pool, no list of the used items

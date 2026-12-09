@@ -4,6 +4,7 @@
 #include <windows.h>
 #if defined(GTA2_PORT)
     #include "../port/net/core/player_limit.hpp"
+    #include "Pool.hpp" // kPortSpriteMasks
 #endif
 
 struct STexture;
@@ -72,7 +73,11 @@ struct TextureCache
     STexture* mTileTextures[1024]; // 0x0
     bool mbFreeCarDamageTextures; // 0x1000
     bool mbFreeTileTextures; // 0x1001
+#if defined(GTA2_PORT)
+    STexture* mCarDamageTextures[kPortSpriteMasks]; // Port: a texture for each mask (SpriteMaskCache)
+#else
     STexture* mCarDamageTextures[48]; // 0x1004
+#endif
 #if defined(GTA2_PORT)
     // Port: 16 per player (their RollingDigitCounters) for more than the original's 6 (port/net/core/player_limit.hpp)
     DigitTexture mDigitTextures[16 * NET_MAX_PLAYERS];

@@ -36,12 +36,13 @@ const s32 kMaxDepth = 32;
 
 const char* const kNames[kZones] = {"step", "update", "players", "peds", "peds update", "peds spawn", "transport", "cars", "cars update",
                                     "traffic", "objects", "scripts", "police", "particles", "hud update", "sound", "after step", "draw",
-                                    "interp", "game draw", "collect", "map", "sprites", "shadows", "lamps", "fire", "haze", "hud",
-                                    "end scene", "flip", "gl"};
+                                    "interp", "game draw", "collect", "map", "ambient occlusion", "lights submit", "tiles", "sprites",
+                                    "shadows", "quads", "lamps", "fire", "haze", "hud", "end scene", "flip", "gl"};
 // Where a part is listed: under this one (kZones for none), as it is usually met.
-const Zone kParents[kZones] = {kZones, kStep, kUpdate, kUpdate, kPeds, kPeds, kUpdate, kUpdate, kCars, kCars, kUpdate, kUpdate, kUpdate,
-                               kUpdate, kUpdate, kStep, kZones, kZones, kDraw, kDraw, kGameDraw, kGameDraw, kMap, kSprites, kGameDraw,
-                               kGameDraw, kGameDraw, kGameDraw, kGameDraw, kDraw, kZones};
+const Zone kParents[kZones] = {kZones,   kStep,     kUpdate,   kUpdate, kPeds,     kPeds,    kUpdate, kUpdate,  kCars,
+                               kCars,    kUpdate,   kUpdate,   kUpdate, kUpdate,   kUpdate,  kStep,   kZones,   kZones,
+                               kDraw,    kDraw,     kGameDraw, kGameDraw, kMap,    kMap,     kMap,    kMap,     kSprites,
+                               kSprites, kGameDraw, kGameDraw, kGameDraw, kGameDraw, kGameDraw, kDraw, kZones};
 static_assert(sizeof(kNames) / sizeof(kNames[0]) == kZones && sizeof(kParents) / sizeof(kParents[0]) == kZones, "a name and a place for each part");
 
 struct Open
@@ -97,6 +98,18 @@ void Line(const char* pText)
     SDL_Log("PROFILE %s", pText);
 }
 
+// What a probe (a clock read) costs, in microseconds: the parts' own times include their parts' probes.
+f64 ProbeUs()
+{
+    const s32 kReads = 256;
+    const unsigned long long start = port_NowNs();
+    for (s32 i = 0; i < kReads; i++)
+    {
+        port_NowNs();
+    }
+    return (port_NowNs() - start) / 1e3 / (kReads + 1);
+}
+
 u32 InUse(s32 size, s32 free)
 {
     return static_cast<u32>(size - free);
@@ -125,8 +138,15 @@ void Report(unsigned long long now)
                  sGlIn[zone] / 1e6 / frames, sCalls[zone] / frames);
         Line(line);
     }
-    snprintf(line, sizeof(line), "a frame: %.0f sprites drawn, %.0f soft shadows, %.0f tiles; %.0f probes of the profiler",
-             gCounts[kSpritesDrawn] / frames, gCounts[kShadowsDrawn] / frames, gCounts[kTilesDrawn] / frames, sProbes / frames);
+    snprintf(line, sizeof(line), "a frame: %.0f sprites drawn, %.0f soft shadows, %.0f tiles of %.0f places looked at, %.1f car masks built",
+             gCounts[kSpritesDrawn] / frames, gCounts[kShadowsDrawn] / frames, gCounts[kTilesDrawn] / frames, gCounts[kBlocks] / frames,
+             gCounts[kMasksBuilt] / frames);
+    Line(line);
+    snprintf(line, sizeof(line), "a frame: %.0f lights, %.0f tiles and quads lit on the CPU, %.0f lights looked at for them, %.0f near",
+             gCounts[kLights] / frames, gCounts[kLitDraws] / frames, gCounts[kLightTests] / frames, gCounts[kNearLights] / frames);
+    Line(line);
+    snprintf(line, sizeof(line), "the profiler: %.0f probes a frame at %.2f microseconds each, in the times above",
+             sProbes / frames, ProbeUs());
     Line(line);
     snprintf(line, sizeof(line), "in use: peds %u/%d, chars %u/%d, cars %u/%d, sprites %u/%d, grid links %u/%d; walkers and drivers %u",
              InUse(kPortPedPoolSize, gPedPool ? gPedPool->mPool.PortFree() : kPortPedPoolSize), kPortPedPoolSize,

@@ -36,6 +36,7 @@
 #include "../port/src/day_night.hpp"
 #include "../port/src/twin_stick.hpp"
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
+#include "../port/src/profiler.hpp" // PROFILER: the car masks built
 #endif
 
 // Forward declarations: the functions below are in address order
@@ -216,6 +217,17 @@ SpriteMask* SpriteMaskCache::FindCachedMask(const u16& sprite_idx, const u32* pF
     s32 final_idx;
     s32 start_idx = 0;
     SpriteMask* pPartialMatch = NULL;
+#if defined(GTA2_PORT)
+    if (!*pFlag)
+    {
+        final_idx = kPortSmallSpriteMasks;
+    }
+    else
+    {
+        start_idx = kPortSmallSpriteMasks;
+        final_idx = kPortSpriteMasks;
+    }
+#else
     if (!*pFlag)
     {
         final_idx = 32;
@@ -225,6 +237,7 @@ SpriteMask* SpriteMaskCache::FindCachedMask(const u16& sprite_idx, const u32* pF
         start_idx = 32;
         final_idx = 48;
     }
+#endif
 
     s32 count = start_idx;
     for (SpriteMask* pIter = &mMasks[start_idx]; count < final_idx; count++, ++pIter)
@@ -252,6 +265,18 @@ SpriteMask* SpriteMaskCache::FindLeastRecentlyUsed(const u32* pKey)
     s32 start_idx;
     s32 final_idx;
     SpriteMask* pOldest = NULL;
+#if defined(GTA2_PORT)
+    if (!*pKey)
+    {
+        start_idx = 0;
+        final_idx = kPortSmallSpriteMasks;
+    }
+    else
+    {
+        start_idx = kPortSmallSpriteMasks;
+        final_idx = kPortSpriteMasks;
+    }
+#else
     if (!*pKey)
     {
         start_idx = 0;
@@ -262,6 +287,7 @@ SpriteMask* SpriteMaskCache::FindLeastRecentlyUsed(const u32* pKey)
         start_idx = 32;
         final_idx = 48;
     }
+#endif
 
     s32 count = start_idx;
     for (SpriteMask* pIter = &mMasks[start_idx]; count < final_idx; count++, ++pIter)
@@ -279,7 +305,7 @@ MATCH_FUNC(0x48f6e0)
 void SpriteMaskCache::InvalidateMasksBySpriteIdx(const u16* sprite_idx)
 {
     s32 count = 0;
-    for (SpriteMask* pIter = &this->mMasks[0]; count < 48; count++, ++pIter)
+    for (SpriteMask* pIter = &this->mMasks[0]; count < static_cast<s32>(GTA2_COUNTOF(mMasks)); count++, ++pIter)
     {
         if (pIter->mSpriteIdx == *sprite_idx)
         {
@@ -292,7 +318,7 @@ MATCH_FUNC(0x48f710)
 void SpriteMaskCache::InvalidateAllMasks()
 {
     SpriteMask* pMask = mMasks;
-    s32 remaining = 0x30;
+    s32 remaining = static_cast<s32>(GTA2_COUNTOF(mMasks));
     do
     {
         pMask->Invalidate();
@@ -304,11 +330,33 @@ void SpriteMaskCache::InvalidateAllMasks()
 MATCH_FUNC(0x48f730)
 SpriteMaskCache::SpriteMaskCache()
 {
+#if !defined(GTA2_PORT)
     u32 row;
+#endif
     mUseCounter = 0;
     mAlignedBuffer = NULL;
     mUnalignedAlloc = NULL;
 
+#if defined(GTA2_PORT)
+    // Port: kPortSpriteMasks laid out as the original's 48: four 64 wide masks across each 256 wide strip, the small
+    // ones' strips 64 rows high, then the large ones' 128
+    u8* pPixels = static_cast<u8*>(
+        Memory::Aligned_malloc((kPortSmallSpriteMasks * 64 + kPortLargeSpriteMasks * 128) * 64, reinterpret_cast<void**>(&mUnalignedAlloc)));
+    mAlignedBuffer = pPixels;
+    for (s32 i = 0; i < kPortSmallSpriteMasks; i++)
+    {
+        mMasks[i].mPixels = pPixels + (i / 4) * 0x4000 + (i % 4) * 0x40;
+    }
+    pPixels += (kPortSmallSpriteMasks / 4) * 0x4000;
+    for (s32 i = 0; i < kPortLargeSpriteMasks; i++)
+    {
+        mMasks[kPortSmallSpriteMasks + i].mPixels = pPixels + (i / 4) * 0x8000 + (i % 4) * 0x40;
+    }
+    for (u16 mask_idx = 0; mask_idx < kPortSpriteMasks; mask_idx++)
+    {
+        mMasks[mask_idx].mMaskIdx = mask_idx;
+    }
+#else
     // By the way this is later used, it seems to be an array of a structure of size 0x40.
     // For now, it's a s32* as it make the code to match.
     u8* pPixels = static_cast<u8*>(Memory::Aligned_malloc(0x40000, reinterpret_cast<void**>(&mUnalignedAlloc)));
@@ -338,6 +386,7 @@ SpriteMaskCache::SpriteMaskCache()
     {
         mMasks[mask_idx].mMaskIdx = mask_idx;
     }
+#endif
 }
 
 MATCH_FUNC(0x48F7F0)
@@ -1217,6 +1266,9 @@ void Sprite::Draw()
         {
             if (bRet)
             {
+#if defined(GTA2_PORT)
+                PortProfile::Count(PortProfile::kMasksBuilt);
+#endif
                 gTextureCache_15D8->SetCarDamageTextureSizeAndPalette(damage_mask_idx,
                                                       pSpriteIndex->mWidth,
                                                       pSpriteIndex->mHeight,
@@ -1319,6 +1371,9 @@ void Sprite::Draw()
         {
             if (bRet)
             {
+#if defined(GTA2_PORT)
+                PortProfile::Count(PortProfile::kMasksBuilt);
+#endif
                 gTextureCache_15D8->SetCarDamageTextureSizeAndPalette(damage_mask_idx,
                                                       pSpriteIndex->mWidth,
                                                       pSpriteIndex->mHeight,

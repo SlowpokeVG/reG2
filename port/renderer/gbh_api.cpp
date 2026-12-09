@@ -690,6 +690,12 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     f32 aoShare[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     u32 unlit[4];
     const u32 numNear = lit || (shadowLit && !perPixel) ? NearLights(pVerts + 4, count) : 0;
+    if (lit || (shadowLit && !perPixel))
+    {
+        PortProfile::Count(PortProfile::kLitDraws);
+        PortProfile::Count(PortProfile::kLightTests, gNumLights);
+        PortProfile::Count(PortProfile::kNearLights, numNear);
+    }
     if (lit)
     {
         for (s32 i = 0; i < count; i++)
@@ -969,6 +975,7 @@ GBH_EXPORT void GTA2_CC gbh_EndScene()
         }
         gRenderer->EndScene();
         gGlobals.mNumBatchFlushes = gRenderer->GetDrawCallCount();
+        PortProfile::Count(PortProfile::kLights, gNumLights);
     }
 }
 
@@ -1607,6 +1614,7 @@ void port_LampPoolCorners(f32 x, f32 y, f32 dx, f32 dy, f32 range, f32* pCorners
 GBH_EXPORT void GTA2_CC gbh_DrawQuad(s32 flags, STexture* pTexture, Vert* pVerts, s32 baseColour)
 {
     LogCall("DrawQuad", flags, pTexture, baseColour);
+    PORT_PROFILE(kQuads);
     DrawKindScope kind(PortProfile::kDrawQuad);
     RenderVerts((u32)flags, pTexture, pVerts, 4, (u32)baseColour & 0xFF);
 }
@@ -1614,6 +1622,7 @@ GBH_EXPORT void GTA2_CC gbh_DrawQuad(s32 flags, STexture* pTexture, Vert* pVerts
 GBH_EXPORT void GTA2_CC gbh_DrawTriangle(s32 flags, STexture* pTexture, Vert* pVerts, s32 diffuseColour)
 {
     LogCall("DrawTriangle", flags, pTexture, diffuseColour);
+    PORT_PROFILE(kQuads);
     DrawKindScope kind(PortProfile::kDrawQuad);
     RenderVerts((u32)flags, pTexture, pVerts, 3, (u32)diffuseColour & 0xFF);
 }
@@ -1628,6 +1637,7 @@ GBH_EXPORT s32 GTA2_CC gbh_DrawTilePart(u32 flags, STexture* pTexture, Vert* pDa
 
 static s32 DrawTileImpl(u32 flags, STexture* pTexture, Vert* pData, s32 diffuseColour)
 {
+    PORT_PROFILE(kTiles);
     u32 drawFlags = flags;
     if (!(flags & FLAG_TILE_UV))
     {

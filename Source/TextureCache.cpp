@@ -142,9 +142,15 @@ void TextureCache::LoadCarDamageTextures()
         u16 true_pal_idx = gGtx_0x106C->GetTruePalette(palette_types_enum::sprites_2, sprite_idx);
         u16 pal_idx = static_cast<u16>(gGtx_0x106C->get_phys_pal(true_pal_idx));
 
+#if defined(GTA2_PORT)
+        for (u32 idx = 0; idx < kPortSpriteMasks; idx++)
+        {
+            if (idx == kPortSmallSpriteMasks)
+#else
         for (u32 idx = 0; idx < 48; idx++)
         {
             if (idx == 32)
+#endif
             {
                 width_height = 128;
             }

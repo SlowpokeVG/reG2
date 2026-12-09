@@ -154,6 +154,11 @@ EXPORT Ped* __stdcall SpawnPedChainGroupAt(char_type remap, u8 number_followers,
 #if defined(GTA2_PORT)
 // mNumPedsOnScreen without its char's wrap past 255 (PEDESTRIANS raised): set with it
 static u16 sPortNumPedsOnScreen = 0;
+// PEDESTRIANS above X1: the streets in view filled once when a level starts (PortPrefillDummies), set by PedManager's
+// constructor. The dummies spawn only just past the screen's edges and walk in, so at a level's start the streets stay
+// empty for a while, and the more peds PEDESTRIANS asks for the longer the crowd takes to come. At X1 the original's.
+static bool sPortPrefillPending = false;
+static u16 sPortPrefillTicks = 0;
 #endif
 
 // Not in 9.6f (0x440CC0 calls Fix16::multiply_401BD0 directly), but written inline the product
@@ -615,6 +620,86 @@ void PedManager::SpawnDummies(Camera* pCam)
     }
 }
 
+#if defined(GTA2_PORT)
+// The camera's subject is in its view: the camera has come to the player (not yet at a level's first steps).
+static bool PortCameraOnTarget(Camera* pCam, Fix16& x, Fix16& y)
+{
+    if (pCam->mTargetPed)
+    {
+        x = pCam->mTargetPed->get_cam_x();
+        y = pCam->mTargetPed->get_cam_y();
+    }
+    else if (pCam->mTargetCar && pCam->mTargetCar->mCarSprite)
+    {
+        x = pCam->mTargetCar->mCarSprite->mXy.x;
+        y = pCam->mTargetCar->mCarSprite->mXy.y;
+    }
+    else
+    {
+        return false;
+    }
+    return pCam->mViewBounds.mRight > pCam->mViewBounds.mLeft && pCam->mViewBounds.mBottom > pCam->mViewBounds.mTop &&
+        pCam->IsPointInViewBounds(x, y);
+}
+
+// Dummies on the pavements in a camera's view, at most room of them, as SpawnDummies places them past its edges: the
+// zone's density of peds on screen (times PEDESTRIANS), not on a slope, and not within two blocks of the player.
+// Returns how many it spawned.
+static s32 PortPrefillDummies(Camera* pCam, Fix16 targetX, Fix16 targetY, s32 room)
+{
+    const s32 left = pCam->mViewBounds.mLeft.ToInt();
+    const s32 top = pCam->mViewBounds.mTop.ToInt();
+    const s32 w = pCam->mViewBounds.mRight.ToInt() - left + 1;
+    const s32 h = pCam->mViewBounds.mBottom.ToInt() - top + 1;
+    if (w <= 0 || h <= 0 || w > 255 || h > 255)
+    {
+        return 0;
+    }
+    const s32 tx0 = targetX.ToInt();
+    const s32 ty0 = targetY.ToInt();
+    // A few tries a block of the view, most of them off the pavements
+    const s32 tries = w * h * 2 < 2000 ? w * h * 2 : 2000;
+    s32 spawned = 0;
+    for (s32 i = 0; i < tries && spawned < room; i++)
+    {
+        const s32 tx = left + gRng.get_int(static_cast<s16>(w));
+        const s32 ty = top + gRng.get_int(static_cast<s16>(h));
+        if (tx >= tx0 - 2 && tx <= tx0 + 2 && ty >= ty0 - 2 && ty <= ty0 + 2)
+        {
+            continue;
+        }
+        const Fix16 xpos = Fix16(tx) + GetSpawnJitter();
+        const Fix16 ypos = Fix16(ty) + GetSpawnJitter();
+        if (!(xpos > kFpOne_678664 && xpos < kFp255_678414 - kFpOne_678664 && ypos > kFpOne_678664 &&
+              ypos < kFp255_678414 - kFpOne_678664))
+        {
+            continue;
+        }
+        gmp_zone_info* pZoneInfo = gMap_0x370->GetZoneInfoAt(xpos.ToInt(), ypos.ToInt());
+        if (static_cast<s32>(gNumPedsOnScreen) + spawned >= static_cast<u16>(pZoneInfo->mPedDensity) / 25 * PortPedDensity())
+        {
+            continue;
+        }
+        s32 zpos;
+        if (!gMap_0x370->FindPavementBlockForCoord(xpos.ToInt(), ypos.ToInt(), zpos))
+        {
+            continue;
+        }
+        if (gMap_0x370->IsSlopeB4ToD0At(static_cast<u8>(xpos.ToInt()), static_cast<u8>(ypos.ToInt()), static_cast<u8>(zpos) + 1))
+        {
+            continue;
+        }
+        if (!PortRoomForPeds(1 + kPortAmbientPedReserve, true, "a prefilled ped"))
+        {
+            break;
+        }
+        SpawnPedestrianAt(xpos, ypos, Fix16(zpos + 1), Ang16(gRng.get_int(1440)));
+        ++spawned;
+    }
+    return spawned;
+}
+#endif
+
 MATCH_FUNC(0x470330)
 void PedManager::Dummies()
 {
@@ -634,6 +719,31 @@ void PedManager::Dummies()
     {
         max_dummies = static_cast<u16>(max_dummies) >> 1;
     }
+#if defined(GTA2_PORT)
+    // PEDESTRIANS above X1: once at a level's start, as soon as the camera is on the player, the streets in view
+    // filled up to the zone's density before the first frames show them empty (sPortPrefillPending)
+    if (sPortPrefillPending)
+    {
+        if (PortPedDensity() <= 1 || ++sPortPrefillTicks > 300)
+        {
+            sPortPrefillPending = false;
+        }
+        else
+        {
+            s32 spawned = 0;
+            for (Camera* pCam = gGame_0x40->IteratePlayerCamera(); pCam; pCam = gGame_0x40->IterateNextPlayerCamera())
+            {
+                Fix16 x;
+                Fix16 y;
+                if (PortCameraOnTarget(pCam, x, y))
+                {
+                    sPortPrefillPending = false;
+                    spawned += PortPrefillDummies(pCam, x, y, max_dummies - gNumDummyChars - spawned);
+                }
+            }
+        }
+    }
+#endif
     if (gNumDummyChars < max_dummies)
     {
         for (Camera* pCam = gGame_0x40->IteratePlayerCamera(); pCam; pCam = gGame_0x40->IterateNextPlayerCamera())
@@ -777,6 +887,8 @@ PedManager::PedManager()
     mNumPedsOnScreen = 0;
 #if defined(GTA2_PORT)
     sPortNumPedsOnScreen = 0;
+    sPortPrefillPending = true;
+    sPortPrefillTicks = 0;
 #endif
     mMaxDummyChars = 50;
     mMakeAllMuggers = false;

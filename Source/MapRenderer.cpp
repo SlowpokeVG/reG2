@@ -8,6 +8,7 @@
 #include "../port/src/lights.hpp"
 #include "../port/src/day_night.hpp"
 #include "../port/src/ambient_occlusion.hpp"
+#include "../port/src/profiler.hpp"
 #endif
 #include "winmain.hpp"
 #include "gbh_graphics.hpp"
@@ -3585,7 +3586,7 @@ void MapRenderer::Draw()
 {
 #if defined(GTA2_PORT)
     // Port: the map's solid blocks for ambient occlusion, kept up to date before the map is drawn.
-    PortAmbientOcclusion::Update();
+    PORT_PROFILED(kAo, PortAmbientOcclusion::Update());
 #endif
     // set ambient level
     if (gLighting)
@@ -3703,6 +3704,9 @@ void MapRenderer::Draw()
             // if zLayer = 0, reset lights
             if (zLayer == 0 && gLighting)
             {
+#if defined(GTA2_PORT)
+                PORT_PROFILE(kLightsSubmit);
+#endif
                 pgbh_ResetLights();
                 pgbh_SetCamera(static_cast<f32>(min_x), static_cast<f32>(min_y), static_cast<f32>(max_x), static_cast<f32>(max_y));
                 LightGrid::SubmitLightsInArea(min_x, min_y, max_x, max_y);
@@ -3733,6 +3737,9 @@ void MapRenderer::Draw()
             // Now draw tiles in reverse order
             s32 j = mCurrDrawLayerSize - 1;
             DrawListBlock* pIter = &mDrawList[mCurrDrawLayerSize - 1];
+#if defined(GTA2_PORT)
+            PortProfile::Count(PortProfile::kBlocks, mCurrDrawLayerSize);
+#endif
             while (j >= 0)
             {
                 MapRenderer::RenderBlockAt(pIter->mX, pIter->mY);
