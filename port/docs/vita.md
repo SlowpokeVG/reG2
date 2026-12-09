@@ -52,12 +52,16 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   ended (another texture, a soft shadow after a sprite or the other way, other state, a clip), the draw calls there
   would be with the game's sprites and tiles in one texture and with the shadows in the sprites' program as well,
   vitaGL's time by kind (draws, uploads, post, the swap), the textures (all, the game's sprites and tiles) and vitaGL's
-  memory left.
+  memory left. The report is one write to the log (a line each was ~1 s of the game's every 5 seconds, below).
 - **Uploads.** A texture with mips first has its transparent texels filled from their visible neighbours (`Dilate`),
   which skips the ones with none near (most of a sprite's slot): the cars' sprites with their damage or lights are
   uploaded each time one is made again. The original keeps 48 of them, 16 for sprites taller than 64 texels (the
   cars): with more such cars in view than that, some were made again each frame, ~2 ms an upload, a hundred ms a frame
   zoomed out in a fight. The port keeps 256 (`Source/Pool.hpp`), up to ~8 MB of textures.
+- **Texture memory.** The game registers every sprite in every remap (~20 thousand) and each is uploaded at its first
+  draw: 35 MB after six minutes of a fight zoomed out, and growing. Under 16 MB of vitaGL's video memory left, the
+  oldest half of those not drawn for 600 frames are freed every 64 frames and converted again if drawn again
+  (`EvictTextures` in `gbh_api.cpp`; PROFILER counts them).
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - **Loading.** newlib's stdio buffers 1 KB and reads a large `fread` through it, a call to the memory card for each
   1 KB: the files the game opens get 64 KB (`port_fopen`, `compat/src/crt.cpp`). RETRY and the pause menu's LOAD
@@ -87,7 +91,8 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
    folder the desktop port's setup fills (`port/README.md`). Without it reG2 says where to copy it.
 
 The settings (`gta2_registry.ini`), saves (`player/`) and logs go to the same folder: `reG2.log` (every log line
-as it comes) and `stderr.txt`. A crash leaves a core dump in `ux0:data/` (`psp2core-*.psp2dmp`): `port/vita/parse_core.py <dump>
+as it comes) and `stderr.txt`. SDL's own copy of the log, `ux0:data/SDL_Log.txt`, is written only when `reG2.log`
+can't be: it opens the file, adds the line and closes it again, 10 to 30 ms a line on the memory card. A crash leaves a core dump in `ux0:data/` (`psp2core-*.psp2dmp`): `port/vita/parse_core.py <dump>
 build_vita/gta2` shows the crashed thread's registers and the code addresses on its stack, by function and line
 (the ELF of the same build).
 

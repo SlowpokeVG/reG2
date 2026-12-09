@@ -14,6 +14,7 @@ u32 gCounts[kCounters];
 #include "Function.hpp"
 #include "sprite.hpp"
 #include <SDL3/SDL_log.h>
+#include <string>
 #include <stdio.h>
 #include <string.h>
 
@@ -93,9 +94,16 @@ s32 Depth(Zone zone)
     return depth;
 }
 
+// The report's lines, logged at its end as one message: one write to the log file (port/compat/src/log.cpp)
+std::string sReport;
+// How long the last report took, its log write included
+unsigned long long sReportNs;
+
 void Line(const char* pText)
 {
-    SDL_Log("PROFILE %s", pText);
+    sReport += "PROFILE ";
+    sReport += pText;
+    sReport += '\n';
 }
 
 // What a probe (a clock read) costs, in microseconds: the parts' own times include their parts' probes.
@@ -138,16 +146,18 @@ void Report(unsigned long long now)
                  sGlIn[zone] / 1e6 / frames, sCalls[zone] / frames);
         Line(line);
     }
-    snprintf(line, sizeof(line), "a frame: %.0f sprites drawn, %.0f soft shadows, %.0f tiles of %.0f places looked at, %.1f car masks built",
+    snprintf(line, sizeof(line),
+             "a frame: %.0f sprites drawn, %.0f soft shadows, %.0f tiles of %.0f places looked at, %.1f car masks built; "
+             "%u textures freed in %.1f s for memory",
              gCounts[kSpritesDrawn] / frames, gCounts[kShadowsDrawn] / frames, gCounts[kTilesDrawn] / frames, gCounts[kBlocks] / frames,
-             gCounts[kMasksBuilt] / frames);
+             gCounts[kMasksBuilt] / frames, gCounts[kTexturesFreed], seconds);
     Line(line);
     snprintf(line, sizeof(line), "a frame: %.0f lights in %.1f grids, %.0f tiles and quads lit on the CPU, %.0f lights looked at for them, %.0f near",
              gCounts[kLights] / frames, gCounts[kLightGrids] / frames, gCounts[kLitDraws] / frames, gCounts[kLightTests] / frames,
              gCounts[kNearLights] / frames);
     Line(line);
-    snprintf(line, sizeof(line), "the profiler: %.0f probes a frame at %.2f microseconds each, in the times above",
-             sProbes / frames, ProbeUs());
+    snprintf(line, sizeof(line), "the profiler: %.0f probes a frame at %.2f microseconds each, in the times above; its last report %.1f ms",
+             sProbes / frames, ProbeUs(), sReportNs / 1e6);
     Line(line);
     snprintf(line, sizeof(line), "in use: peds %u/%d, chars %u/%d, cars %u/%d, sprites %u/%d, grid links %u/%d; walkers and drivers %u",
              InUse(kPortPedPoolSize, gPedPool ? gPedPool->mPool.PortFree() : kPortPedPoolSize), kPortPedPoolSize,
@@ -197,6 +207,10 @@ void Report(unsigned long long now)
     port_VitaMemory(memory, sizeof(memory));
     Line(memory);
 #endif
+    sReport.pop_back(); // the last line's end
+    SDL_Log("%s", sReport.c_str());
+    sReport.clear();
+    sReportNs = port_NowNs() - now;
     Reset(now);
 }
 } // namespace

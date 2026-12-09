@@ -84,6 +84,7 @@ class VGLRenderer : public IRenderer
     // PROFILER: the counts so far (the swap's time is the context's)
     void ReadStats(PortProfile::RenderStats* pStats) const;
     void SetDrawKind(s32 kind) { mDrawKind = kind; }
+    bool TextureMemoryLow() const;
     // SHOW FPS: whether to time the calls into vitaGL, and the microseconds spent in them so far: all, the bloom's and
     // the frame's last copy's (both in all too), the longest single call of the scene's since the last read.
     void SetTiming(bool on);

@@ -4,6 +4,7 @@
 #include "cmdlog.hpp"
 #include "renderer.hpp"
 #include "../src/profiler.hpp" // PROFILER: what a draw is
+#include <algorithm>
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
@@ -52,6 +53,8 @@ struct TexData
     bool mImage; // 16-bit TGA image, already converted to mPixels
     u32 mEpoch;  // gTextureEpoch of the last conversion
     std::vector<u32> mPixels;
+    u32 mUsed;   // gTexFrame of its last draw
+    s32 mListed; // its place in gUploaded, -1 when not in it
 };
 
 struct ImageEntry
@@ -152,6 +155,9 @@ bool gTrueColour;   // option: 8-bit palette channels instead of the original's 
 bool gMipmaps;      // option: textures uploaded with mip levels
 u32 gOptionsGeneration = ~0u;
 u32 gTextureEpoch;  // bumped when every texture has to be converted again
+// The textures with an upload of theirs (EvictTextures), and the scenes ended (gbh_EndScene)
+std::vector<TexData*> gUploaded;
+u32 gTexFrame;
 bool gLightsDirty = true;
 std::vector<u32> gConvertBuffer;
 
@@ -215,6 +221,8 @@ STexture* NewTexture(s32 width, s32 height, u8* pData)
     pData2->mDirty[kOpaque] = pData2->mDirty[kAlpha] = true;
     pData2->mImage = false;
     pData2->mEpoch = gTextureEpoch;
+    pData2->mUsed = 0;
+    pData2->mListed = -1;
     pTexture->field_1C_ptr = pData2;
     return pTexture;
 }
@@ -231,9 +239,16 @@ RTexture* Resolve(STexture* pTexture, int variant)
     {
         variant = kOpaque;
     }
+    pData->mUsed = gTexFrame;
     if (!pData->mTex[variant])
     {
         pData->mTex[variant] = gRenderer->CreateTexture();
+        pData->mDirty[variant] = true;
+        if (pData->mListed < 0)
+        {
+            pData->mListed = (s32)gUploaded.size();
+            gUploaded.push_back(pData);
+        }
     }
     if (pData->mEpoch != gTextureEpoch)
     {
@@ -280,6 +295,58 @@ RTexture* Resolve(STexture* pTexture, int variant)
         pData->mDirty[variant] = false;
     }
     return pData->mTex[variant];
+}
+
+void Unlist(TexData* pData)
+{
+    if (pData->mListed >= 0)
+    {
+        TexData* pLast = gUploaded.back();
+        gUploaded[(size_t)pData->mListed] = pLast;
+        pLast->mListed = pData->mListed;
+        gUploaded.pop_back();
+        pData->mListed = -1;
+    }
+}
+
+// With the renderer's texture memory low (the Vita's video memory), the oldest half of the textures not drawn for
+// kEvictAge scenes are freed, and converted again if drawn again (Resolve). The game registers every sprite in every
+// remap, ~20 thousand, and each is uploaded at its first draw: on the Vita 35 MB after six minutes of a fight zoomed
+// out, and still growing. Looked at every 64 scenes: vitaGL frees what the GPU may still read a few frames later.
+const u32 kEvictAge = 600;
+
+void EvictTextures()
+{
+    gTexFrame++;
+    if ((gTexFrame & 63) || !gRenderer || !gRenderer->TextureMemoryLow())
+    {
+        return;
+    }
+    std::vector<TexData*> old;
+    for (size_t i = 0; i < gUploaded.size(); i++)
+    {
+        if (gTexFrame - gUploaded[i]->mUsed > kEvictAge)
+        {
+            old.push_back(gUploaded[i]);
+        }
+    }
+    std::sort(old.begin(), old.end(), [](const TexData* a, const TexData* b) { return a->mUsed < b->mUsed; });
+    const size_t count = (old.size() + 1) / 2;
+    for (size_t i = 0; i < count; i++)
+    {
+        TexData* pData = old[i];
+        for (int v = 0; v < 2; v++)
+        {
+            if (pData->mTex[v])
+            {
+                gRenderer->FreeTexture(pData->mTex[v]);
+                pData->mTex[v] = 0;
+                pData->mDirty[v] = true;
+            }
+        }
+        Unlist(pData);
+    }
+    PortProfile::Count(PortProfile::kTexturesFreed, (u32)count);
 }
 
 void ConvertPalette(PalEntry* pPal)
@@ -1135,6 +1202,7 @@ GBH_EXPORT void GTA2_CC gbh_EndScene()
         gRenderer->EndScene();
         gGlobals.mNumBatchFlushes = gRenderer->GetDrawCallCount();
         PortProfile::Count(PortProfile::kLights, gNumLights);
+        EvictTextures();
     }
 }
 
@@ -1288,6 +1356,7 @@ GBH_EXPORT void GTA2_CC gbh_FreeTexture(STexture* pTexture)
                 gRenderer->FreeTexture(pData->mTex[v]);
             }
         }
+        Unlist(pData);
         delete pData;
     }
     free(pTexture);

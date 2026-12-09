@@ -122,8 +122,8 @@ void Write(const char* text, size_t size)
 
 void WriteLine(const std::string& line)
 {
-    Write(line.data(), line.size());
-    Write(kEol, sizeof(kEol) - 1);
+    const std::string text = line + kEol;
+    Write(text.data(), text.size());
 }
 
 void Keep(const std::string& line)
@@ -148,16 +148,38 @@ void SDLCALL LogOutput(void*, int category, SDL_LogPriority priority, const char
     char stamp[32];
     snprintf(stamp, sizeof(stamp), "[%4u.%03u] ", (unsigned)(ms / 1000), (unsigned)(ms % 1000));
     const char* level = priority >= SDL_LOG_PRIORITY_ERROR ? "ERROR: " : priority == SDL_LOG_PRIORITY_WARN ? "WARN: " : "";
-    const std::string line = std::string(stamp) + level + message;
-    if (S().mFile != NoFile())
+    // A message of several lines (PROFILER's report): each line stamped, all of them in one write
+    const bool toFile = S().mFile != NoFile();
+    std::string text;
+    for (const char* p = message;;)
     {
-        WriteLine(line);
+        const char* pEnd = strchr(p, '\n');
+        const std::string line = std::string(stamp) + level + (pEnd ? std::string(p, (size_t)(pEnd - p)) : std::string(p));
+        if (toFile)
+        {
+            text += line + kEol;
+        }
+        else
+        {
+            Keep(line);
+        }
+        if (!pEnd)
+        {
+            break;
+        }
+        p = pEnd + 1;
     }
-    else
+    if (toFile)
     {
-        Keep(line);
+        Write(text.data(), text.size());
     }
+#if defined(__vita__)
+    // SDL's own on the Vita opens ux0:/data/SDL_Log.txt, appends the line and closes it again: 10 to 30 ms a line on the
+    // memory card, the whole of PROFILER's report a second's stall. Only while reG2.log isn't written.
+    if (sDefaultOutput && !toFile)
+#else
     if (sDefaultOutput)
+#endif
     {
         sDefaultOutput(sDefaultUserData, category, priority, message);
     }

@@ -493,6 +493,12 @@ void port_VitaMemory(char* pOut, size_t size)
              vglMemTotal(VGL_MEM_RAM) / 1048576.0, vglMemFree(VGL_MEM_PHYCONT) / 1048576.0, vglMemTotal(VGL_MEM_PHYCONT) / 1048576.0);
 }
 
+// Under 16 MB of vitaGL's video memory left (its pool of 96): what the frames themselves take comes from it as well.
+bool VGLRenderer::TextureMemoryLow() const
+{
+    return vglMemFree(VGL_MEM_VRAM) < 16u * 1048576u;
+}
+
 VGLRenderer::VGLRenderer()
     : mReady(false), mLogicalW(640), mLogicalH(480), mTargetW(640), mTargetH(480), mDrawableW(kScreenW), mDrawableH(kScreenH),
       mClipping(false), mScissorOn(false), mFbo(0), mFboTex(0), mDepth(0), mpApplied(0), mBlit(0), mUniGamma(-1), mCopy(0),

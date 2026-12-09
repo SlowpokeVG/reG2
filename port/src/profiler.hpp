@@ -57,6 +57,7 @@ enum Counter
     kTilesDrawn,
     kBlocks, // the map's places looked at (MapRenderer::RenderBlockAt), each layer's
     kMasksBuilt, // a car's damage or lights mask built again, its texture uploaded again
+    kTexturesFreed, // textures freed with the renderer's texture memory low (gbh_api's EvictTextures)
     kLights, // the lights handed to the renderer
     kLitDraws, // the tiles and quads lit by them on the CPU
     kLightGrids, // the lights binned by the map's cells (NearLights' grid), built again when the list changed

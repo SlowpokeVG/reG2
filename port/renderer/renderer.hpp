@@ -117,6 +117,8 @@ class IRenderer
     virtual void AddHeat(const RVertex*, s32, RTexture*, f32) {}
     // What the next draws are (PortProfile::DrawKind), for PROFILER's counts of the draw calls.
     virtual void SetDrawKind(s32) {}
+    // Texture memory running out: gbh_api frees the textures not drawn for a while (EvictTextures)
+    virtual bool TextureMemoryLow() const { return false; }
 };
 
 // Lets the render DLL find the backend from the SVideo pointer the game hands to gbh_InitDLL.
