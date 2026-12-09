@@ -115,6 +115,8 @@ class IRenderer
     // Triangles just drawn that are hot (flames), level 0..1: their texture's bright, opaque texels go into the heat
     // mask DrawHaze distorts over.
     virtual void AddHeat(const RVertex*, s32, RTexture*, f32) {}
+    // What the next draws are (PortProfile::DrawKind), for PROFILER's counts of the draw calls.
+    virtual void SetDrawKind(s32) {}
 };
 
 // Lets the render DLL find the backend from the SVideo pointer the game hands to gbh_InitDLL.

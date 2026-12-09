@@ -3,6 +3,7 @@
 #include "port_exports.hpp"
 #include "cmdlog.hpp"
 #include "renderer.hpp"
+#include "../src/profiler.hpp" // PROFILER: what a draw is
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
@@ -585,6 +586,15 @@ void ExpandShadow(Vert* pVerts)
     }
 }
 
+// What RenderVerts draws for PROFILER's counts: the game's entries set it while they draw.
+s32 gDrawKind = PortProfile::kDrawOther;
+
+struct DrawKindScope
+{
+    explicit DrawKindScope(s32 kind) { gDrawKind = kind; }
+    ~DrawKindScope() { gDrawKind = PortProfile::kDrawOther; }
+};
+
 // pOwn: a texture of the port's own instead of pTexture, its UVs normalised.
 void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 baseColour, RTexture* pOwn = NULL)
 {
@@ -799,6 +809,7 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
         fprintf(stderr, "  -> amb=%.1f lights=%u state=%x diff=%08x %08x %08x %08x\n", gAmbient[0], gNumLights, state, pVerts[0].diff,
                 pVerts[1].diff, pVerts[2].diff, count > 3 ? pVerts[3].diff : 0);
     }
+    gRenderer->SetDrawKind(softShadow ? PortProfile::kDrawShadow : gDrawKind);
     gRenderer->DrawTriangles(tris, n, pTex, state);
     if (gHeatLevel > 0.0f)
     {
@@ -1596,12 +1607,14 @@ void port_LampPoolCorners(f32 x, f32 y, f32 dx, f32 dy, f32 range, f32* pCorners
 GBH_EXPORT void GTA2_CC gbh_DrawQuad(s32 flags, STexture* pTexture, Vert* pVerts, s32 baseColour)
 {
     LogCall("DrawQuad", flags, pTexture, baseColour);
+    DrawKindScope kind(PortProfile::kDrawQuad);
     RenderVerts((u32)flags, pTexture, pVerts, 4, (u32)baseColour & 0xFF);
 }
 
 GBH_EXPORT void GTA2_CC gbh_DrawTriangle(s32 flags, STexture* pTexture, Vert* pVerts, s32 diffuseColour)
 {
     LogCall("DrawTriangle", flags, pTexture, diffuseColour);
+    DrawKindScope kind(PortProfile::kDrawQuad);
     RenderVerts((u32)flags, pTexture, pVerts, 3, (u32)diffuseColour & 0xFF);
 }
 
@@ -1647,6 +1660,7 @@ static s32 DrawTileImpl(u32 flags, STexture* pTexture, Vert* pData, s32 diffuseC
         pData[i].v = vs[k];
     }
 
+    DrawKindScope kind(PortProfile::kDrawTile);
     RenderVerts(drawFlags, pTexture, pData, 4, (u32)diffuseColour & 0xFF);
     return 0;
 }

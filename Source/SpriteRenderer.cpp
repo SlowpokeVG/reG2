@@ -6,6 +6,12 @@
 #if defined(GTA2_PORT)
 #include "../port/src/sprite_tree.hpp"
 #endif
+#if defined(GTA2_PORT)
+#include "../port/src/profiler.hpp" // PORT_PROFILE: PROFILER's parts
+#else
+#define PORT_PROFILE(zone)
+#define PORT_PROFILED(zone, statement) statement
+#endif
 
 // Forward declarations: the functions below are in address order
 EXPORT s32 get_rdtsc();
@@ -58,6 +64,7 @@ void SpriteRenderer::DisplayAdd(Sprite* pSprite)
 MATCH_FUNC(0x495560)
 void SpriteRenderer::Draw(s32 layer)
 {
+    PORT_PROFILE(kSprites);
     const s32 rdtsc = get_rdtsc();
     mLayers[layer - 1]->Draw();
     gDisplayDraw += get_rdtsc() - rdtsc;

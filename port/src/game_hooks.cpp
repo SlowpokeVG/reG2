@@ -93,6 +93,7 @@ f32 Offset(f32 pos, f32 layoutSize, s32 screenSize)
 }
 
 bool sCentred;
+bool sTop;
 
 // With sCentred, the centre anchor's offset in whole pixels from the left one's: where the layout fills the width,
 // the group draws exactly as when anchored left.
@@ -119,6 +120,16 @@ PortUiCentred::~PortUiCentred()
     sCentred = false;
 }
 
+PortUiTop::PortUiTop()
+{
+    sTop = true;
+}
+
+PortUiTop::~PortUiTop()
+{
+    sTop = false;
+}
+
 Fix16 PortUiX(Fix16 x)
 {
     if (PortPauseMenu::IsDrawingStats())
@@ -134,7 +145,7 @@ Fix16 PortUiY(Fix16 y)
     {
         return FromF(PortPauseMenu::PlaceUi(ToF(y), true));
     }
-    return FromF(ToF(y) * ToF(gViewCamera->mUiScale) + Offset(ToF(y), 480.0f, gViewCamera->mScreenPxHeight));
+    return FromF(ToF(y) * ToF(gViewCamera->mUiScale) + Offset(sTop ? 0.0f : ToF(y), 480.0f, gViewCamera->mScreenPxHeight));
 }
 
 // Text centred in the layout stays centred; otherwise its start (left edge) or its end (right edge)

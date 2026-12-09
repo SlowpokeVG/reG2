@@ -103,7 +103,7 @@ const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, k3dSound};
 #endif
 const s32 kNumSoundSettings = sizeof(kSoundSettings) / sizeof(kSoundSettings[0]);
 // Their own page, with the view's settings that make a test of the frame rate: what is drawn, and how fast.
-const Id kCheatsSettings[] = {kGodMode, kAllWeapons, kPedDensity, kTrafficDensity, kViewGroup, kZoom, kShowFps};
+const Id kCheatsSettings[] = {kGodMode, kAllWeapons, kPedDensity, kTrafficDensity, kViewGroup, kZoom, kShowFps, kProfiler};
 const s32 kNumCheatsSettings = sizeof(kCheatsSettings) / sizeof(kCheatsSettings[0]);
 
 namespace
@@ -111,7 +111,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC", L"PROFILER"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -570,6 +570,10 @@ const Translation kTranslations[] = {
     {L"ALL WEAPONS", NULL, {L"TOUTES LES ARMES", L"ALLE WAFFEN", L"TUTTE LE ARMI", L"TODAS LAS ARMAS"}},
     {L"PEDESTRIANS", NULL, {L"PIETONS", L"FUSSGÄNGER", L"PEDONI", L"PEATONES"}},
     {L"TRAFFIC", NULL, {L"CIRCULATION", L"VERKEHR", L"TRAFFICO", L"TRÁFICO"}},
+    {L"PROFILER", NULL, {L"PROFILEUR", L"PROFILER", L"PROFILER", L"PERFILADOR"}},
+    {L"WHERE THE FRAME'S TIME GOES, IN THE LOG EVERY 5 SECONDS", NULL,
+     {L"OU VA LE TEMPS DE L'IMAGE, DANS LE JOURNAL TOUTES LES 5 SECONDES", L"WOHIN DIE ZEIT DES BILDES GEHT, ALLE 5 SEKUNDEN IM LOG",
+      L"DOVE VA IL TEMPO DEL FOTOGRAMMA, NEL LOG OGNI 5 SECONDI", L"A DÓNDE VA EL TIEMPO DEL FOTOGRAMA, EN EL REGISTRO CADA 5 SEGUNDOS"}},
     {L"NOTHING HURTS YOU", NULL, {L"RIEN NE VOUS BLESSE", L"NICHTS VERLETZT DICH", L"NIENTE TI FERISCE", L"NADA TE HACE DAÑO"}},
     {L"EVERY WEAPON, ITS AMMO KEPT FULL", NULL,
      {L"TOUTES LES ARMES, MUNITIONS TOUJOURS PLEINES", L"ALLE WAFFEN, MUNITION IMMER VOLL", L"OGNI ARMA, MUNIZIONI SEMPRE PIENE",
@@ -737,6 +741,8 @@ const char* ScreenName(Id id)
             return "port_ped_density";
         case kTrafficDensity:
             return "port_traffic_density";
+        case kProfiler:
+            return "port_profiler";
         default:
             return "car_headlights";
     }
@@ -1319,6 +1325,11 @@ bool AllWeapons()
     return Screen(kAllWeapons) != 0;
 }
 
+bool Profiler()
+{
+    return Screen(kProfiler) != 0;
+}
+
 s32 PedDensity()
 {
     return Clamp(Screen(kPedDensity), 1, kMaxDensity);
@@ -1443,6 +1454,8 @@ const wchar_t* Help(Id id)
             return L"PEOPLE IN THE STREETS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME";
         case kTrafficDensity:
             return L"CARS ON THE ROADS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME";
+        case kProfiler:
+            return L"WHERE THE FRAME'S TIME GOES, IN THE LOG EVERY 5 SECONDS";
         default:
             return NULL;
     }
@@ -1883,6 +1896,7 @@ void Change(Id id, s32 delta)
         case kMinimapOnly:
         case kGodMode:
         case kAllWeapons:
+        case kProfiler:
             gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);
             break;
         case kInfiniteLives:

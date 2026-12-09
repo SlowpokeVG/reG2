@@ -4,6 +4,12 @@
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
 #include "../port/src/rand/owner.hpp" // PortRand::Scope
 #endif
+#if defined(GTA2_PORT)
+#include "../port/src/profiler.hpp" // PORT_PROFILE: PROFILER's parts
+#else
+#define PORT_PROFILE(zone)
+#define PORT_PROFILED(zone, statement) statement
+#endif
 #include "ped_class.hpp"
 #include "AmbulanceService.hpp"
 #include "InputRecorder_67F8B0.hpp"
@@ -430,25 +436,29 @@ void Game::ShowDebugOverlay()
 MATCH_FUNC(0x4B92D0)
 void Game::Draw()
 {
+    PORT_PROFILE(kGameDraw);
     gViewCamera = &mDrawPlayer->mViewCamera;
 
     gpMapRenderer->ClearDrawnTileCount();
     gSpriteManager->ResetDrawnSpriteCount();
     gSpriteRenderer->ResetAll();
 
-    gSpriteGrid_3->DrawSpritesClipped();
-    gSpriteGrid_2->DrawSpritesClipped();
-    gSpriteGrid_1->DrawSpritesClipped();
+    {
+        PORT_PROFILE(kCollect);
+        gSpriteGrid_3->DrawSpritesClipped();
+        gSpriteGrid_2->DrawSpritesClipped();
+        gSpriteGrid_1->DrawSpritesClipped();
+    }
 
     MakeScreenTableAndSetWindow();
 
     pgbh_BeginScene();
 
-    gpMapRenderer->Draw(); // Note: Also seems to draw sprites
+    PORT_PROFILED(kMap, gpMapRenderer->Draw()); // Note: Also seems to draw sprites
 
 #if defined(GTA2_PORT)
     // Port: HEAT HAZE over fires and blasts, on the world but not on the HUD.
-    PortHeatHaze::Draw();
+    PORT_PROFILED(kHaze, PortHeatHaze::Draw());
 #endif
 
     if (!bExplodingScoresOff)
@@ -456,7 +466,7 @@ void Game::Draw()
         gExplodingScorePool->DrawExplodingScores();
     }
 
-    gHud_2B00->DrawGui(); // user
+    PORT_PROFILED(kHud, gHud_2B00->DrawGui()); // user
 
     if (bDo_mike)
     {
@@ -469,7 +479,11 @@ void Game::Draw()
         gPortDrawOverlay(); // what the network game draws over the frame
     }
 #endif
-    pgbh_EndScene();
+    PORT_PROFILED(kEndScene, pgbh_EndScene());
+#if defined(GTA2_PORT)
+    PortProfile::Count(PortProfile::kSpritesDrawn, gSpriteManager->mDrawnSpriteCount);
+    PortProfile::Count(PortProfile::kTilesDrawn, gpMapRenderer->mDrawnTileCount);
+#endif
     FreeSurface();
 }
 
@@ -544,6 +558,7 @@ void Game::UpdateGame()
 {
 #if defined(GTA2_PORT)
     PortRand::TickStart(gpRng->get_cur_rng()); // the owners' draws are numbered per tick
+    PORT_PROFILE(kUpdate);
 #endif
     Player** ppPlayerIter = mPlayers;
     u32 i = 0;
@@ -551,7 +566,7 @@ void Game::UpdateGame()
     {
         if ((*ppPlayerIter)->mInUse)
         {
-            (*ppPlayerIter)->Service();
+            PORT_PROFILED(kPlayers, (*ppPlayerIter)->Service());
         }
         i++;
         ppPlayerIter++;
@@ -579,10 +594,10 @@ void Game::UpdateGame()
     gCranePool_D9C->CranesService();
     gCrusherPool_94->CrushersService();
     PORT_RAND_SERVICE(PortRand::kGenerators, gGeneratorPool_14AC->GeneratorsService());
-    gPedManager->PedsService();
-    gPublicTransport_181C->PublicTransportService(); // trains & buses
+    PORT_PROFILED(kPeds, gPedManager->PedsService());
+    PORT_PROFILED(kTransport, gPublicTransport_181C->PublicTransportService()); // trains & buses
     PORT_RAND_SERVICE(PortRand::kGarages, gGarage_48->GaragesService());
-    gCarManager_6C->CarsService();
+    PORT_PROFILED(kCars, gCarManager_6C->CarsService());
 
     if (bDo_mike)
     {
@@ -594,28 +609,28 @@ void Game::UpdateGame()
         gTrafficLights_194->TrafficLightsService(); // traffic lights
     }
 
-    gObject_5C->ObjectsService();
+    PORT_PROFILED(kObjects, gObject_5C->ObjectsService());
 
     if (!bSkip_mission)
     {
-        PORT_RAND_SERVICE(PortRand::kScripts, gScriptManager->ExecuteScriptThreads()); // missions
+        PORT_PROFILED(kScripts, PORT_RAND_SERVICE(PortRand::kScripts, gScriptManager->ExecuteScriptThreads())); // missions
     }
 
-    PORT_RAND_SERVICE(PortRand::kEmergency, gEmergencyCrewPool->ServiceAll());
+    PORT_PROFILED(kPolice, PORT_RAND_SERVICE(PortRand::kEmergency, gEmergencyCrewPool->ServiceAll()));
 
     if (!bSkip_ambulance)
     {
-        PORT_RAND_SERVICE(PortRand::kAmbulance, gAmbulance_110->AmbulancesService()); // ambulance
+        PORT_PROFILED(kPolice, PORT_RAND_SERVICE(PortRand::kAmbulance, gAmbulance_110->AmbulancesService())); // ambulance
     }
 
     if (!bSkip_police)
     {
-        PORT_RAND_SERVICE(PortRand::kPolice, gPolice_7B8->Service());
+        PORT_PROFILED(kPolice, PORT_RAND_SERVICE(PortRand::kPolice, gPolice_7B8->Service()));
     }
 
     if (!bSkip_particles)
     {
-        gParticle_8->ParticlesService();
+        PORT_PROFILED(kParticles, gParticle_8->ParticlesService());
     }
 
     gTileAnim_2->UpdateTileAnimations();
@@ -625,7 +640,7 @@ void Game::UpdateGame()
         gFpsCounter->ShowFps();
     }
 
-    gHud_2B00->UpdateHUD();
+    PORT_PROFILED(kHudUpdate, gHud_2B00->UpdateHUD());
     gpRng->AdvanceCycle(); // rng
     gDoor_4D4->DoorsService();
     PORT_RAND_SERVICE(PortRand::kFireEngines, gFirefighterPool_54->FireEnginesService()); // fire engines
@@ -658,7 +673,7 @@ bool Game::ExecuteGame()
 
             if (!bSkip_audio)
             {
-                gRoot_sound.Service();
+                PORT_PROFILED(kSound, gRoot_sound.Service());
             }
             mGameState = GameState::Paused_2;
             break;
@@ -667,7 +682,7 @@ bool Game::ExecuteGame()
             UpdateGame();
             if (!bSkip_audio)
             {
-                gRoot_sound.Service();
+                PORT_PROFILED(kSound, gRoot_sound.Service());
             }
             break;
 
@@ -675,7 +690,7 @@ bool Game::ExecuteGame()
             UpdatePaused();
             if (!bSkip_audio)
             {
-                gRoot_sound.Service();
+                PORT_PROFILED(kSound, gRoot_sound.Service());
             }
             break;
 

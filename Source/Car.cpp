@@ -2,6 +2,8 @@
 #if defined(GTA2_PORT)
 // Port: TWIN STICK aims the roof gun (HandleUserInput).
 #include "../port/src/twin_stick.hpp"
+// Port: PROFILER's parts (CarsService)
+#include "../port/src/profiler.hpp"
 // Port: VIBRATION for the player's crashes (ApplyImpactDamage).
 #include "../port/src/rumble.hpp"
 #endif
@@ -1665,17 +1667,25 @@ void CarManager::CarsService()
     mVisibleCarsCount = 0;
 
 #if defined(GTA2_PORT)
-    if (gPortUpdateCars)
     {
-        gPortUpdateCars();
+        PORT_PROFILE(kCarsUpdate);
+        if (gPortUpdateCars)
+        {
+            gPortUpdateCars();
+        }
+        else
+        {
+            gCar_BC_Pool->mPool.UpdatePool();
+        }
     }
-    else
-#endif
+#else
     gCar_BC_Pool->mPool.UpdatePool();
+#endif
 
 #if defined(GTA2_PORT)
     {
         PortRand::Scope portRandScope(PortRand::kTraffic); // the server's alone (a network game)
+        PORT_PROFILE(kTraffic);
         gTrafficSpawner_14->GenerateTraffic();
     }
 #else

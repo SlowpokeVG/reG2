@@ -384,41 +384,68 @@ void Dilate(const u32* pSrc, s32 w, s32 h, std::vector<u32>& out)
 }
 
 // SHOW FPS's times of the calls into vitaGL (VGLRenderer::SetTiming), in microseconds: all of them, POST's (the bloom
-// and the frame's last copy), the scene's longest single call since the last read. Only the outermost of nested calls
-// counts; no clock is read while timing is off.
+// and the frame's last copy), the scene's longest single call since the last read; and PROFILER's by kind. Only the
+// outermost of nested calls counts, as its kind; no clock is read while timing is off. With PROFILER on, each is its
+// part kGl too.
+enum GlKind
+{
+    kGlOther,
+    kGlPost,
+    kGlDraw, // a batch drawn (Flush)
+    kGlUpload, // a texture uploaded or freed
+    kGlKinds
+};
 bool sTiming;
 s32 sTimingDepth;
 SceUInt64 sGlUs, sPostUs, sGlMaxUs;
+SceUInt64 sKindUs[kGlKinds];
 
 class GLTime
 {
   public:
-    explicit GLTime(bool post = false) : mStart(sTimingDepth++ == 0 && sTiming ? sceKernelGetProcessTimeWide() : 0), mPost(post)
+    explicit GLTime(int kind = kGlOther) : mStart(0), mKind(kind), mZone(false)
     {
+        if (sTimingDepth++ == 0)
+        {
+            if (PortProfile::gOn)
+            {
+                mZone = true;
+                PortProfile::Begin(PortProfile::kGl);
+            }
+            mStart = sTiming ? sceKernelGetProcessTimeWide() : 0;
+        }
     }
     ~GLTime()
     {
         sTimingDepth--;
-        if (!mStart)
+        if (mStart)
         {
-            return;
+            const SceUInt64 us = sceKernelGetProcessTimeWide() - mStart;
+            sGlUs += us;
+            sKindUs[mKind] += us;
+            if (mKind == kGlPost)
+            {
+                sPostUs += us;
+            }
+            else if (us > sGlMaxUs)
+            {
+                sGlMaxUs = us;
+            }
         }
-        const SceUInt64 us = sceKernelGetProcessTimeWide() - mStart;
-        sGlUs += us;
-        if (mPost)
+        if (mZone)
         {
-            sPostUs += us;
-        }
-        else if (us > sGlMaxUs)
-        {
-            sGlMaxUs = us;
+            PortProfile::End(PortProfile::kGl);
         }
     }
 
   private:
     SceUInt64 mStart;
-    bool mPost;
+    int mKind;
+    bool mZone;
 };
+
+// The forecasts' key for the game's sprites and tiles: all in one texture.
+const RTexture* const kOneTexture = reinterpret_cast<const RTexture*>(1);
 } // namespace
 
 void VGLRenderer::SetTiming(bool on)
@@ -434,6 +461,28 @@ void VGLRenderer::ReadTimes(unsigned long long* pGlUs, unsigned long long* pPost
     sGlMaxUs = 0;
 }
 
+void VGLRenderer::ReadStats(PortProfile::RenderStats* pStats) const
+{
+    *pStats = mStats;
+    pStats->calls = mDrawCalls;
+    pStats->verts = mVertices;
+    pStats->blendSwitches = mBlendSwitches;
+    pStats->uploads = mUploads;
+    pStats->drawUs = sKindUs[kGlDraw];
+    pStats->uploadUs = sKindUs[kGlUpload];
+    pStats->postUs = sKindUs[kGlPost];
+    pStats->otherUs = sKindUs[kGlOther];
+    pStats->swapUs = 0;
+}
+
+// PROFILER: vitaGL's memory left, a line for the log.
+void port_VitaMemory(char* pOut, size_t size)
+{
+    snprintf(pOut, size, "memory left, MB: vitaGL's video %.1f of %.1f, its main %.1f of %.1f, physically contiguous %.1f of %.1f",
+             vglMemFree(VGL_MEM_VRAM) / 1048576.0, vglMemTotal(VGL_MEM_VRAM) / 1048576.0, vglMemFree(VGL_MEM_RAM) / 1048576.0,
+             vglMemTotal(VGL_MEM_RAM) / 1048576.0, vglMemFree(VGL_MEM_PHYCONT) / 1048576.0, vglMemTotal(VGL_MEM_PHYCONT) / 1048576.0);
+}
+
 VGLRenderer::VGLRenderer()
     : mReady(false), mLogicalW(640), mLogicalH(480), mTargetW(640), mTargetH(480), mDrawableW(kScreenW), mDrawableH(kScreenH),
       mClipping(false), mScissorOn(false), mFbo(0), mFboTex(0), mDepth(0), mpApplied(0), mBlit(0), mUniGamma(-1), mCopy(0),
@@ -441,8 +490,11 @@ VGLRenderer::VGLRenderer()
       mImageTex(0), mImageW(0), mImageH(0), mDown(0), mBlur(0), mCompose(0), mUniDownTexel(-1), mUniBlurStep(-1),
       mUniComposeGamma(-1), mAdd(0), mUniAddBloom(-1), mBloomW(0), mBloomH(0), mBloomValid(false), mBatchCount(0), mBatchTex(0), mBatchState(0), mAppliedState(0),
       mStateValid(false), mOffsetX(0.5f - 1.0f / 2048.0f), mOffsetY(0.5f - 1.0f / 2048.0f), mSmoothMagnify(false),
-      mDrawCalls(0), mUploads(0), mVertices(0), mAppliedBlend(-1), mBlendSwitches(0)
+      mDrawCalls(0), mUploads(0), mVertices(0), mAppliedBlend(-1), mBlendSwitches(0), mDrawKind(PortProfile::kDrawOther),
+      mBatchKind(PortProfile::kDrawOther), mFlushReason(PortProfile::kFlushOther), mFrameNo(0)
 {
+    memset(&mStats, 0, sizeof(mStats));
+    memset(mForecast, 0, sizeof(mForecast));
     memset(mClip, 0, sizeof(mClip));
     memset(mScissor, 0, sizeof(mScissor));
     memset(&mFaithful, 0, sizeof(mFaithful));
@@ -767,8 +819,8 @@ void VGLRenderer::Clear(u8 r, u8 g, u8 b, s32 left, s32 top, s32 right, s32 bott
     {
         return;
     }
-    GLTime time;
     Flush();
+    GLTime time;
     BindTarget();
     const bool full = (left == 0 && top == 0 && right == 0 && bottom == 0) ||
                       (left <= 0 && top <= 0 && right >= mLogicalW && bottom >= mLogicalH);
@@ -789,6 +841,9 @@ RTexture* VGLRenderer::CreateTexture()
     pTex->mWidth = 0;
     pTex->mHeight = 0;
     pTex->mLevels = 1;
+    pTex->mFrameUsed = 0;
+    pTex->mBytes = 0;
+    pTex->mSlot = false;
     return pTex;
 }
 
@@ -799,13 +854,15 @@ void VGLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32
     {
         return;
     }
-    GLTime time;
     if (pTex == mBatchTex)
     {
+        mFlushReason = PortProfile::kFlushUpload;
         Flush();
     }
+    GLTime time(kGlUpload);
     if (!pTex->mId)
     {
+        mStats.liveTextures++;
         glGenTextures(1, &pTex->mId);
         glBindTexture(GL_TEXTURE_2D, pTex->mId);
         TextureParameters();
@@ -830,6 +887,20 @@ void VGLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32
         }
     }
     pTex->mLevels = levels;
+    const u32 bytes = (u32)width * height * 4 * (levels > 1 ? 4 : 3) / 3;
+    mStats.liveBytes = mStats.liveBytes + bytes - pTex->mBytes;
+    if (pTex->mSlot)
+    {
+        mStats.slotTextures--;
+        mStats.slotBytes -= pTex->mBytes;
+    }
+    pTex->mBytes = bytes;
+    pTex->mSlot = mipmaps != RMIP_NONE && powers && width <= 256 && height <= 256;
+    if (pTex->mSlot)
+    {
+        mStats.slotTextures++;
+        mStats.slotBytes += bytes;
+    }
     mStateValid = false;
 }
 
@@ -858,15 +929,23 @@ void VGLRenderer::FreeTexture(RTexture* pTex)
     {
         return;
     }
-    GLTime time;
     if (pTex == mBatchTex)
     {
+        mFlushReason = PortProfile::kFlushUpload;
         Flush();
         mBatchTex = 0;
     }
+    GLTime time(kGlUpload);
     if (mReady && pTex->mId)
     {
         glDeleteTextures(1, &pTex->mId);
+        mStats.liveTextures--;
+        mStats.liveBytes -= pTex->mBytes;
+        if (pTex->mSlot)
+        {
+            mStats.slotTextures--;
+            mStats.slotBytes -= pTex->mBytes;
+        }
     }
     delete pTex;
 }
@@ -874,6 +953,7 @@ void VGLRenderer::FreeTexture(RTexture* pTex)
 void VGLRenderer::BeginScene()
 {
     mStateValid = false;
+    mFrameNo++;
 }
 
 void VGLRenderer::EndScene()
@@ -887,8 +967,8 @@ void VGLRenderer::SetClipRect(f32 left, f32 top, f32 right, f32 bottom)
     {
         return;
     }
-    GLTime time;
     Flush();
+    GLTime time;
     mClipping = left > 0 || top > 0 || right < mLogicalW || bottom < mLogicalH;
     mClip[0] = left;
     mClip[1] = top;
@@ -969,9 +1049,18 @@ void VGLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex
         state |= RS_NO_TEXTURE;
         pTex = 0;
     }
+    CountForecast(pTex, state);
     if (mBatchCount && (pTex != mBatchTex || state != mBatchState || mBatchCount + count > kMaxBatchVerts))
     {
+        mFlushReason = mBatchCount + count > kMaxBatchVerts ? PortProfile::kFlushFull
+                       : state == mBatchState              ? PortProfile::kFlushTexture
+                       : (state ^ mBatchState) == RS_SHADOW ? PortProfile::kFlushShadow
+                                                            : PortProfile::kFlushState;
         Flush();
+    }
+    if (!mBatchCount)
+    {
+        mBatchKind = mDrawKind;
     }
     mBatchTex = pTex;
     mBatchState = state;
@@ -1000,14 +1089,46 @@ void VGLRenderer::SetAttributes(const BatchVertex* p)
     glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(BatchVertex), &p->u);
 }
 
+// A draw call where the next draw's state or texture is another, as DrawTriangles; the game's sprites and tiles are all one
+// texture, and in the second forecast a soft shadow's state is the sprite's. A clip or the scene's end ends both (Flush).
+void VGLRenderer::CountForecast(const RTexture* pTex, u32 state)
+{
+    const RTexture* pKey = pTex && pTex->mSlot ? kOneTexture : pTex;
+    for (int i = 0; i < 2; i++)
+    {
+        Forecast& f = mForecast[i];
+        const u32 s = i ? state & ~RS_SHADOW : state;
+        if (!f.mOpen || f.mState != s || f.mTex != pKey)
+        {
+            (i ? mStats.forecastAtlasShadows : mStats.forecastAtlas)++;
+        }
+        f.mOpen = true;
+        f.mState = s;
+        f.mTex = pKey;
+    }
+}
+
 void VGLRenderer::Flush()
 {
+    const s32 reason = mFlushReason;
+    mFlushReason = PortProfile::kFlushOther;
+    if (reason == PortProfile::kFlushOther)
+    {
+        mForecast[0].mOpen = mForecast[1].mOpen = false;
+    }
     if (!mBatchCount || !mReady)
     {
         mBatchCount = 0;
         return;
     }
-    GLTime time;
+    GLTime time(kGlDraw);
+    mStats.flush[reason]++;
+    mStats.callsKind[mBatchKind]++;
+    if (mBatchTex && mBatchTex->mFrameUsed != mFrameNo)
+    {
+        mBatchTex->mFrameUsed = mFrameNo;
+        mStats.textures++;
+    }
     if (!mStateValid)
     {
         BindTarget();
@@ -1090,8 +1211,8 @@ void VGLRenderer::CompositeSurface(const u16* pPixels, s32 pitchBytes, s32 width
     {
         return;
     }
-    GLTime time;
     Flush();
+    GLTime time;
     mSurfaceRgba.resize((size_t)width * height);
     for (s32 y = 0; y < height; y++)
     {
@@ -1121,8 +1242,8 @@ void VGLRenderer::FinishFrame()
     {
         return;
     }
-    GLTime time(true);
     Flush();
+    GLTime time(true);
     // A clip left set must not cut the next frame's clear, nor the bloom's passes.
     mClipping = false;
     ApplyClip();
@@ -1176,8 +1297,8 @@ void VGLRenderer::Present(s32 drawableW, s32 drawableH)
     {
         return;
     }
-    GLTime time(true);
     Flush();
+    GLTime time(true);
     Scissor(false, 0, 0, 0, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, drawableW, drawableH);

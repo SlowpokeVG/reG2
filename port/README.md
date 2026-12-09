@@ -210,6 +210,13 @@ room than the original (`Source/Pool.hpp`): 600 people (200), 512 cars (306), 61
 a frame (1000), and its walkers counted past 255. The scripts, police and crews keep ~180 people, more than the
 original's ~144; what doesn't fit is still not created, and the log says so. The sprites drawn go in the same order
 as the original's, without its walk past every sprite at the same height for each one more (`port/src/sprite_tree.hpp`).
+PROFILER (`port_profiler`, on the same page) writes where the frame's time goes to the log every 5 seconds, lines that
+start with `PROFILE` (`port/src/profiler.hpp`): the game's steps and the drawing split into their parts (players,
+peds, cars, traffic, scripts, police, the sprites in view put in order, the map, the sprites, their shadows, lamps,
+fire, HUD, the flip...), each one's whole time, its own and the calls into the renderer inside it, in milliseconds a
+frame drawn; how many sprites, shadows and tiles a frame; the pools' use; and on the Vita the draw calls by kind (tiles,
+quads, shadows), why each batch ended, how many would be left with the game's sprites and tiles in one texture (and with
+the shadows drawn by the sprites' program), the time in vitaGL by kind, the textures and the memory left.
 On GRAPHICS, AMBIENT OCCLUSION (`gl_ambient_occlusion`, on in ENHANCED) softly shades inner corners and the foot of
 walls, worked out from the map's blocks, in every LIGHTING mode.
 FIRE EFFECTS (`gl_fire_effects`, on in ENHANCED) adds heat haze over the flames and a plume of smoke, drawn from the

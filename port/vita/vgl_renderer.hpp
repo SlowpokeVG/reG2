@@ -8,6 +8,7 @@
 // pools of light instead, port/src/lights.cpp). No ambient occlusion, MSAA, sharp bilinear or heat haze.
 #pragma once
 
+#include "../src/profiler.hpp" // PROFILER's counts
 #include "renderer.hpp"
 #include <vitaGL.h>
 #include <vector>
@@ -18,6 +19,11 @@ struct RTexture
     s32 mWidth;
     s32 mHeight;
     s32 mLevels;
+    // PROFILER's: the frame it was last drawn with, its bytes with its mip levels, whether it is one of the game's
+    // sprites or tiles (uploaded with mip levels to make: one texture for all of them could hold it)
+    u32 mFrameUsed;
+    u32 mBytes;
+    bool mSlot;
 };
 
 class VGLRenderer : public IRenderer
@@ -75,6 +81,9 @@ class VGLRenderer : public IRenderer
     u32 GetVertexCount() const { return mVertices; }
     // Changes of the blending between draws: vitaGL patches the program's fragment shader again for each.
     u32 GetBlendSwitchCount() const { return mBlendSwitches; }
+    // PROFILER: the counts so far (the swap's time is the context's)
+    void ReadStats(PortProfile::RenderStats* pStats) const;
+    void SetDrawKind(s32 kind) { mDrawKind = kind; }
     // SHOW FPS: whether to time the calls into vitaGL, and the microseconds spent in them so far: all, the bloom's and
     // the frame's last copy's (both in all too), the longest single call of the scene's since the last read.
     void SetTiming(bool on);
@@ -164,4 +173,20 @@ class VGLRenderer : public IRenderer
     u32 mDrawCalls, mUploads, mVertices;
     s32 mAppliedBlend; // ApplyState's last blending, -1 unknown
     u32 mBlendSwitches;
+
+    // PROFILER's counts: the draws' kind and the batch's, why the next Flush ends the batch, the frame (BeginScene's)
+    PortProfile::RenderStats mStats;
+    s32 mDrawKind, mBatchKind;
+    s32 mFlushReason;
+    u32 mFrameNo;
+    // The batches there would be with the game's sprites and tiles in one texture, and also with the soft shadows in the
+    // sprites' program: open, and the state and texture of the one open.
+    struct Forecast
+    {
+        bool mOpen;
+        u32 mState;
+        const RTexture* mTex;
+    };
+    Forecast mForecast[2];
+    void CountForecast(const RTexture* pTex, u32 state);
 };

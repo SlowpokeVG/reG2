@@ -62,6 +62,7 @@ enum Id
     kAllWeapons,
     kPedDensity,
     kTrafficDensity,
+    kProfiler,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -175,6 +176,8 @@ bool GodMode();
 bool AllWeapons();
 s32 PedDensity();
 s32 TrafficDensity();
+// PROFILER (profiler.hpp): where the frame's time goes, in the log every 5 seconds.
+bool Profiler();
 
 // What the setting does, or its value where that is not plain, on two lines at most under the page; NULL if
 // nothing. A setting with help has it for every value.

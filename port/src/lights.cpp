@@ -17,6 +17,7 @@
 #include "frame_loop.hpp"
 #include "gbh_graphics.hpp"
 #include "gtx_0x106C.hpp"
+#include "profiler.hpp"
 #include "settings.hpp"
 #include "sprite.hpp"
 #include "3rdParty/GTA2Hax/d3ddll/d3ddll.hpp"
@@ -355,6 +356,7 @@ void Submit(s32 min_x, s32 min_y, s32 max_x, s32 max_y)
     PortFrameLoop::TimeScope time(PortFrameLoop::kTimeLamps);
     sNumLamps = 0;
 #endif
+    PORT_PROFILE(kLamps);
     const bool headlights = PortSettings::Headlights();
     const bool effects = PortSettings::LightEffects();
     if (!gGtx_0x106C || (!headlights && !effects))
@@ -436,6 +438,9 @@ void DrawLamps(s32 layer)
 {
 #if defined(__vita__)
     PortFrameLoop::TimeScope time(PortFrameLoop::kTimeLamps);
+#endif
+    PORT_PROFILE(kLamps);
+#if defined(__vita__)
     const Camera* pCam = gViewCamera;
     if (pCam)
     {

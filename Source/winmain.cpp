@@ -72,6 +72,7 @@
 #include "../port/src/explored.hpp"
 #include "../port/src/frame_loop.hpp"
 #include "../port/src/minimap.hpp"
+#include "../port/src/profiler.hpp"
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
 #include "../port/src/options_menu.hpp"
 #include "../port/src/retry.hpp"
@@ -1066,7 +1067,11 @@ MATCH_FUNC(0x4DA7B0)
 void __stdcall DrawAndFlip()
 {
     gGame_0x40->Draw();
+#if defined(GTA2_PORT)
+    PORT_PROFILED(kFlip, pVid_FlipBuffers(gVidSys));
+#else
     pVid_FlipBuffers(gVidSys);
+#endif
     if (bSkip_lid || bSkip_top || bSkip_bottom || bSkip_left || bSkip_right)
     {
         pVid_ClearScreen(gVidSys, 0, 0, 0, 0, 0, gVidSys->field_48_rect_right, gVidSys->field_4C_rect_bottom);
@@ -1548,9 +1553,13 @@ static bool PortRunGameFrame()
         case PortFrameLoop::kStep:
             if (bStartNetworkGame)
             {
-                PortFrameLoop::BeforeStep();
-                exit_requested = PortNetStep();
-                PortFrameLoop::AfterStep();
+                {
+                    PORT_PROFILE(kStep);
+                    PortFrameLoop::BeforeStep();
+                    exit_requested = PortNetStep();
+                    PortFrameLoop::AfterStep();
+                }
+                PortProfile::StepDone();
                 sbForceGameUpdate = false;
                 updated_logic = true;
                 break;
@@ -1560,11 +1569,16 @@ static bool PortRunGameFrame()
                 do_network_and_local_inputs();
                 sbInputsPending = false;
             }
-            PortFrameLoop::BeforeStep();
-            exit_requested = ExecuteGameTimed();
-            PortFrameLoop::AfterStep();
+            {
+                PORT_PROFILE(kStep);
+                PortFrameLoop::BeforeStep();
+                exit_requested = ExecuteGameTimed();
+                PortFrameLoop::AfterStep();
+            }
+            PortProfile::StepDone();
             if (!exit_requested)
             {
+                PORT_PROFILE(kAfterStep);
                 PortAutosave::AfterStep();
                 PortRetry::AfterStep();
                 PortCheats::AfterStep();
@@ -1574,9 +1588,13 @@ static bool PortRunGameFrame()
             updated_logic = true;
             break;
         case PortFrameLoop::kDraw:
-            PortFrameLoop::BeginDraw();
-            DrawAndFlip();
-            PortFrameLoop::EndDraw();
+            {
+                PORT_PROFILE(kDraw);
+                PortFrameLoop::BeginDraw();
+                DrawAndFlip();
+                PortFrameLoop::EndDraw();
+            }
+            PortProfile::FrameDrawn();
             drew_frame = true;
             break;
         default:

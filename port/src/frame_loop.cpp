@@ -1,4 +1,5 @@
 #include "frame_loop.hpp"
+#include "Camera.hpp"
 #include "Car.hpp"
 #include "Draw.hpp"
 #include "ExplodingScore_100.hpp"
@@ -10,6 +11,7 @@
 #include "Ped.hpp"
 #include "interpolation.hpp"
 #include "net_hooks.hpp"
+#include "profiler.hpp"
 #include "rng.hpp"
 #include "settings.hpp"
 #include "sprite.hpp"
@@ -474,17 +476,17 @@ void BeginDraw()
 #if defined(__vita__)
     sDrawStart = port_NowNs();
     sTiming = PortSettings::ShowFps();
-    port_SetFrameTiming(sTiming);
+    port_SetFrameTiming(sTiming || PortProfile::gOn);
 #endif
     sInDraw = true;
     sDrawSteps = sStepsSinceDraw;
     if (!Original())
     {
-        PortInterp::Apply(sAlpha);
+        PORT_PROFILED(kInterp, PortInterp::Apply(sAlpha));
     }
     else
     {
-        PortInterp::ApplySlidesOnly(sAlpha);
+        PORT_PROFILED(kInterp, PortInterp::ApplySlidesOnly(sAlpha));
     }
     Trace('D');
     port_PresentContent(static_cast<unsigned long long>((sStepCount + static_cast<f64>(sAlpha)) * sStepNs));
@@ -495,7 +497,7 @@ void BeginDraw()
 void EndDraw()
 {
     port_SetGameFlip(false);
-    PortInterp::Restore();
+    PORT_PROFILED(kInterp, PortInterp::Restore());
     sStepsSinceDraw = 0;
     sInDraw = false;
     sStatsDraws++;
@@ -545,6 +547,8 @@ void DrawFps()
     }
     wchar_t text[16];
     swprintf(text, L"%u FPS", sFps);
+    // The column at the top right as one: lines past the top sixth would otherwise move as the middle of the layout does.
+    PortUiTop top;
     // Clear of the briefs along the bottom and of the power-ups' icons lower on the right.
     DrawStringScaled(text, Fix16(636 - Frontend::GetMaxTextWidth(text, gDebugFont)), Fix16(48), gDebugFont);
 #if defined(__vita__)

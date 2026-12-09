@@ -224,6 +224,12 @@ struct PortUiCentred
     PortUiCentred();
     ~PortUiCentred();
 };
+// While one exists, every y position uses the top anchor, so a column that reaches past the top sixth stays together.
+struct PortUiTop
+{
+    PortUiTop();
+    ~PortUiTop();
+};
 // The screen's width over that of a 4:3 screen of the same height (1 when not wider).
 Fix16 PortViewWidthFactor();
 // A camera zoom with the zoom setting (a network game: the server's step) applied, for everything that depends on the view's size.

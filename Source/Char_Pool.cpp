@@ -26,6 +26,12 @@
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
 #include "../port/src/rand/owner.hpp" // PortRand::Scope: who a random draw belongs to
 #endif
+#if defined(GTA2_PORT)
+#include "../port/src/profiler.hpp" // PORT_PROFILE: PROFILER's parts
+#else
+#define PORT_PROFILE(zone)
+#define PORT_PROFILED(zone, statement) statement
+#endif
 
 // Defined in Ped.cpp
 EXTERN_GLOBAL(s16, gPedOffscreenDespawnTime);
@@ -671,7 +677,7 @@ void PedManager::PedsService()
     gNewTaxiCustomersThisTick = 0;
     gNumPolicePedsInRangeScreen = 0;
 
-    gPedPool->UpdatePool();
+    PORT_PROFILED(kPedsUpdate, gPedPool->UpdatePool());
 
     if (bThreateningPedAdded)
     {
@@ -690,6 +696,7 @@ void PedManager::PedsService()
     {
 #if defined(GTA2_PORT)
         PortRand::Scope portRandScope(PortRand::kDummies); // the server's alone (a network game)
+        PORT_PROFILE(kPedsSpawn);
 #endif
         Dummies();
     }

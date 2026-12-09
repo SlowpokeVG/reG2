@@ -1,0 +1,155 @@
+// PROFILER (CHEATS): where a frame's time goes, written to the log (reG2.log on the Vita) every 5 seconds as lines that
+// start with PROFILE: the game's steps and the frame's drawing split into their parts (each part's whole time, its own
+// without its parts', the calls into vitaGL inside it), how many of each thing there were, the pools' use and, on the
+// Vita, the renderer's draw calls (why each batch ended, how many one texture for all would leave), its textures and
+// the memory left. Off, a part costs a test of a flag.
+#pragma once
+#include "types.hpp"
+
+namespace PortProfile
+{
+// The parts, each listed under the one it is usually met in (kParents in profiler.cpp). A part met inside another
+// counts in that one's whole time and not in its own.
+enum Zone
+{
+    kStep, // a step of the game (the port's frame loop, the network's included)
+    kUpdate, // Game::UpdateGame
+    kPlayers,
+    kPeds, // PedManager::PedsService
+    kPedsUpdate, // the peds' own updates
+    kPedsSpawn, // the walkers and drivers added and taken away
+    kTransport,
+    kCars, // CarManager::CarsService
+    kCarsUpdate,
+    kTraffic, // the traffic's cars added
+    kObjects,
+    kScripts,
+    kPolice, // the police, the emergency crews and the ambulances
+    kParticles,
+    kHudUpdate,
+    kSound,
+    kAfterStep, // the port's: autosave, retry, cheats
+    kDraw, // a frame drawn, the flip included
+    kInterp, // the sprites moved to their drawn places and back
+    kGameDraw, // Game::Draw
+    kCollect, // the sprites in view put in draw order (SpriteGrid::DrawSpritesClipped)
+    kMap, // MapRenderer::Draw: the blocks, with the sprites between their layers
+    kSprites, // SpriteRenderer's sprites of a layer
+    kShadows, // the sprites' soft shadows (shadows.cpp)
+    kLamps,
+    kFire,
+    kHaze,
+    kHud,
+    kEndScene, // the renderer's end of the scene: the last batch, the post effects
+    kFlip, // the frame shown: the wait for the GPU and the screen in it
+    kGl, // a call into vitaGL (vgl_renderer.cpp): the other parts' own times are without it
+    kZones
+};
+
+enum Counter
+{
+    kSpritesDrawn,
+    kShadowsDrawn,
+    kTilesDrawn,
+    kCounters
+};
+
+// What a draw is, for the renderer's counts.
+enum DrawKind
+{
+    kDrawTile,
+    kDrawQuad, // the sprites, the HUD's pictures and text
+    kDrawShadow,
+    kDrawOther,
+    kDrawKinds
+};
+
+// Why a batch of draws ended in a draw call.
+enum FlushReason
+{
+    kFlushTexture, // the next draw's texture was another
+    kFlushShadow, // a soft shadow after a quad or the other way
+    kFlushState, // other blending or filtering
+    kFlushFull,
+    kFlushUpload, // its texture uploaded or freed
+    kFlushOther, // a clip, the scene's end
+    kFlushReasons
+};
+
+// The renderer's counts since it started, all unsigned long long (profiler.cpp takes their differences in order).
+struct RenderStats
+{
+    unsigned long long calls;
+    unsigned long long verts;
+    unsigned long long blendSwitches;
+    unsigned long long textures; // the textures drawn with, each counted once a frame
+    unsigned long long uploads;
+    unsigned long long callsKind[kDrawKinds];
+    unsigned long long flush[kFlushReasons];
+    // Draw calls had the game's sprites and tiles been in one texture, and with the shadows drawn by the sprites' program
+    unsigned long long forecastAtlas;
+    unsigned long long forecastAtlasShadows;
+    // Microseconds in vitaGL: the draws, the uploads and frees, the bloom and the frame's last copy, the rest; the swap
+    unsigned long long drawUs, uploadUs, postUs, otherUs, swapUs;
+    // At the time: textures, their bytes with their mip levels, and those of the game's sprites and tiles
+    unsigned long long liveTextures, liveBytes, slotTextures, slotBytes;
+};
+
+extern bool gOn;
+
+void Begin(Zone zone);
+void End(Zone zone);
+
+inline void Count(Counter counter, u32 n = 1)
+{
+    extern u32 gCounts[kCounters];
+    if (gOn)
+    {
+        gCounts[counter] += n;
+    }
+}
+
+class Scope
+{
+  public:
+    explicit Scope(Zone zone) : mZone(zone), mOn(gOn)
+    {
+        if (mOn)
+        {
+            Begin(zone);
+        }
+    }
+    ~Scope()
+    {
+        if (mOn)
+        {
+            End(mZone);
+        }
+    }
+
+  private:
+    Zone mZone;
+    bool mOn;
+};
+
+// After each step of the game
+void StepDone();
+// After each frame drawn, outside every part: the setting followed, the log's lines once 5 seconds are in.
+void FrameDrawn();
+} // namespace PortProfile
+
+#if defined(GTA2_PORT)
+#define PORT_PROFILE_CAT2(a, b) a##b
+#define PORT_PROFILE_CAT(a, b) PORT_PROFILE_CAT2(a, b)
+// The rest of the block as that part
+#define PORT_PROFILE(zone) PortProfile::Scope PORT_PROFILE_CAT(portProfile, __LINE__)(PortProfile::zone)
+// A statement as that part
+#define PORT_PROFILED(zone, statement)                                                                                      \
+    {                                                                                                                       \
+        PORT_PROFILE(zone);                                                                                                 \
+        statement;                                                                                                          \
+    }
+#else
+#define PORT_PROFILE(zone)
+#define PORT_PROFILED(zone, statement) statement
+#endif

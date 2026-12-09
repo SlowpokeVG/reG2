@@ -4,6 +4,7 @@
 #include "Globals.hpp"
 #include "gbh_graphics.hpp"
 #include "map_0x370.hpp"
+#include "profiler.hpp"
 #include "sprite.hpp"
 #include "twin_stick.hpp"
 
@@ -40,6 +41,8 @@ bool Draw(Sprite* pSprite, STexture* pTexture)
     {
         return false;
     }
+    PORT_PROFILE(kShadows);
+    PortProfile::Count(PortProfile::kShadowsDrawn);
     const Fix16 ground = gMap_0x370->GetGroundZBelowCoord(pSprite->mXy.x, pSprite->mXy.y, pSprite->mZpos + kProbe);
     f32 height = (pSprite->mZpos - ground).ToFloat() - kContact;
     height = height < 0.0f ? 0.0f : (height > kMaxHeight ? kMaxHeight : height);

@@ -43,7 +43,14 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   - WAIT: in the swap, for the GPU and the screen.
   - CALLS and BLENDS: draw calls, and changes of blending between them (vitaGL patches the fragment program again for
     each).
-  The timers read the clock only while SHOW FPS is on.
+  The timers read the clock only while SHOW FPS is on. The column is anchored at the top as one: its lower lines
+  would otherwise move with the middle of the layout and over the ones above (`PortUiTop`).
+- CHEATS' PROFILER (`port/src/profiler.hpp`) writes to `reG2.log` every 5 seconds: each part of the step and of the
+  frame (its whole time, its own, vitaGL's inside it, in ms a frame drawn), the draw calls by kind and by why each batch
+  ended (another texture, a soft shadow after a sprite or the other way, other state, a clip), the draw calls there
+  would be with the game's sprites and tiles in one texture and with the shadows in the sprites' program as well,
+  vitaGL's time by kind (draws, uploads, post, the swap), the textures (all, the game's sprites and tiles) and vitaGL's
+  memory left.
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - **Loading.** newlib's stdio buffers 1 KB and reads a large `fread` through it, a call to the memory card for each
   1 KB: the files the game opens get 64 KB (`port_fopen`, `compat/src/crt.cpp`). RETRY and the pause menu's LOAD

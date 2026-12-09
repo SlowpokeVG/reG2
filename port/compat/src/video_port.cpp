@@ -5,6 +5,7 @@
 #include "../../renderer/gl_context.hpp"
 #include "../../renderer/vid_system.hpp"
 #include <stdlib.h>
+#include <string.h>
 #include <vector>
 
 #define VID_EXPORT extern "C"
@@ -179,7 +180,18 @@ void port_FrameCounters(unsigned long long* pSwapNs, unsigned long long* pGlUs, 
     *pBlendSwitches = sVidSystem ? sVidSystem->Renderer().GetBlendSwitchCount() : 0;
 }
 
-// Whether SHOW FPS is on: the calls into vitaGL are timed only then.
+// PROFILER: the renderer's counts so far, the swap's time with them.
+void port_RenderStats(PortProfile::RenderStats* pStats)
+{
+    memset(pStats, 0, sizeof(*pStats));
+    if (sVidSystem)
+    {
+        sVidSystem->Renderer().ReadStats(pStats);
+        pStats->swapUs = static_cast<unsigned long long>(sVidSystem->SwapSeconds() * 1e6);
+    }
+}
+
+// Whether SHOW FPS or PROFILER is on: the calls into vitaGL are timed only then.
 void port_SetFrameTiming(bool on)
 {
     if (sVidSystem)

@@ -9,6 +9,7 @@
 #include "explosion_type.hpp"
 #include "frame_loop.hpp"
 #include "lights.hpp"
+#include "profiler.hpp"
 #include "settings.hpp"
 #include "shot_flash.hpp"
 #include "sprite.hpp"
@@ -727,6 +728,7 @@ void DrawLayer(s32 layer)
 #if defined(__vita__)
     PortFrameLoop::TimeScope time(PortFrameLoop::kTimeFire);
 #endif
+    PORT_PROFILE(kFire);
     static bool sEmberTexture;
     static bool sSmoke;
     PortShotFlash::DrawLayer(layer); // with the same layers, whatever FIRE EFFECTS is set to
