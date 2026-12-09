@@ -64,7 +64,6 @@ u32 sProbes;
 unsigned long long sGlAll;
 unsigned long long sSampledNs[kSampledParts];
 u32 sSampledCalls[kSampledParts];
-u32 sSampleTurn[kSampledParts];
 
 unsigned long long sPeriodStart;
 unsigned long long sLastFrame;
@@ -134,7 +133,7 @@ void Report(unsigned long long now)
 {
     const f64 frames = sFrames ? sFrames : 1;
     const f64 seconds = (now - sPeriodStart) / 1e9;
-    char line[256];
+    char line[320];
     snprintf(line, sizeof(line), "%.1f s: %u frames drawn (%.1f fps), %u steps (%.2f a frame); frame %.1f ms on average, %.1f at most",
              seconds, sFrames, sFrames / seconds, sSteps, sSteps / frames, seconds * 1e3 / frames, sFrameMax / 1e6);
     Line(line);
@@ -159,18 +158,27 @@ void Report(unsigned long long now)
              gCounts[kSpritesDrawn] / frames, gCounts[kShadowsDrawn] / frames, gCounts[kTilesDrawn] / frames, gCounts[kBlocks] / frames,
              gCounts[kBlocksFilled] / frames, gCounts[kMasksBuilt] / frames, gCounts[kTexturesFreed], seconds);
     Line(line);
+    // Each sampled time holds about one clock read of its own
+    const f64 probeUs = ProbeUs();
+    f64 sampledMs[kSampledParts], sampledUs[kSampledParts];
+    for (s32 i = 0; i < kSampledParts; i++)
+    {
+        const f64 ns = sSampledNs[i] - probeUs * 1e3 * sSampledCalls[i];
+        sampledMs[i] = (ns > 0 ? ns : 0) / 1e6 / frames;
+        sampledUs[i] = sSampledCalls[i] && ns > 0 ? ns / 1e3 / sSampledCalls[i] : 0.0;
+    }
     snprintf(line, sizeof(line),
-             "the renderer's side of the tiles (timed 1 in %u, vitaGL's left out): %.2f ms a frame, %.1f microseconds a tile; "
-             "the rest of blocks and tiles' own is the game's",
-             kSampleEvery, sSampledNs[kSampledTiles] / 1e6 / frames,
-             sSampledCalls[kSampledTiles] ? sSampledNs[kSampledTiles] / 1e3 / sSampledCalls[kSampledTiles] : 0.0);
+             "the renderer's side of the tiles (timed 1 in %u, vitaGL's and the clock's left out): %.2f ms a frame, %.1f microseconds "
+             "a tile; set up %.1f, lights %.1f, batched %.1f; the rest of blocks and tiles' own is the game's",
+             kSampleEvery, sampledMs[kSampledTiles], sampledUs[kSampledTiles], sampledUs[kSampledTileSetup], sampledUs[kSampledTileLights],
+             sampledUs[kSampledTileSubmit]);
     Line(line);
     snprintf(line, sizeof(line), "a frame: %.0f lights in %.1f grids, %.0f tiles and quads lit on the CPU, %.0f lights looked at for them, %.0f near",
              gCounts[kLights] / frames, gCounts[kLightGrids] / frames, gCounts[kLitDraws] / frames, gCounts[kLightTests] / frames,
              gCounts[kNearLights] / frames);
     Line(line);
     snprintf(line, sizeof(line), "the profiler: %.0f probes a frame at %.2f microseconds each, in the times above; its last report %.1f ms",
-             sProbes / frames, ProbeUs(), sReportNs / 1e6);
+             sProbes / frames, probeUs, sReportNs / 1e6);
     Line(line);
     snprintf(line, sizeof(line), "in use: peds %u/%d, chars %u/%d, cars %u/%d, sprites %u/%d, grid links %u/%d; walkers and drivers %u",
              InUse(kPortPedPoolSize, gPedPool ? gPedPool->mPool.PortFree() : kPortPedPoolSize), kPortPedPoolSize,
@@ -275,7 +283,14 @@ void End(Zone zone)
     }
 }
 
-SampleScope::SampleScope(Sampled part) : mPart(part), mOn(gOn && ++sSampleTurn[part] % kSampleEvery == 0), mStart(0), mGlStart(0)
+// A sampled part's time, less vitaGL's inside it, scaled up
+void AddSampled(Sampled part, unsigned long long time, unsigned long long gl)
+{
+    sSampledNs[part] += (time > gl ? time - gl : 0) * kSampleEvery;
+    sSampledCalls[part] += kSampleEvery;
+}
+
+SampleScope::SampleScope(Sampled part, bool due) : mPart(part), mOn(gOn && due), mStart(0), mGlStart(0)
 {
     if (mOn)
     {
@@ -290,11 +305,22 @@ SampleScope::~SampleScope()
     if (mOn)
     {
         const unsigned long long time = port_NowNs() - mStart;
-        const unsigned long long gl = sGlAll - mGlStart;
         sProbes++;
-        sSampledNs[mPart] += (time > gl ? time - gl : 0) * kSampleEvery;
-        sSampledCalls[mPart] += kSampleEvery;
+        AddSampled(mPart, time, sGlAll - mGlStart);
     }
+}
+
+void SampleSplit::NextOn(Sampled part)
+{
+    const unsigned long long now = port_NowNs();
+    sProbes++;
+    if (mPart != kSampledParts)
+    {
+        AddSampled(mPart, now - mStart, sGlAll - mGlStart);
+    }
+    mPart = part;
+    mStart = now;
+    mGlStart = sGlAll;
 }
 
 void StepDone()
@@ -349,11 +375,15 @@ void End(Zone)
 {
 }
 
-SampleScope::SampleScope(Sampled part) : mPart(part), mOn(false), mStart(0), mGlStart(0)
+SampleScope::SampleScope(Sampled part, bool) : mPart(part), mOn(false), mStart(0), mGlStart(0)
 {
 }
 
 SampleScope::~SampleScope()
+{
+}
+
+void SampleSplit::NextOn(Sampled)
 {
 }
 

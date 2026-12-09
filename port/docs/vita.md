@@ -12,7 +12,9 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   - No PER PIXEL LIGHTING: GLRenderer's lighting with 16 lights a pixel ran at 5 frames a second at night, and a scene
     drawn wholly with one program of every effect at 27. The lights are the game's, per vertex. Each tile and quad
     looks at the lights of the map's cells it is in (`NearLights`' grid in `gbh_api.cpp`) and not at all of them: at
-    night a hundred, zoomed out for a thousand tiles and more a frame, took 20 ms of a frame on the Vita's CPU.
+    night a hundred, zoomed out for a thousand tiles and more a frame, took 20 ms of a frame on the Vita's CPU. A
+    corner's colour takes its divisions from tables (`gShadeNorm`, `gAmbientTab`): ~9 a corner at ~15 cycles each, for
+    the tiles no light reaches as well, the same colours to the bit.
   - CAR HEADLIGHTS and brake lights (LIGHT EFFECTS' other lights per vertex) are pools of light
     (`port_DrawLampPool`): a texture of gbh_api.cpp's Beam on a quad on the ground ahead of each lamp, drawn with the
     sprites of its car's layer (`PortLights::DrawLamps`, from `MapRenderer::Draw`) as what is drawn times 1 + its light
@@ -54,7 +56,8 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   vitaGL's time by kind (draws, uploads, post, the swap), the textures (all, the game's sprites and tiles) and vitaGL's
   memory left. The report is one write to the log (a line each was ~1 s of the game's every 5 seconds, below). The
   renderer's side of a tile is timed in one tile of 8 (`SampleScope`: a probe costs 1.5 microseconds, a tile's work a
-  few), which splits the map's blocks and tiles into the game's walk and the renderer's lighting and batching.
+  few), which splits the map's blocks and tiles into the game's walk (~1 ms zoomed out) and the renderer's work (~10
+  microseconds a tile); another tile of 8 is timed in parts (`SampleSplit`): set up, lights, batched.
 - **Uploads.** A texture with mips first has its transparent texels filled from their visible neighbours (`Dilate`),
   which skips the ones with none near (most of a sprite's slot): the cars' sprites with their damage or lights are
   uploaded each time one is made again. The original keeps 48 of them, 16 for sprites taller than 64 texels (the

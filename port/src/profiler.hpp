@@ -150,19 +150,52 @@ class Scope
 const u32 kSampleEvery = 8;
 enum Sampled
 {
-    kSampledTiles, // the renderer's side of a tile (gbh_DrawTile): its lighting and batching
+    kSampledTiles,      // the renderer's side of a tile (gbh_DrawTile): its lighting and batching
+    kSampledTileSetup,  // of another tile: up to its lighting (RenderVerts), the texture found
+    kSampledTileLights, // its lights found and its corners lit
+    kSampledTileSubmit, // its vertices made and batched
     kSampledParts
 };
 
+// A call timed whole when due (one in kSampleEvery, the caller's turn)
 class SampleScope
 {
   public:
-    explicit SampleScope(Sampled part);
+    SampleScope(Sampled part, bool due);
     ~SampleScope();
 
   private:
     Sampled mPart;
     bool mOn;
+    unsigned long long mStart;
+    unsigned long long mGlStart;
+};
+
+// A call's parts timed one after the other when on: Next closes the part running and starts the next one
+class SampleSplit
+{
+  public:
+    explicit SampleSplit(bool on) : mOn(on), mPart(kSampledParts), mStart(0), mGlStart(0) {}
+    ~SampleSplit()
+    {
+        if (mOn)
+        {
+            NextOn(kSampledParts);
+        }
+    }
+    void Next(Sampled part)
+    {
+        if (mOn)
+        {
+            NextOn(part);
+        }
+    }
+
+  private:
+    void NextOn(Sampled part);
+
+    bool mOn;
+    Sampled mPart;
     unsigned long long mStart;
     unsigned long long mGlStart;
 };

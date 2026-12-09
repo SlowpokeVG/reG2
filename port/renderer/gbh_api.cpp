@@ -6,6 +6,12 @@
 #include "../src/profiler.hpp" // PROFILER: what a draw is
 #include <algorithm>
 #include <float.h>
+// A local the code writes before it reads, left out of -ftrivial-auto-var-init's zeroing
+#if defined(__clang__)
+#define PORT_UNINITIALIZED __attribute__((uninitialized))
+#else
+#define PORT_UNINITIALIZED
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -491,6 +497,11 @@ const f32 kSmokeOnly = -1e6f;
 
 f32 BelowCeiling(const LightInternal& light, f32 z)
 {
+    // At or under the ceiling (the game's lights have none): SmoothStep of 0 or less is 0, without the division
+    if (z <= light.mCeiling)
+    {
+        return 1.0f;
+    }
     return 1.0f - SmoothStep((z - light.mCeiling) / kCeilingFade);
 }
 
@@ -499,6 +510,34 @@ f32 BelowCeiling(const LightInternal& light, f32 z)
 f32 Ambient(s32 i, u32 channel)
 {
     return gAmbient[i] - (1.0f - gLightScale) * (255 - channel) * (gAmbient[i] / 255.0f);
+}
+
+// LightVertex's divisions worked out ahead: shade / 255, and Ambient of each channel's value, again when the ambient
+// light or the lights' scale change (gAmbientGen). They were ~9 a vertex, ~15 cycles each on the Vita's CPU, the same
+// for the tiles no light reaches (most of them at night).
+f32 gShadeNorm[256];
+f32 gAmbientTab[3][256];
+u32 gAmbientGen = 1;
+u32 gAmbientTabGen;
+
+void InitShadeTable()
+{
+    for (u32 i = 0; i < 256; i++)
+    {
+        gShadeNorm[i] = i / 255.0f;
+    }
+}
+
+void UpdateAmbientTab()
+{
+    gAmbientTabGen = gAmbientGen;
+    for (s32 i = 0; i < 3; i++)
+    {
+        for (u32 c = 0; c < 256; c++)
+        {
+            gAmbientTab[i][c] = Ambient(i, c);
+        }
+    }
 }
 
 // The lights that can reach a primitive, in their order: those LightVertex skips at every corner are left out.
@@ -634,7 +673,7 @@ u32 NearLights(const Vert* pWorld, s32 count)
         z1 = pWorld[i].z > z1 ? pWorld[i].z : z1;
     }
     // The lights to test, as bits: all, or those of the primitive's cells
-    u32 bits[8];
+    u32 bits[8] PORT_UNINITIALIZED;
     const u32 words = (gNumLights + 31) / 32;
     if (gNumLights <= kFewLights)
     {
@@ -740,18 +779,23 @@ u32 LightVertex(const Vert& vert, u8 shade, u32 colour, u32 numNear, f32* pAoSha
     lr += Cap(sr);
     lg += Cap(sg);
     lb += Cap(sb);
-    const f32 n = shade / 255.0f;
+    if (gAmbientTabGen != gAmbientGen)
+    {
+        UpdateAmbientTab();
+    }
+    const f32 n = gShadeNorm[shade];
+    const u32 cr = (colour >> 16) & 0xFF, cg = (colour >> 8) & 0xFF, cb = colour & 0xFF;
     // Rounded while the lights fade, so that it meets the unlit colour.
     const f32 round = gLightScale < 1.0f ? 0.5f : 0.0f;
-    f32 r = n * ((colour >> 16) & 0xFF) * lr + Ambient(0, (colour >> 16) & 0xFF) + round;
-    f32 g = n * ((colour >> 8) & 0xFF) * lg + Ambient(1, (colour >> 8) & 0xFF) + round;
-    f32 b = n * (colour & 0xFF) * lb + Ambient(2, colour & 0xFF) + round;
+    f32 r = n * cr * lr + gAmbientTab[0][cr] + round;
+    f32 g = n * cg * lg + gAmbientTab[1][cg] + round;
+    f32 b = n * cb * lb + gAmbientTab[2][cb] + round;
     const u32 ri = r > 255.0f ? 255 : (u32)r;
     const u32 gi = g > 255.0f ? 255 : (u32)g;
     const u32 bi = b > 255.0f ? 255 : (u32)b;
     if (pAoShare)
     {
-        const f32 ambient = Ambient(0, (colour >> 16) & 0xFF) + Ambient(1, (colour >> 8) & 0xFF) + Ambient(2, colour & 0xFF);
+        const f32 ambient = gAmbientTab[0][cr] + gAmbientTab[1][cg] + gAmbientTab[2][cb];
         const f32 total = (f32)(ri + gi + bi);
         *pAoShare = AoShare(ambient < total ? ambient : total, total);
     }
@@ -822,9 +866,14 @@ struct DrawKindScope
     ~DrawKindScope() { gDrawKind = PortProfile::kDrawOther; }
 };
 
+// PROFILER: this tile's parts timed (DrawTileImpl)
+bool gTileParts;
+
 // pOwn: a texture of the port's own instead of pTexture, its UVs normalised.
 void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 baseColour, RTexture* pOwn = NULL)
 {
+    PortProfile::SampleSplit parts(gTileParts);
+    parts.Next(PortProfile::kSampledTileSetup);
     if (gTraceScene && gSceneCount == gTraceScene)
     {
         Trace("draw", flags, pTexture, pVerts, count, baseColour);
@@ -914,8 +963,10 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     // Ambient occlusion needs world positions: those of FLAG_LIGHTING draws, and the game's tiles and sprites at NOON.
     const bool occluded = gAoStrength > 0.0f && ((flags & FLAG_LIGHTING) || pVerts == gpGameVerts[0] || pVerts == gpGameVerts[1]) &&
                           !softShadow && !(flags & FLAG_INTERNAL_BLIT);
+    parts.Next(PortProfile::kSampledTileLights);
     f32 aoShare[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-    u32 unlit[4];
+    // Written before they're read: not zeroed first (-ftrivial-auto-var-init), a few hundred bytes a tile
+    u32 unlit[4] PORT_UNINITIALIZED;
     const u32 numNear = lit || (shadowLit && !perPixel) ? NearLights(pVerts + 4, count) : 0;
     if (lit || (shadowLit && !perPixel))
     {
@@ -960,6 +1011,7 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
             }
         }
     }
+    parts.Next(PortProfile::kSampledTileSubmit);
     if (perPixel && gLightsDirty)
     {
         UploadLights();
@@ -991,7 +1043,7 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
 
     LogPrim(pVerts, count, state, pTexture, (flags & FLAG_INTERNAL_BLIT) != 0);
 
-    RVertex rv[4];
+    RVertex rv[4] PORT_UNINITIALIZED;
     for (s32 i = 0; i < count; i++)
     {
         rv[i].x = pVerts[i].x;
@@ -1024,7 +1076,7 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
         }
         rv[i].ao = occluded ? aoShare[i] : 0.0f;
     }
-    RVertex tris[6];
+    RVertex tris[6] PORT_UNINITIALIZED;
     s32 n = 3;
     tris[0] = rv[0];
     tris[1] = rv[1];
@@ -1108,6 +1160,7 @@ GBH_EXPORT u32 GTA2_CC gbh_InitDLL(SVideo* pVideo)
 {
     InitGlobals();
     InitSqrtTable();
+    InitShadeTable();
 #if defined(__i386__) || defined(_M_IX86)
     // As DMA's d3ddll: x87 single precision, rounding down, for the whole process (game code included).
     const char* pFpu = getenv("GTA2GL_KEEP_FPU");
@@ -1427,6 +1480,7 @@ GBH_EXPORT void GTA2_CC gbh_SetAmbient(f32 ambient)
 {
     gAmbient[0] = gAmbient[1] = gAmbient[2] = ambient * 255.0f;
     gLightsDirty = true;
+    gAmbientGen++;
 }
 
 // The map's solid blocks (port/src/ambient_occlusion.cpp), width x height x depth bytes, x fastest, 255 solid;
@@ -1460,6 +1514,7 @@ void port_SetAmbient(f32 r, f32 g, f32 b, f32 lights)
     gAmbient[2] = b * 255.0f;
     gLightScale = lights;
     gLightsDirty = true;
+    gAmbientGen++;
 }
 
 // The heat of the sprite about to be drawn (port/src/heat_haze.cpp): above 0, flames that go into the heat mask.
@@ -1868,7 +1923,11 @@ GBH_EXPORT s32 GTA2_CC gbh_DrawTilePart(u32 flags, STexture* pTexture, Vert* pDa
 
 static s32 DrawTileImpl(u32 flags, STexture* pTexture, Vert* pData, s32 diffuseColour)
 {
-    PortProfile::SampleScope sample(PortProfile::kSampledTiles);
+    // PROFILER: one tile in 8 timed whole, and another its parts (RenderVerts)
+    static u32 sTileTurn;
+    const u32 turn = ++sTileTurn % PortProfile::kSampleEvery;
+    PortProfile::SampleScope sample(PortProfile::kSampledTiles, turn == 0);
+    gTileParts = PortProfile::gOn && turn == PortProfile::kSampleEvery / 2;
     u32 drawFlags = flags;
     if (!(flags & FLAG_TILE_UV))
     {
@@ -1903,6 +1962,7 @@ static s32 DrawTileImpl(u32 flags, STexture* pTexture, Vert* pData, s32 diffuseC
 
     DrawKindScope kind(PortProfile::kDrawTile);
     RenderVerts(drawFlags, pTexture, pData, 4, (u32)diffuseColour & 0xFF);
+    gTileParts = false;
     return 0;
 }
 
