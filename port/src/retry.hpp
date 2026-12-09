@@ -37,4 +37,8 @@ void Retry(const char_type* pFileName = NULL);
 bool Retrying();
 // The frontend is back after the game RETRY ended: true once, with the save to boot.
 bool TakeRetry(char_type* pFileName, size_t size);
+// Loading timed in the log, part by part: LoadLap(NULL) as it starts (nothing if a loading is timed already, as RETRY
+// starts it before the old game is freed), LoadLap with each part's name after it, LoadDone at the end.
+void LoadLap(const char* pPart);
+void LoadDone();
 } // namespace PortRetry

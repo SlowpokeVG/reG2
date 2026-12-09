@@ -53,4 +53,8 @@ bool DrawDialog(Frontend* pFrontend);
 // The frontend is set up, at the start or after a game: its levels kept for the pause menu's LOAD GAME, and the save
 // booted at once if RETRY or that LOAD GAME ended the game.
 void AfterGame(Frontend* pFrontend);
+// RETRY or the pause menu's LOAD GAME ended the game: the session set for that save, to start it with no frontend in
+// between (its 25 pictures, its sounds and music); false to go back to the frontend, as for a save AfterGame would not
+// boot.
+bool BootWithoutFrontend();
 } // namespace PortOptionsMenu

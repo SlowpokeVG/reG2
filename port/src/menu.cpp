@@ -53,6 +53,7 @@ enum Page
     kGraphicsPage,
     kDisplayPage,
     kSoundPage,
+    kCheatsPage,
     kControlsPage,
     kStatsPage,
     kTranscriptPage,
@@ -92,7 +93,7 @@ struct Item
 };
 
 const s32 kMaxItems = 21;
-const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"SOUND", L"CONTROLS", L"STATISTICS",
+const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"SOUND", L"CHEATS", L"CONTROLS", L"STATISTICS",
                                            L"MISSION TRANSCRIPT", L"MAP", L"LOAD GAME", L"LOAD GAME", L"QUIT GAME", L"PLAYERS"};
 
 // The game's 12 controls; SCORES: held, a network game's scoreboard (compat/src/pad.cpp), its pad input Back; then the
@@ -284,7 +285,11 @@ s32 Items(Page page, Item* pItems)
             }
             for (s32 page = sNetwork ? kGraphicsPage : kGamePage; page <= kControlsPage; page++)
             {
-                pItems[n++] = Item{kGoTo, page, inGame && (page == kGamePage || (sNetwork && page == kGraphicsPage))};
+                // No CHEATS in a network game, as the game's own cheats there (ClearDebugFlags).
+                if (page != kCheatsPage || !sNetwork)
+                {
+                    pItems[n++] = Item{kGoTo, page, inGame && (page == kGamePage || (sNetwork && page == kGraphicsPage))};
+                }
             }
             pItems[n++] = Item{inGame ? kQuit : kBack, 0, true};
             break;
@@ -296,6 +301,8 @@ s32 Items(Page page, Item* pItems)
             return SettingsPage(pItems, PortSettings::kDisplaySettings, PortSettings::kNumDisplaySettings);
         case kSoundPage:
             return SettingsPage(pItems, PortSettings::kSoundSettings, PortSettings::kNumSoundSettings);
+        case kCheatsPage:
+            return SettingsPage(pItems, PortSettings::kCheatsSettings, PortSettings::kNumCheatsSettings);
         case kStatsPage:
         case kTranscriptPage:
         case kPlayersPage:

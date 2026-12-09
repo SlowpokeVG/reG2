@@ -79,6 +79,11 @@
 #include "../port/src/heat_haze.hpp"
 // Port: TWIN STICK split frames freed with the game's palettes (FreeSplits).
 #include "../port/src/twin_stick.hpp"
+// Port: the level's loading timed in the log (LoadGameFiles).
+#include "../port/src/retry.hpp"
+#define PORT_LOAD_LAP(part) PortRetry::LoadLap(part)
+#else
+#define PORT_LOAD_LAP(part)
 #endif
 
 // A service only the server runs draws its own random numbers in a network game (port/src/rand/owner.hpp)
@@ -165,26 +170,32 @@ void Game::LoadGameFiles()
     char_type gci_path[256];
 
     gText_0x14->Load();
+    PORT_LOAD_LAP("text");
     if (bSkip_audio == false)
     {
         char_type* style_name = gGameSession.GetStyleName();
         gRoot_sound.LoadStyle(style_name);
+        PORT_LOAD_LAP("sounds");
     }
 
     char_type* style_name = gGameSession.GetStyleName();
     gGtx_0x106C->LoadSty(style_name);
+    PORT_LOAD_LAP("style");
 
     char_type* map_name = gGameSession.GetMapName();
     gMap_0x370->LoadMap(map_name);
+    PORT_LOAD_LAP("map");
 
     gObjectDefinitions->InitDefinitions();
 
     gTextureCache_15D8->LoadStyleTextures();
+    PORT_LOAD_LAP("textures");
 
     gGameSession.clear_secret_tokens_collected();
 
     char_type* script_name = gGameSession.GetScriptName();
     gScriptManager->Load(script_name);
+    PORT_LOAD_LAP("script");
 
 #if defined(GTA2_PORT)
     // Port: a save that fails PortSaves::IsValid (cut short, or not of this script) is skipped as missing.
@@ -195,6 +206,7 @@ void Game::LoadGameFiles()
     {
         char_type* debug_str = gGameSession.GetSaveName();
         gScriptManager->LoadSave(debug_str);
+        PORT_LOAD_LAP("save");
     }
 
     strcpy(gci_path, "data\\");

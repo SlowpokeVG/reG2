@@ -24,6 +24,7 @@
 
 #if defined(GTA2_PORT_SDL)
 #include <SDL3/SDL_log.h>
+#include <SDL3/SDL_timer.h>
 #endif
 
 namespace PortRetry
@@ -501,4 +502,49 @@ bool TakeRetry(char_type* pFileName, size_t size)
     sRetrying = false;
     return retrying;
 }
+
+#if defined(GTA2_PORT_SDL)
+namespace
+{
+Uint64 sLapStart; // 0 while no loading is timed
+char sLaps[256];
+} // namespace
+
+void LoadLap(const char* pPart)
+{
+    const Uint64 now = SDL_GetTicks() + 1;
+    if (!pPart)
+    {
+        if (!sLapStart)
+        {
+            sLapStart = now;
+            sLaps[0] = 0;
+        }
+        return;
+    }
+    if (sLapStart)
+    {
+        const size_t len = strlen(sLaps);
+        snprintf(sLaps + len, sizeof(sLaps) - len, "%s%s %.2f", len ? ", " : "", pPart, (now - sLapStart) / 1000.0);
+        sLapStart = now;
+    }
+}
+
+void LoadDone()
+{
+    if (sLapStart && sLaps[0])
+    {
+        SDL_Log("Loading, seconds: %s", sLaps);
+    }
+    sLapStart = 0;
+}
+#else
+void LoadLap(const char*)
+{
+}
+
+void LoadDone()
+{
+}
+#endif
 } // namespace PortRetry

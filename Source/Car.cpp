@@ -7135,6 +7135,10 @@ void TrafficSpawner::MakeTrafficForCurrCamera()
         // w is declared at the top of the function: with it declared here, the mTrafficCarModel store after
         // sTrafficDensityScale (as in 9.6f) made VC6 compute the height first
         sTrafficDensityScale = (t)*wanted_traffic_scale;
+#if defined(GTA2_PORT)
+        // Port: TRAFFIC, a car spawned that much more often (up to every try), for as many more (PortTrafficLimit).
+        sTrafficDensityScale = sTrafficDensityScale * Fix16(PortTrafficDensity());
+#endif
         this->mTrafficCarModel = 1;
         this->mUnusedA = 1;
 

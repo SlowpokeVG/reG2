@@ -191,7 +191,16 @@ const char* port_resolve_path(const char* path, char* out)
 FILE* port_fopen(const char* path, const char* mode)
 {
     char real[PATH_MAX];
-    return fopen(port_resolve_path(path, real), mode);
+    FILE* f = fopen(port_resolve_path(path, real), mode);
+#if defined(__vita__)
+    // newlib's stdio buffers 1 KB (BUFSIZ) and reads a large fread through that buffer, a call to the memory card for
+    // each 1 KB: thousands for a level's style and sounds, more for the frontend's 25 pictures.
+    if (f)
+    {
+        setvbuf(f, NULL, _IOFBF, 64 * 1024);
+    }
+#endif
+    return f;
 }
 
 int port_remove(const char* path)

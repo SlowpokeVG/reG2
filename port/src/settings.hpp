@@ -58,6 +58,10 @@ enum Id
     kTouchSize,
     kTouchOpacity,
     kDriving,
+    kGodMode,
+    kAllWeapons,
+    kPedDensity,
+    kTrafficDensity,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -81,6 +85,8 @@ extern const Id kDisplaySettings[];
 extern const s32 kNumDisplaySettings;
 extern const Id kSoundSettings[];
 extern const s32 kNumSoundSettings;
+extern const Id kCheatsSettings[];
+extern const s32 kNumCheatsSettings;
 
 // The port's menu texts in the language of the loaded text table, from their English text.
 const wchar_t* Translate(const wchar_t* pEnglish);
@@ -160,6 +166,15 @@ bool KfRespawn();
 bool InfiniteLives();
 // The flag from the setting or the registry's debug setting, from the latter alone for an attract demo.
 void ApplyInfiniteLives(bool demo);
+
+// CHEATS (cheats.hpp), for a single player game but a replay: GOD MODE, the player hurt by nothing; ALL WEAPONS, every
+// weapon with its ammo kept full; PEDESTRIANS and TRAFFIC, how many times the original's walk and drive about (1 to
+// kMaxDensity), 1 in a network game or a replay, which spawn as they did (PortPedDensity, PortTrafficDensity).
+const s32 kMaxDensity = 4;
+bool GodMode();
+bool AllWeapons();
+s32 PedDensity();
+s32 TrafficDensity();
 
 // What the setting does, or its value where that is not plain, on two lines at most under the page; NULL if
 // nothing. A setting with help has it for every value.

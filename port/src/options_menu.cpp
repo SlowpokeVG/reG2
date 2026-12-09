@@ -3,6 +3,7 @@
 #include "GameSession.hpp"
 #include "Draw.hpp"
 #include "Globals.hpp"
+#include "gbh_graphics.hpp"
 #include "PlyDat.hpp"
 #include "SoundObject.hpp"
 #include "TextTable.hpp"
@@ -807,6 +808,38 @@ void AfterGame(Frontend* pFrontend)
     {
         Boot(pFrontend, name);
     }
+}
+
+bool BootWithoutFrontend()
+{
+    char_type name[64];
+    PortSaves::Header header;
+    if (!PortRetry::TakeRetry(name, sizeof(name)) || !PortSaves::IsValid(name, &header) || !IsLevel(NULL, header))
+    {
+        return false;
+    }
+    // Frontend::LoadMapFilenamesFromSvg's session, from the levels the last frontend listed.
+    SaveSlotInfo svg;
+    FILE* pFile = fopen(name, "rb");
+    const bool read = pFile && fread(&svg, sizeof(svg), 1, pFile) == 1;
+    if (pFile)
+    {
+        fclose(pFile);
+    }
+    if (!read)
+    {
+        return false;
+    }
+    gGameSession.SetSaveFileName(name);
+    gGameSession.SetMapName(svg.mMapName);
+    gGameSession.SetStyleName(svg.mStyleName);
+    gGameSession.SetScriptName(svg.mScriptName);
+    gGameSession.SetMainStageIdx(header.mMainStage);
+    gGameSession.SetStage(svg.mLastSavedBonusStageCode);
+    gGameSession.SetBonusStage(svg.mLastSavedIsBonus);
+    // As the frontend leaves it (Frontend::Frontend).
+    pgbh_SetAmbient(1.0);
+    return true;
 }
 
 void ResumeFileName(char_type* pFileName)

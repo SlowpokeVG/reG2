@@ -182,6 +182,13 @@ void SpriteTree::AddSprite(Sprite* pSprite)
     }
 
     SpriteTreeNode* pAllocated = gSpriteTreeNodePool->Alloc();
+#if defined(GTA2_PORT)
+    // Port: past the frame's 1000 sprites (a zoomed out view, PEDESTRIANS or TRAFFIC raised) the others aren't drawn.
+    if (!pAllocated)
+    {
+        return;
+    }
+#endif
     pAllocated->mpSprite = pSprite;
     pAllocated->mpLeft = NULL;
     pAllocated->mpRight = NULL;

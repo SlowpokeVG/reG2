@@ -578,7 +578,12 @@ void PedManager::SpawnDummies(Camera* pCam)
             ypos < kFp255_678414 - kFpOne_678664)
         {
             gmp_zone_info* pZoneInfo = gMap_0x370->GetZoneInfoAt(xpos.ToInt(), ypos.ToInt());
+#if defined(GTA2_PORT)
+            // Port: PEDESTRIANS, as many more on screen in the zone.
+            if (static_cast<u8>(mNumPedsOnScreen) < static_cast<u16>(pZoneInfo->mPedDensity) / 25 * PortPedDensity())
+#else
             if (static_cast<u8>(mNumPedsOnScreen) < static_cast<u16>(pZoneInfo->mPedDensity) / 25)
+#endif
             {
                 if (gMap_0x370->FindPavementBlockForCoord(xpos.ToInt(), ypos.ToInt(), zpos))
                 {
@@ -607,6 +612,12 @@ void PedManager::Dummies()
     // As many per player (a network server's), up to what leaves the ped pool (200) room for the traffic's drivers, the
     // players, police and crews. A fixed 80, not counted from the pool
     max_dummies = (s16)(max_dummies * gPortSpawnPlayers < 80 ? max_dummies * gPortSpawnPlayers : 80);
+    // PEDESTRIANS: as many more, up to 110 of the pool's 200, with room for TRAFFIC's 64 drivers at most, the players,
+    // police and the jobs' people.
+    if (PortPedDensity() > 1)
+    {
+        max_dummies = (s16)(max_dummies * PortPedDensity() < 110 ? max_dummies * PortPedDensity() : 110);
+    }
 #endif
     if (gPolice_7B8->mMaxWantedLevel > cop_level_enum::police_3)
     {
@@ -629,6 +640,10 @@ void PedManager::Dummies()
                 {
                     sSpawnCountLimit = 2;
                 }
+#if defined(GTA2_PORT)
+                // Port: PEDESTRIANS, the more to spawn the more tries a step.
+                sSpawnCountLimit = static_cast<u8>(sSpawnCountLimit * PortPedDensity());
+#endif
             }
             // Use global instance even tho we're already in an instance method :)
             gPedManager->SpawnDummies(pCam);

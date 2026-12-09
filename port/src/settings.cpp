@@ -102,13 +102,16 @@ const Id kSoundSettings[] = {kSfxVolume, kMusicVolume};
 const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, k3dSound};
 #endif
 const s32 kNumSoundSettings = sizeof(kSoundSettings) / sizeof(kSoundSettings[0]);
+// Their own page, with the view's settings that make a test of the frame rate: what is drawn, and how fast.
+const Id kCheatsSettings[] = {kGodMode, kAllWeapons, kPedDensity, kTrafficDensity, kViewGroup, kZoom, kShowFps};
+const s32 kNumCheatsSettings = sizeof(kCheatsSettings) / sizeof(kCheatsSettings[0]);
 
 namespace
 {
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"DRIVING"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -562,6 +565,21 @@ const Translation kTranslations[] = {
     {L"SCORES", NULL, {L"SCORES", L"PUNKTE", L"PUNTEGGI", L"PUNTOS"}},
     {L"PREVIOUS STATION", NULL, {L"STATION PRECEDENTE", L"VORIGER SENDER", L"STAZIONE PRECEDENTE", L"EMISORA ANTERIOR"}},
     {L"NEXT STATION", NULL, {L"STATION SUIVANTE", L"NÄCHSTER SENDER", L"STAZIONE SUCCESSIVA", L"EMISORA SIGUIENTE"}},
+    {L"CHEATS", NULL, {L"TRICHES", L"CHEATS", L"TRUCCHI", L"TRUCOS"}},
+    {L"GOD MODE", NULL, {L"MODE DIEU", L"GOTTMODUS", L"MODALITÀ DIO", L"MODO DIOS"}},
+    {L"ALL WEAPONS", NULL, {L"TOUTES LES ARMES", L"ALLE WAFFEN", L"TUTTE LE ARMI", L"TODAS LAS ARMAS"}},
+    {L"PEDESTRIANS", NULL, {L"PIETONS", L"FUSSGÄNGER", L"PEDONI", L"PEATONES"}},
+    {L"TRAFFIC", NULL, {L"CIRCULATION", L"VERKEHR", L"TRAFFICO", L"TRÁFICO"}},
+    {L"NOTHING HURTS YOU", NULL, {L"RIEN NE VOUS BLESSE", L"NICHTS VERLETZT DICH", L"NIENTE TI FERISCE", L"NADA TE HACE DAÑO"}},
+    {L"EVERY WEAPON, ITS AMMO KEPT FULL", NULL,
+     {L"TOUTES LES ARMES, MUNITIONS TOUJOURS PLEINES", L"ALLE WAFFEN, MUNITION IMMER VOLL", L"OGNI ARMA, MUNIZIONI SEMPRE PIENE",
+      L"TODAS LAS ARMAS, MUNICIÓN SIEMPRE LLENA"}},
+    {L"PEOPLE IN THE STREETS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME", NULL,
+     {L"GENS DANS LES RUES, FOIS CEUX DE L'ORIGINAL. PAS EN RESEAU", L"LEUTE AUF DEN STRASSEN, MAL DIE DES ORIGINALS. NICHT IM NETZWERK",
+      L"GENTE PER STRADA, VOLTE QUELLA DELL'ORIGINALE. NON IN RETE", L"GENTE EN LA CALLE, VECES LA DEL ORIGINAL. NO EN RED"}},
+    {L"CARS ON THE ROADS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME", NULL,
+     {L"VOITURES SUR LES ROUTES, FOIS CELLES DE L'ORIGINAL. PAS EN RESEAU", L"AUTOS AUF DEN STRASSEN, MAL DIE DES ORIGINALS. NICHT IM NETZWERK",
+      L"AUTO PER STRADA, VOLTE QUELLE DELL'ORIGINALE. NON IN RETE", L"COCHES EN LA CALLE, VECES LOS DEL ORIGINAL. NO EN RED"}},
 };
 const s32 kNumTranslations = sizeof(kTranslations) / sizeof(kTranslations[0]);
 
@@ -711,6 +729,14 @@ const char* ScreenName(Id id)
             return "port_car_camera";
         case kCarZoom:
             return "port_car_zoom";
+        case kGodMode:
+            return "port_god_mode";
+        case kAllWeapons:
+            return "port_all_weapons";
+        case kPedDensity:
+            return "port_ped_density";
+        case kTrafficDensity:
+            return "port_traffic_density";
         default:
             return "car_headlights";
     }
@@ -760,7 +786,7 @@ s32 ScreenDefault(Id id)
     {
         return 18;
     }
-    if (id == kVibration)
+    if (id == kVibration || id == kPedDensity || id == kTrafficDensity)
     {
         return 1;
     }
@@ -797,8 +823,9 @@ s32 Screen(Id id)
 
 const s32 kMaxBloom = 5;
 
-// Steps of the camera zoom: 0 is the original's, each step closer magnifies by 9/8.
-const s32 kMinZoom = -5;
+// Steps of the camera zoom: 0 is the original's, each step closer magnifies by 9/8. Out to 4 times as far (-12), for a test
+// of the frame rate: its view takes the map renderer's 8192 blocks a layer.
+const s32 kMinZoom = -12;
 const s32 kMaxZoom = 5;
 // Cached: the camera and the map renderer read it several times a frame.
 bool sZoomRead;
@@ -1282,6 +1309,26 @@ bool InfiniteLives()
     return Screen(kInfiniteLives) != 0;
 }
 
+bool GodMode()
+{
+    return Screen(kGodMode) != 0;
+}
+
+bool AllWeapons()
+{
+    return Screen(kAllWeapons) != 0;
+}
+
+s32 PedDensity()
+{
+    return Clamp(Screen(kPedDensity), 1, kMaxDensity);
+}
+
+s32 TrafficDensity()
+{
+    return Clamp(Screen(kTrafficDensity), 1, kMaxDensity);
+}
+
 void ApplyInfiniteLives(bool demo)
 {
     gDo_infinite_lives = (InfiniteLives() && !demo) || gRegistry.Debug_Setting_Exists("do_infinite_lives");
@@ -1388,6 +1435,14 @@ const wchar_t* Help(Id id)
             return L"A FAILED KILL FRENZY COMES BACK ON THE MAP";
         case kInfiniteLives:
             return L"YOU NEVER RUN OUT OF LIVES: NO GAME OVER";
+        case kGodMode:
+            return L"NOTHING HURTS YOU";
+        case kAllWeapons:
+            return L"EVERY WEAPON, ITS AMMO KEPT FULL";
+        case kPedDensity:
+            return L"PEOPLE IN THE STREETS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME";
+        case kTrafficDensity:
+            return L"CARS ON THE ROADS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME";
         default:
             return NULL;
     }
@@ -1608,6 +1663,20 @@ void Value(Id id, wchar_t* pOut)
         case kCarCamera:
             wcscpy(pOut, Translate(kCarCameras[CarCamera()]));
             break;
+        case kPedDensity:
+        case kTrafficDensity:
+        {
+            const s32 density = id == kPedDensity ? PedDensity() : TrafficDensity();
+            if (density > 1)
+            {
+                swprintf(pOut, L"X%d", density);
+            }
+            else
+            {
+                wcscpy(pOut, Translate(L"ORIGINAL"));
+            }
+            break;
+        }
         case kHudScale:
             swprintf(pOut, L"%d", HudScalePercent());
             break;
@@ -1812,6 +1881,8 @@ void Change(Id id, s32 delta)
         case kFireEffects:
         case kMinimap:
         case kMinimapOnly:
+        case kGodMode:
+        case kAllWeapons:
             gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);
             break;
         case kInfiniteLives:
@@ -1885,6 +1956,12 @@ void Change(Id id, s32 delta)
             break;
         case kCarCamera:
             gRegistry.Set_Screen_Setting(ScreenName(id), Wrap(CarCamera() + delta, kNumCarCameras));
+            break;
+        case kPedDensity:
+            gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(PedDensity() + delta, 1, kMaxDensity));
+            break;
+        case kTrafficDensity:
+            gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(TrafficDensity() + delta, 1, kMaxDensity));
             break;
         case kHudScale:
             sHudScale = Clamp(HudScalePercent() + delta * 10, kMinHudScale, kMaxHudScale);
@@ -1962,6 +2039,17 @@ void PortSetNetworkCameraZoom(s32 step)
 s32 PortCarCamera()
 {
     return bStartNetworkGame || PortSaves::Replaying() ? kPortCarCameraOriginal : PortSettings::CarCamera();
+}
+
+// PEDESTRIANS and TRAFFIC: what spawns must be what it was on a network game's other ends and as a replay was recorded.
+s32 PortPedDensity()
+{
+    return bStartNetworkGame || PortSaves::Replaying() ? 1 : PortSettings::PedDensity();
+}
+
+s32 PortTrafficDensity()
+{
+    return bStartNetworkGame || PortSaves::Replaying() ? 1 : PortSettings::TrafficDensity();
 }
 
 Fix16 PortCarCameraZoom(Fix16 zoom)

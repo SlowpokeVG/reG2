@@ -65,8 +65,10 @@
 #include "sprite.hpp"
 #include "TextTable.hpp"
 #if defined(GTA2_PORT)
-// Port: AUTOSAVE, the places explored, the frame loop, the MINIMAP, the settings menu, RETRY JOBS and INFINITE LIVES.
+// Port: AUTOSAVE, the places explored, the frame loop, the MINIMAP, the settings menu, RETRY JOBS, INFINITE LIVES and
+// the CHEATS.
 #include "../port/src/autosave.hpp"
+#include "../port/src/cheats.hpp"
 #include "../port/src/explored.hpp"
 #include "../port/src/frame_loop.hpp"
 #include "../port/src/minimap.hpp"
@@ -996,7 +998,13 @@ EXPORT void __stdcall InitializeGame()
     }
     else
     {
+#if defined(GTA2_PORT)
+        PortRetry::LoadLap(NULL);
+#endif
         gGame_0x40 = new Game(1, 0);
+#if defined(GTA2_PORT)
+        PortRetry::LoadLap("objects");
+#endif
     }
 
     gGame_0x40->LoadGameFiles();
@@ -1018,6 +1026,8 @@ EXPORT void __stdcall InitializeGame()
     // Port: the frame loop's backlog and interpolation start over with the game; the MINIMAP's map is built for the level.
     PortFrameLoop::Reset();
     PortMinimap::Reset();
+    PortRetry::LoadLap("start");
+    PortRetry::LoadDone();
 #endif
 }
 
@@ -1557,6 +1567,7 @@ static bool PortRunGameFrame()
             {
                 PortAutosave::AfterStep();
                 PortRetry::AfterStep();
+                PortCheats::AfterStep();
             }
             sbForceGameUpdate = false;
             sbInputsPending = true;
@@ -2488,9 +2499,14 @@ s32 __stdcall GameWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lp
 
         if (bDoFrontEnd)
         {
+#if defined(GTA2_PORT)
+            PortRetry::LoadLap(NULL);
+#endif
             Frontend::create();
             gFrontend->ChangeMenuPage(state);
 #if defined(GTA2_PORT)
+            PortRetry::LoadLap("frontend");
+            PortRetry::LoadDone();
             // Port: if RETRY or the pause menu's LOAD GAME ended the game, the frontend boots that save at once.
             PortOptionsMenu::AfterGame(gFrontend);
 #endif
@@ -2617,15 +2633,22 @@ s32 __stdcall GameWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lp
 
                                     case GameExitType::PlayerQuit_2:
 #if defined(GTA2_PORT)
-                                        // Port: RETRY ends the game as QUIT GAME does; the game it leaves
-                                        // for the checkpoint is not scored.
-                                        if (!PortRetry::Retrying())
-#endif
+                                        // Port: RETRY and the pause menu's LOAD GAME end the game as QUIT GAME does,
+                                        // unscored, and start the save's level at once, as a network game its next
+                                        // map, without the frontend's loading in between.
+                                        if (PortRetry::Retrying())
                                         {
-                                            gGameSession.StoreCrimeStats(gGame_0x40->mLocalPlayer);
-                                            gPlyDat->UpdateStageScore(gGame_0x40->mLocalPlayer);
-                                            gPlyDat->UpdateHiScores();
+                                            PortRetry::LoadLap(NULL);
+                                            state = gGameSession.IsBonusStage() != 0 ? MENUPAGE_BONUS_AREA : MENUPAGE_RESULTS_PLAYER_QUIT;
+                                            CleanUpInputAndOthers();
+                                            PortRetry::LoadLap("old game");
+                                            bDoFrontEnd = !PortOptionsMenu::BootWithoutFrontend();
+                                            break;
                                         }
+#endif
+                                        gGameSession.StoreCrimeStats(gGame_0x40->mLocalPlayer);
+                                        gPlyDat->UpdateStageScore(gGame_0x40->mLocalPlayer);
+                                        gPlyDat->UpdateHiScores();
 
                                         state = gGameSession.IsBonusStage() != 0 ? MENUPAGE_BONUS_AREA : MENUPAGE_RESULTS_PLAYER_QUIT;
                                         CleanUpInputAndOthers();

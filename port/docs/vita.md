@@ -45,6 +45,12 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
     each).
   The timers read the clock only while SHOW FPS is on.
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
+- **Loading.** newlib's stdio buffers 1 KB and reads a large `fread` through it, a call to the memory card for each
+  1 KB: the files the game opens get 64 KB (`port_fopen`, `compat/src/crt.cpp`). RETRY and the pause menu's LOAD
+  GAME start the level without the frontend in between (`PortOptionsMenu::BootWithoutFrontend`): its 25 pictures,
+  its sounds, and its music's fade out (a step of volume a frame) took most of a retry. The log times each loading:
+  a line `Loading, seconds:` with the time of each part, from `old game` to `start`, or `frontend` alone
+  (`PortRetry::LoadLap`).
 - The Vita's buttons are SDL's gamepad (the port's pad bindings). No touch: both panels are off
   (`SDL_HINT_VITA_ENABLE_FRONT_TOUCH` and `_BACK_TOUCH`), as the front screen would be the mouse, which aims and fires.
   It has no triggers for a vehicle's accelerator and brake: CONTROLS' DRIVING puts them on the left stick's up and
@@ -91,6 +97,9 @@ VitaSDK's vitaGL package (mid-November 2026) predates vitaGL's fixes of its garb
 its thread moved the lists of what to free while the game's thread added to them, so some memory was freed twice and
 the GPU heap broke. A retry, which frees every texture at once, crashed on it, often after a long load (the package's
 allocator slept a second at a time waiting for memory). CMake refuses to build without it.
+The script builds it without its splash screen (`NO_SPLASHSCREEN`) and with its shader cache (`HAVE_SHADER_CACHE`):
+the renderer's shaders compiled at the first start, seconds of it, are kept in `ux0:data/shader_cache/REGG00002`
+and read from there after. Delete that folder if a shader misbehaves after an update.
 
 Then the game:
 

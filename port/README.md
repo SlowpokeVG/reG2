@@ -198,8 +198,15 @@ shadows, the day and night cycle, twin stick controls, AUTOSAVE, RETRY JOBS and 
 keys, the mouse or a pad (Left and Right, or LB and RB, as the hint under it shows); every setting can
 be changed later. `GTA2_WELCOME=1` shows the screen again.
 
-OPTIONS has five pages: GAME (language, text speed, AUTOSAVE, RETRY JOBS, FRENZY RESPAWN, INFINITE LIVES, blood, lighting and the
-day and night cycle), GRAPHICS, DISPLAY (full screen, frame rate, zoom, HUD), SOUND and CONTROLS.
+OPTIONS has six pages: GAME (language, text speed, AUTOSAVE, RETRY JOBS, FRENZY RESPAWN, INFINITE LIVES, blood, lighting and the
+day and night cycle), GRAPHICS, DISPLAY (full screen, frame rate, zoom, HUD), SOUND, CHEATS and CONTROLS.
+CAMERA ZOOM goes from 5 steps closer to 12 further (each 9/8 of the next): at -12 the view is 4 times as wide.
+CHEATS, not in a network game (nor in a replay, which plays as recorded): GOD MODE (`port_god_mode`, nothing hurts the
+player: the RSJABBER cheat's invulnerability), ALL WEAPONS (`port_all_weapons`: the GODOFGTA cheat's weapons, their
+ammo kept full), PEDESTRIANS and TRAFFIC (`port_ped_density`, `port_traffic_density`): up to 4 times the people the
+original has walk about (at most 110 of the 200 it can have) and the cars it has drive about (64 at most), and with
+them CAMERA ZOOM and SHOW FPS, for a test of the frame rate. Many more people and cars can leave a job short of
+people: what doesn't fit is not created, and the log says so.
 On GRAPHICS, AMBIENT OCCLUSION (`gl_ambient_occlusion`, on in ENHANCED) softly shades inner corners and the foot of
 walls, worked out from the map's blocks, in every LIGHTING mode.
 FIRE EFFECTS (`gl_fire_effects`, on in ENHANCED) adds heat haze over the flames and a plume of smoke, drawn from the
@@ -241,7 +248,8 @@ Saves are kept per city, in `player/`:
   lists the saves, even a single one: a tab per city (Left and
   Right, Q and E, or LB and RB), each save with its money, jobs passed and date, newest first.
   The pause menu's LOAD GAME (not in a bonus stage or a network game) first warns that the progress since the
-  last save will be lost; the game it leaves is not scored, as for RETRY.
+  last save will be lost; the game it leaves is not scored, as for RETRY. Both start the save's level at once,
+  without the frontend in between (its pictures, sounds and music).
 - With AUTOSAVE on, a new game in a city that has an autosave warns first: YOUR DOWNTOWN AUTOSAVE
   WILL BE REPLACED, CONTINUE or CANCEL.
 
