@@ -801,7 +801,11 @@ class SpriteShapePool
         return mPool.Allocate();
     }
 
+#if defined(GTA2_PORT)
+    PoolBasic<SpriteShape, kPortSpriteShapePoolSize> mPool; // 0x0
+#else
     PoolBasic<SpriteShape, 5031> mPool; // 0x0
+#endif
 };
 
 class SpritePool
@@ -832,9 +836,14 @@ class SpritePool
         return mPool.mpHead != NULL;
     }
 
+#if defined(GTA2_PORT)
+    PoolBasic<Sprite, kPortSpritePoolSize> mPool; // 0x0
+};
+#else
     PoolBasic<Sprite, 5031> mPool; // 0x0
 };
 GTA2_ASSERT_SIZEOF_ALWAYS(SpritePool, 0x49B28)
+#endif
 
 EXTERN_GLOBAL(SpriteManager_8*, gSpriteManager);
 

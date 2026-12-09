@@ -94,7 +94,7 @@ DEFINE_GLOBAL_INIT(u8, gNumberElvisLeadersSpawned, 0, 0x6787CC);
 DEFINE_GLOBAL_INIT(u8, gNumberWalkingCopsSpawned, 0, 0x6787CD);
 DEFINE_GLOBAL(u8, gNewTaxiCustomersThisTick, 0x6787D2);
 DEFINE_GLOBAL_INIT(u8, gRunPedObjectiveAI, 1, 0x61A8A0);
-DEFINE_GLOBAL(u8, gNumDummyChars, 0x6787E2);
+DEFINE_GLOBAL(dummy_count_type, gNumDummyChars, 0x6787E2);
 DEFINE_GLOBAL(u8, gNumScriptCreatedPeds, 0x6787E3);
 DEFINE_GLOBAL(u8, gNumEmergencyPeds, 0x6787E4);
 EXTERN_GLOBAL(u8, gTargetSearchMode);

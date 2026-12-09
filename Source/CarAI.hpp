@@ -161,7 +161,11 @@ class CarAIPool
         mPool.DeAllocate(pCarAI);
     }
 
+#if defined(GTA2_PORT)
+    PoolBasic<CarAI, kPortCarPoolSize> mPool; // 0x0
+#else
     PoolBasic<CarAI, 306> mPool; // 0x0
+#endif
 };
 
 EXTERN_GLOBAL(CarAIPool*, gCarAI_78_Pool);

@@ -12,10 +12,11 @@
 class Camera;
 
 #if defined(GTA2_PORT)
-// Port: twice the original's slots (200 peds, a char each and as many spare), for the PEDESTRIANS setting
-// (port/src/settings.cpp): no save or network state holds a pool's size, and only lists walk them
-const s32 kPortPedPoolSize = 400;
-const s32 kPortCharPoolSize = 800;
+// gNumDummyChars: the original's u8 would wrap past 255 walkers and drivers (PEDESTRIANS X5 and up), and the walkers
+// then spawn on till the pool is full
+typedef u32 dummy_count_type;
+#else
+typedef u8 dummy_count_type;
 #endif
 
 class CharPool
@@ -78,7 +79,11 @@ GTA2_ASSERT_SIZEOF_ALWAYS(PedListNode, 0x8);
 class PedListNodePool
 {
   public:
+#if defined(GTA2_PORT)
+    PoolBasic<PedListNode, kPortPedListNodes> mPool; // 0x0
+#else
     PoolBasic<PedListNode, 100> mPool; // 0x0
+#endif
 
     ~PedListNodePool()
     {

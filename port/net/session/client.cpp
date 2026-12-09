@@ -1329,9 +1329,9 @@ void net::Client::PrintStats(const Snapshot& snap)
            mFrame, sent, driven, same, traffic, trafficHere);
     int sprites = 0, shapes = 0, unheld = 0;
     engine::ShapeUse(&sprites, &shapes, &unheld);
-    printf("net: frame %u, this game has %d cars, %d peds, %d chars, %d sprites, %d of 5031 sprite shapes (%d held by no sprite); in "
+    printf("net: frame %u, this game has %d cars, %d peds, %d chars, %d sprites, %d of %d sprite shapes (%d held by no sprite); in "
            "or out of a car differently from the newest snapshot: %.1f%% of player frames\n",
-           mFrame, poolCars, poolPeds, poolChars, sprites, shapes, unheld, st.carFrames ? 100.0 * st.carMismatch / st.carFrames : 0.0);
+           mFrame, poolCars, poolPeds, poolChars, sprites, shapes, engine::ShapeCapacity(), unheld, st.carFrames ? 100.0 * st.carMismatch / st.carFrames : 0.0);
     if (mBot)
     {
         printf("net: frame %u, bot %s\n", mFrame, mBot->Describe().c_str());

@@ -46,7 +46,7 @@ EXTERN_GLOBAL(u8, gPathStepRoundDone);
 EXTERN_GLOBAL(u8, gLosCheckRoundDone);
 EXTERN_GLOBAL(Ped*, gSearchingPed);
 EXTERN_GLOBAL(u16, gNumPedsUpdated);
-EXTERN_GLOBAL(u8, gNumDummyChars);
+EXTERN_GLOBAL(dummy_count_type, gNumDummyChars);
 EXTERN_GLOBAL(u8, gNumScriptCreatedPeds);
 
 // Initial value not verified (assumed to be gPedOffscreenDespawnTime's default, which PedManager resets from it)
@@ -144,6 +144,11 @@ EXPORT Ped* __stdcall SpawnPedChainGroupAt(char_type remap, u8 number_followers,
     }
     return pLeader;
 }
+
+#if defined(GTA2_PORT)
+// mNumPedsOnScreen without its char's wrap past 255 (PEDESTRIANS raised): set with it
+static u16 sPortNumPedsOnScreen = 0;
+#endif
 
 // Not in 9.6f (0x440CC0 calls Fix16::multiply_401BD0 directly), but written inline the product
 // lands in ebx directly instead of through eax like 10.5.
@@ -579,8 +584,8 @@ void PedManager::SpawnDummies(Camera* pCam)
         {
             gmp_zone_info* pZoneInfo = gMap_0x370->GetZoneInfoAt(xpos.ToInt(), ypos.ToInt());
 #if defined(GTA2_PORT)
-            // Port: PEDESTRIANS, as many more on screen in the zone.
-            if (static_cast<u8>(mNumPedsOnScreen) < static_cast<u16>(pZoneInfo->mPedDensity) / 25 * PortPedDensity())
+            // Port: PEDESTRIANS, as many more on screen in the zone, counted past the u8 (sPortNumPedsOnScreen).
+            if (sPortNumPedsOnScreen < static_cast<u16>(pZoneInfo->mPedDensity) / 25 * PortPedDensity())
 #else
             if (static_cast<u8>(mNumPedsOnScreen) < static_cast<u16>(pZoneInfo->mPedDensity) / 25)
 #endif
@@ -612,12 +617,11 @@ void PedManager::Dummies()
     // As many per player (a network server's), up to what leaves the original's ped pool (200) room for the traffic's
     // drivers, the players, police and crews. A fixed 80, not counted from the pool
     max_dummies = (s16)(max_dummies * gPortSpawnPlayers < 80 ? max_dummies * gPortSpawnPlayers : 80);
-    // PEDESTRIANS: as many more, up to 200 of the port's pool of 400 (kPortPedPoolSize), with room for TRAFFIC's 64
-    // drivers at most, the players, police and the jobs' people. Under 255 with a step's spawns (sSpawnCountLimit), for
-    // the u8 gNumDummyChars
+    // PEDESTRIANS: as many more, up to 400 (X8) of the port's pool of 600 (kPortPedPoolSize), drivers included (TRAFFIC's
+    // 128 at most): the scripts, police and crews keep ~180 (Source/Pool.hpp)
     if (PortPedDensity() > 1)
     {
-        max_dummies = (s16)(max_dummies * PortPedDensity() < 200 ? max_dummies * PortPedDensity() : 200);
+        max_dummies = (s16)(max_dummies * PortPedDensity() < 400 ? max_dummies * PortPedDensity() : 400);
     }
 #endif
     if (gPolice_7B8->mMaxWantedLevel > cop_level_enum::police_3)
@@ -690,7 +694,13 @@ void PedManager::PedsService()
         Dummies();
     }
     mNumPedsUpdated = static_cast<char_type>(gNumPedsUpdated);
+#if defined(GTA2_PORT)
+    // Port: past the char's 127 (PEDESTRIANS raised) as many, not wrapped: PublicTransport's test of under 50 stays false
+    mNumDummyChars = static_cast<char_type>(gNumDummyChars < 127 ? gNumDummyChars : 127);
+    sPortNumPedsOnScreen = gNumPedsOnScreen;
+#else
     mNumDummyChars = gNumDummyChars;
+#endif
     mNumScriptCreatedPeds = gNumScriptCreatedPeds;
     mFbiArmyCount = gNumEmergencyPeds;
     mNumPedsOnScreen = static_cast<char_type>(gNumPedsOnScreen);
@@ -758,6 +768,9 @@ PedManager::PedManager()
     mNumPedsUpdated = 0;
     mNumScriptCreatedPeds = 0;
     mNumPedsOnScreen = 0;
+#if defined(GTA2_PORT)
+    sPortNumPedsOnScreen = 0;
+#endif
     mMaxDummyChars = 50;
     mMakeAllMuggers = false;
 

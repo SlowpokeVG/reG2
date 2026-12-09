@@ -203,10 +203,13 @@ day and night cycle), GRAPHICS, DISPLAY (full screen, frame rate, zoom, HUD), SO
 CAMERA ZOOM goes from 5 steps closer to 12 further (each 9/8 of the next): at -12 the view is 4 times as wide.
 CHEATS, not in a network game (nor in a replay, which plays as recorded): GOD MODE (`port_god_mode`, nothing hurts the
 player: the RSJABBER cheat's invulnerability), ALL WEAPONS (`port_all_weapons`: the GODOFGTA cheat's weapons, their
-ammo kept full), PEDESTRIANS and TRAFFIC (`port_ped_density`, `port_traffic_density`): up to 4 times the people the
-original has walk about (200 at most) and the cars it has drive about (64 at most), and with them CAMERA ZOOM and
-SHOW FPS, for a test of the frame rate. For them the port has twice the original's slots for people (400, and 800 for
-their bodies) and 4 times its collision grid; what doesn't fit is still not created, and the log says so.
+ammo kept full), PEDESTRIANS and TRAFFIC (`port_ped_density`, `port_traffic_density`): up to 8 times the people the
+original has walk about (400 at most, the traffic's drivers among them, as in the original) and the cars it has drive
+about (128 at most), and with them CAMERA ZOOM and SHOW FPS, for a test of the frame rate. For them the port has more
+room than the original (`Source/Pool.hpp`): 600 people (200), 512 cars (306), 6144 sprites (5031), 4096 sprites drawn
+a frame (1000), and its walkers counted past 255. The scripts, police and crews keep ~180 people, more than the
+original's ~144; what doesn't fit is still not created, and the log says so. The sprites drawn go in the same order
+as the original's, without its walk past every sprite at the same height for each one more (`port/src/sprite_tree.hpp`).
 On GRAPHICS, AMBIENT OCCLUSION (`gl_ambient_occlusion`, on in ENHANCED) softly shades inner corners and the foot of
 walls, worked out from the map's blocks, in every LIGHTING mode.
 FIRE EFFECTS (`gl_fire_effects`, on in ENHANCED) adds heat haze over the flames and a plume of smoke, drawn from the

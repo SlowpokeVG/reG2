@@ -170,7 +170,7 @@ void ApplyInfiniteLives(bool demo);
 // CHEATS (cheats.hpp), for a single player game but a replay: GOD MODE, the player hurt by nothing; ALL WEAPONS, every
 // weapon with its ammo kept full; PEDESTRIANS and TRAFFIC, how many times the original's walk and drive about (1 to
 // kMaxDensity), 1 in a network game or a replay, which spawn as they did (PortPedDensity, PortTrafficDensity).
-const s32 kMaxDensity = 4;
+const s32 kMaxDensity = 8;
 bool GodMode();
 bool AllWeapons();
 s32 PedDensity();

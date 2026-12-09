@@ -35,6 +35,26 @@
     }
 #endif
 
+#if defined(GTA2_PORT)
+// Port: the pools the PEDESTRIANS and TRAFFIC settings fill (port/src/settings.cpp, up to X8: 400 walkers and drivers,
+// PedManager::Dummies, and 128 traffic cars), raised from the original's sizes. No save or network state holds a
+// pool's size, and only lists walk them (the sprites' index in it: port/src/interpolation.cpp, counted from it).
+// Peds: 200, a char each and as many spare: X8's 400 leave the scripts, police and crews ~180, more than the
+// original's ~144
+const s32 kPortPedPoolSize = 600;
+const s32 kPortCharPoolSize = 1200;
+// Cars: 306, for 16 traffic cars, 200 parked ones (CarManager::CanAllocateCarOfKind), police, crews and the jobs'
+const s32 kPortCarPoolSize = 512;
+// Sprites and their shapes: 5031 each, a ped's or car's sprite with two shapes (collision, drawn)
+const s32 kPortSpritePoolSize = 6144;
+const s32 kPortSpriteShapePoolSize = 6656;
+// The sprite grid's links (a sprite's in each cell it covers): 4096, and 6000 cells. A cell holds a link at least, so
+// with as many the cells never run out
+const s32 kPortGridSpriteLinks = 8 * 4096;
+// Ped list entries (cars' passengers, the threatening peds, the path queue): 100
+const s32 kPortPedListNodes = 400;
+#endif
+
 // A free list only, with O(1) allocate and deallocate: unlike Pool, no list of the used items
 template<typename PoolType, s32 PoolSize>
 class PoolBasic

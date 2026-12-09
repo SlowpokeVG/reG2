@@ -556,7 +556,11 @@ inline void CarPhysics::TurnClockwise()
 }
 #pragma warning(pop)
 
+#if defined(GTA2_PORT)
+class CarPhyisicsPool : public PoolBasic<CarPhysics, kPortCarPoolSize>
+#else
 class CarPhyisicsPool : public PoolBasic<CarPhysics, 306>
+#endif
 {
   public:
     //Inlined in CarManager constructor 9.6f -> 0x420f8

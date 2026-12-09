@@ -33,6 +33,11 @@ void net::engine::PoolUse(int* pCars, int* pPeds, int* pChars)
     }
 }
 
+int net::engine::ShapeCapacity()
+{
+    return kPortSpriteShapePoolSize;
+}
+
 void net::engine::ShapeUse(int* pSprites, int* pShapes, int* pUnheld)
 {
     const int n = (int)(sizeof(gSpritePool->mPool.mPool) / sizeof(gSpritePool->mPool.mPool[0]));
@@ -52,7 +57,7 @@ void net::engine::ShapeUse(int* pSprites, int* pShapes, int* pUnheld)
             held += (s->mpCollisionShape != NULL) + (s->mpVisualShape != NULL);
         }
     }
-    *pShapes = 5031 - gSpriteShapePool->mPool.PortFree();
+    *pShapes = kPortSpriteShapePoolSize - gSpriteShapePool->mPool.PortFree();
     *pUnheld = *pShapes - held;
 }
 

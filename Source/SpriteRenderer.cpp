@@ -3,6 +3,9 @@
 #include "enums.hpp"
 #include "error.hpp"
 #include "sprite.hpp"
+#if defined(GTA2_PORT)
+#include "../port/src/sprite_tree.hpp"
+#endif
 
 // Forward declarations: the functions below are in address order
 EXPORT s32 get_rdtsc();
@@ -115,9 +118,68 @@ EXPORT s32 __stdcall ConvertCycleCount(s32 cycles)
 }
 
 // https://decomp.me/scratch/qyVgM
+#if defined(GTA2_PORT)
+namespace
+{
+// The sprite tree's walk as the original's (port/src/sprite_tree.hpp): the heights SpriteTree::AddSprite compares
+struct PortSpriteTreeTraits
+{
+    typedef SpriteTreeNode Node;
+    typedef ::Sprite Sprite;
+    enum
+    {
+        kMaxNodes = SpriteTreeStack::k_max_nodes,
+        kMaxSprites = kPortSpritePoolSize,
+        kTableSize = 8192
+    };
+    static s32 InsertZ(const Sprite* pSprite)
+    {
+        if (pSprite->mDrawLayer > 9)
+        {
+            return pSprite->mDrawLayer == 34 ? kFp96.mValue : pSprite->mZpos.mValue;
+        }
+        return kFpZero.mValue;
+    }
+    static s32 NodeZ(const Sprite* pSprite)
+    {
+        return pSprite->mDrawLayer > 9 ? pSprite->mZpos.mValue : kFpZero.mValue;
+    }
+    static s32 Layer(const Sprite* pSprite)
+    {
+        return pSprite->mDrawLayer;
+    }
+    static bool Plain(const Sprite* pSprite)
+    {
+        return pSprite->mDrawLayer != 34;
+    }
+    static s32 Slot(const Sprite* pSprite)
+    {
+        const Sprite* pFirst = gSpritePool ? gSpritePool->mPool.mPool : NULL;
+        return pFirst && pSprite >= pFirst && pSprite < pFirst + kPortSpritePoolSize ? static_cast<s32>(pSprite - pFirst) : -1;
+    }
+    static s32 Index(const Node* pNode)
+    {
+        return static_cast<s32>(pNode - gSpriteTreeNodePool->mEntries);
+    }
+    static Node* Alloc()
+    {
+        return gSpriteTreeNodePool->Alloc();
+    }
+};
+static_assert(PortSpriteTreeTraits::kTableSize >= 2 * PortSpriteTreeTraits::kMaxNodes, "half full at most");
+
+PortSpriteTree::Walker<PortSpriteTreeTraits> sPortSpriteTreeWalker;
+} // namespace
+#endif
+
 MATCH_FUNC(0x5c5cf0)
 void SpriteTree::AddSprite(Sprite* pSprite)
 {
+#if defined(GTA2_PORT)
+    // Port: the same place in the same tree, without walking past all the sprites at its height (port/src/sprite_tree.hpp).
+    // Past the frame's nodes (k_max_nodes) the others aren't drawn.
+    sPortSpriteTreeWalker.Add(&mpRoot, this, pSprite);
+#else
     SpriteTreeNode* pRoot = mpRoot;
     Fix16 node_z;
     Fix16 z_pos;
@@ -182,13 +244,6 @@ void SpriteTree::AddSprite(Sprite* pSprite)
     }
 
     SpriteTreeNode* pAllocated = gSpriteTreeNodePool->Alloc();
-#if defined(GTA2_PORT)
-    // Port: past the frame's 1000 sprites (a zoomed out view, PEDESTRIANS or TRAFFIC raised) the others aren't drawn.
-    if (!pAllocated)
-    {
-        return;
-    }
-#endif
     pAllocated->mpSprite = pSprite;
     pAllocated->mpLeft = NULL;
     pAllocated->mpRight = NULL;
@@ -208,6 +263,7 @@ void SpriteTree::AddSprite(Sprite* pSprite)
             pParent->mpRight = pAllocated;
         }
     }
+#endif
 }
 
 MATCH_FUNC(0x5C5DF0)
@@ -239,6 +295,9 @@ void SpriteTree::Reset()
 {
     gSpriteTreeNodePool->Reset();
     mpRoot = NULL;
+#if defined(GTA2_PORT)
+    sPortSpriteTreeWalker.NewFrame(); // its nodes are free again
+#endif
 }
 
 MATCH_FUNC(0x5c5e70)

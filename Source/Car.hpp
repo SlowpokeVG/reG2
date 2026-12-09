@@ -1492,7 +1492,11 @@ struct CarPool
         mPool.UpdateNextPrev(pItem);
     }
 
+#if defined(GTA2_PORT)
+    Pool<Car, kPortCarPoolSize> mPool;
+#else
     Pool<Car, 306> mPool;
+#endif
 };
 
 class TrailerPool

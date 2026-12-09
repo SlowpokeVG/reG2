@@ -24,7 +24,7 @@
 #include <string.h>
 #include <string>
 
-EXTERN_GLOBAL(u8, gNumDummyChars);
+EXTERN_GLOBAL(dummy_count_type, gNumDummyChars);
 
 namespace
 {
@@ -116,10 +116,11 @@ std::string net::engine::SpawnStats()
     int sprites = 0, shapes = 0, unheld = 0;
     ShapeUse(&sprites, &shapes, &unheld);
     const int dummies = gPedManager ? gPedManager->mMaxDummyChars * gPortSpawnPlayers : 0;
-    snprintf(line, sizeof(line), "traffic %d of %d, ambient peds %d of %d, moving objects %u of 385; pools: peds %d of %d, chars %d of %d, cars %d of 306, sprite shapes %d of 5031 (%d unheld)",
+    snprintf(line, sizeof(line), "traffic %d of %d, ambient peds %d of %d, moving objects %u of 385; pools: peds %d of %d, chars %d of %d, cars %d of %d, sprite shapes %d of %d (%d unheld)",
              gCarManager_6C->mRecycledCars + gCarManager_6C->mProtoRecycledCars, PortTrafficLimit(), (int)gNumDummyChars,
              dummies < 80 ? dummies : 80, (unsigned)gObj3C_live_count, kPortPedPoolSize - gPedPool->mPool.PortFree(),
-             kPortPedPoolSize, kPortCharPoolSize - gChar_B4_Pool->mPool.PortFree(), kPortCharPoolSize, 306 - gCar_BC_Pool->mPool.PortFree(), shapes, unheld);
+             kPortPedPoolSize, kPortCharPoolSize - gChar_B4_Pool->mPool.PortFree(), kPortCharPoolSize,
+             kPortCarPoolSize - gCar_BC_Pool->mPool.PortFree(), kPortCarPoolSize, shapes, kPortSpriteShapePoolSize, unheld);
     return line;
 }
 

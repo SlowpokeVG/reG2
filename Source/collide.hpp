@@ -24,9 +24,6 @@ class GridSpriteLink
 GTA2_ASSERT_SIZEOF_ALWAYS(GridSpriteLink, 0x8);
 
 #if defined(GTA2_PORT)
-// Port: 4 times the original's 4096 links (a sprite's in each grid cell it covers) and 6000 cells, for the PEDESTRIANS
-// and TRAFFIC settings (port/src/settings.cpp). A cell holds a link at least, so with as many the cells never run out
-const s32 kPortGridSpriteLinks = 4 * 4096;
 class GridSpriteLink_Pool : public PoolBasic<GridSpriteLink, kPortGridSpriteLinks>
 #else
 class GridSpriteLink_Pool : public PoolBasic<GridSpriteLink, 4096>
