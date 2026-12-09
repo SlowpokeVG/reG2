@@ -1868,6 +1868,7 @@ GBH_EXPORT s32 GTA2_CC gbh_DrawTilePart(u32 flags, STexture* pTexture, Vert* pDa
 
 static s32 DrawTileImpl(u32 flags, STexture* pTexture, Vert* pData, s32 diffuseColour)
 {
+    PortProfile::SampleScope sample(PortProfile::kSampledTiles);
     u32 drawFlags = flags;
     if (!(flags & FLAG_TILE_UV))
     {

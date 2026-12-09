@@ -3468,6 +3468,9 @@ void MapRenderer::RenderBlockAt(s32& xpos, s32& ypos)
 {
     gmp_block_info* pBlock = gMap_0x370->GetBlockClamped(xpos, ypos, gZCoord);
     spBlock = pBlock;
+#if defined(GTA2_PORT)
+    PortProfile::Count(PortProfile::kBlocksFilled, pBlock ? 1 : 0);
+#endif
     if (pBlock)
     {
         gBlockLeft = pBlock->mLeft;

@@ -60,6 +60,11 @@ s32 sDepth;
 unsigned long long sTotal[kZones], sSelf[kZones], sGlIn[kZones];
 u32 sCalls[kZones];
 u32 sProbes;
+// vitaGL's time so far (kGl), for the sampled parts; and theirs, scaled up, with their calls
+unsigned long long sGlAll;
+unsigned long long sSampledNs[kSampledParts];
+u32 sSampledCalls[kSampledParts];
+u32 sSampleTurn[kSampledParts];
 
 unsigned long long sPeriodStart;
 unsigned long long sLastFrame;
@@ -77,6 +82,8 @@ void Reset(unsigned long long now)
     memset(sGlIn, 0, sizeof(sGlIn));
     memset(sCalls, 0, sizeof(sCalls));
     memset(gCounts, 0, sizeof(gCounts));
+    memset(sSampledNs, 0, sizeof(sSampledNs));
+    memset(sSampledCalls, 0, sizeof(sSampledCalls));
     sProbes = 0;
     sPeriodStart = now;
     sFrameMax = 0;
@@ -147,10 +154,16 @@ void Report(unsigned long long now)
         Line(line);
     }
     snprintf(line, sizeof(line),
-             "a frame: %.0f sprites drawn, %.0f soft shadows, %.0f tiles of %.0f places looked at, %.1f car masks built; "
-             "%u textures freed in %.1f s for memory",
+             "a frame: %.0f sprites drawn, %.0f soft shadows, %.0f tiles of %.0f places looked at (%.0f with a block), %.1f car masks "
+             "built; %u textures freed in %.1f s for memory",
              gCounts[kSpritesDrawn] / frames, gCounts[kShadowsDrawn] / frames, gCounts[kTilesDrawn] / frames, gCounts[kBlocks] / frames,
-             gCounts[kMasksBuilt] / frames, gCounts[kTexturesFreed], seconds);
+             gCounts[kBlocksFilled] / frames, gCounts[kMasksBuilt] / frames, gCounts[kTexturesFreed], seconds);
+    Line(line);
+    snprintf(line, sizeof(line),
+             "the renderer's side of the tiles (timed 1 in %u, vitaGL's left out): %.2f ms a frame, %.1f microseconds a tile; "
+             "the rest of blocks and tiles' own is the game's",
+             kSampleEvery, sSampledNs[kSampledTiles] / 1e6 / frames,
+             sSampledCalls[kSampledTiles] ? sSampledNs[kSampledTiles] / 1e3 / sSampledCalls[kSampledTiles] : 0.0);
     Line(line);
     snprintf(line, sizeof(line), "a frame: %.0f lights in %.1f grids, %.0f tiles and quads lit on the CPU, %.0f lights looked at for them, %.0f near",
              gCounts[kLights] / frames, gCounts[kLightGrids] / frames, gCounts[kLitDraws] / frames, gCounts[kLightTests] / frames,
@@ -256,6 +269,32 @@ void End(Zone zone)
             sGlIn[parent.zone] += time;
         }
     }
+    if (zone == kGl)
+    {
+        sGlAll += time;
+    }
+}
+
+SampleScope::SampleScope(Sampled part) : mPart(part), mOn(gOn && ++sSampleTurn[part] % kSampleEvery == 0), mStart(0), mGlStart(0)
+{
+    if (mOn)
+    {
+        sProbes++;
+        mGlStart = sGlAll;
+        mStart = port_NowNs();
+    }
+}
+
+SampleScope::~SampleScope()
+{
+    if (mOn)
+    {
+        const unsigned long long time = port_NowNs() - mStart;
+        const unsigned long long gl = sGlAll - mGlStart;
+        sProbes++;
+        sSampledNs[mPart] += (time > gl ? time - gl : 0) * kSampleEvery;
+        sSampledCalls[mPart] += kSampleEvery;
+    }
 }
 
 void StepDone()
@@ -307,6 +346,14 @@ void Begin(Zone)
 }
 
 void End(Zone)
+{
+}
+
+SampleScope::SampleScope(Sampled part) : mPart(part), mOn(false), mStart(0), mGlStart(0)
+{
+}
+
+SampleScope::~SampleScope()
 {
 }
 

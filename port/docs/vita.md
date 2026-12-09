@@ -52,7 +52,9 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   ended (another texture, a soft shadow after a sprite or the other way, other state, a clip), the draw calls there
   would be with the game's sprites and tiles in one texture and with the shadows in the sprites' program as well,
   vitaGL's time by kind (draws, uploads, post, the swap), the textures (all, the game's sprites and tiles) and vitaGL's
-  memory left. The report is one write to the log (a line each was ~1 s of the game's every 5 seconds, below).
+  memory left. The report is one write to the log (a line each was ~1 s of the game's every 5 seconds, below). The
+  renderer's side of a tile is timed in one tile of 8 (`SampleScope`: a probe costs 1.5 microseconds, a tile's work a
+  few), which splits the map's blocks and tiles into the game's walk and the renderer's lighting and batching.
 - **Uploads.** A texture with mips first has its transparent texels filled from their visible neighbours (`Dilate`),
   which skips the ones with none near (most of a sprite's slot): the cars' sprites with their damage or lights are
   uploaded each time one is made again. The original keeps 48 of them, 16 for sprites taller than 64 texels (the

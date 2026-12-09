@@ -56,6 +56,7 @@ enum Counter
     kShadowsDrawn,
     kTilesDrawn,
     kBlocks, // the map's places looked at (MapRenderer::RenderBlockAt), each layer's
+    kBlocksFilled, // those with a block
     kMasksBuilt, // a car's damage or lights mask built again, its texture uploaded again
     kTexturesFreed, // textures freed with the renderer's texture memory low (gbh_api's EvictTextures)
     kLights, // the lights handed to the renderer
@@ -142,6 +143,28 @@ class Scope
   private:
     Zone mZone;
     bool mOn;
+};
+
+// Parts too short for two probes of their own each time (a tile's work is a few microseconds, a probe 1.5): timed once
+// in kSampleEvery, less vitaGL's time inside, and scaled up
+const u32 kSampleEvery = 8;
+enum Sampled
+{
+    kSampledTiles, // the renderer's side of a tile (gbh_DrawTile): its lighting and batching
+    kSampledParts
+};
+
+class SampleScope
+{
+  public:
+    explicit SampleScope(Sampled part);
+    ~SampleScope();
+
+  private:
+    Sampled mPart;
+    bool mOn;
+    unsigned long long mStart;
+    unsigned long long mGlStart;
 };
 
 // After each step of the game
