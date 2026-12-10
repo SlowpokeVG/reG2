@@ -37,6 +37,25 @@ struct RTexture
     f32 mHudU, mHudV, mHudScale;
     uint64_t mHudHash;
     u32 mHudAtlas;
+    // Uploaded before: mHud and mSprite are set at the first upload
+    bool mKnown;
+    // A game sprite (one of the game's textures, SetGameTexture's, first uploaded while sprites or their soft shadows
+    // draw) and its copy in the SPRITE ATLAS (VGLRenderer's), its only texels while it has one (no texture of its own):
+    // its region, -1 for none, its size's class, where its texels start in texels and normalised, their size there
+    // (normalised), a hash of them, and whether its mip levels were written. Lost: its copy gave way to others' (or went
+    // with the atlas), gbh_api uploads it again (TextureLost). Own: drawn past its copy's edges, a texture of its own from
+    // its next upload on. Waiting: its place in the list of sprites with a texture of their own for want of room, -1 for
+    // none.
+    bool mSprite;
+    s32 mSpr;
+    s32 mSprClass;
+    s32 mSprX, mSprY;
+    f32 mSprU, mSprV, mSprScale;
+    uint64_t mSprHash;
+    bool mSprMips;
+    bool mSprLost;
+    bool mSprOwn;
+    s32 mSprWaiting;
 };
 
 class VGLRenderer : public IRenderer
@@ -109,6 +128,8 @@ class VGLRenderer : public IRenderer
     const RenderOptions& Options() const { return mOptions; }
     void SetLights(const RLight*, s32, const f32*, f32) {}
     void SetOcclusion(const u8*, s32, s32, s32, f32) {}
+    void SetGameTexture(bool game) { mGameTexture = game; }
+    bool TextureLost(const RTexture* pTex) const { return pTex && pTex->mSprLost; }
 
   private:
     // A scene program and its uniforms (-1 where it has none).
@@ -139,15 +160,20 @@ class VGLRenderer : public IRenderer
     };
     void SetAttributes(const BatchVertex* pVerts);
     // What a draw goes into the batch with (KeyOf): the texture and state the batch takes, the state CountForecast takes,
-    // a soft shadow's, and how its UVs move (mOffU + u * mScale where mMoved).
+    // a soft shadow's, how its UVs move (mOffU + u * mScale where mMoved) and its colours change (rgba & mColourAnd |
+    // mColourOr); a sprite's copy in the SPRITE ATLAS: its region (-1 for none), and whether the draw's UVs go past its
+    // edges.
     struct BatchKey
     {
         RTexture* mpTex; // NULL for none
         u32 mState;
         u32 mForecastState;
         f32 mOffU, mOffV, mScale;
+        u32 mColourAnd, mColourOr;
+        s32 mSprRegion;
         bool mMoved;
         bool mShadow;
+        bool mOutside;
     };
     // A polygon PackPolygon made ready: its key and its vertices as the batch takes them (the quad's 6)
     struct Packed
@@ -191,6 +217,44 @@ class VGLRenderer : public IRenderer
     s32 mHudCell[kHudClasses]; // the cell a class's copies go into, -1 for none
     s32 mHudNext[kHudClasses]; // its next place
     std::vector<FreedCell> mHudFreed[kHudClasses]; // places freed (FreedCell's mCell a place), taken again as cells are
+    // SPRITE ATLAS: the game's sprites in a texture of their own as the tiles are in theirs, in blocks of one size's
+    // regions each (vgl_renderer.cpp)
+    static const s32 kSprClasses = 5;
+    bool SpriteAtlasReady();
+    bool UploadSprite(RTexture* pTex, s32 width, s32 height, const u32* pData, bool mips, RMipmaps mipmaps, bool* pSame);
+    s32 TakeSpriteRegion(s32 cls);
+    s32 SpriteRoom(s32 cls, s32 most);
+    bool BlockIdle(s32 block) const;
+    void GiveBlock(s32 block, s32 cls);
+    void WriteSprite(s32 region, s32 cls, const u32* pData, bool mips);
+    void FreeSpriteRegion(RTexture* pTex);
+    void EvictSprite(s32 region);
+    void DropOwnTexture(RTexture* pTex);
+    void AddWaiting(RTexture* pTex);
+    void RemoveWaiting(RTexture* pTex);
+    void RetryWaiting();
+    void LoseSprites();
+    // A region: its sprite (NULL for none), the scene it was last drawn in (Reserve), the scene it was freed in
+    struct SprRegion
+    {
+        RTexture* mpOwner;
+        u32 mUsed;
+        u32 mFreed;
+    };
+    // A block: the size class of its regions, -1 for none yet, and how many of them have a sprite
+    struct SprBlock
+    {
+        s32 mClass;
+        s32 mOwned;
+    };
+    RTexture mSprAtlas;
+    u8* mpSprData;
+    std::vector<SprRegion> mSprRegions; // a block's regions from block * kSprPerBlockMax on (vgl_renderer.cpp)
+    std::vector<SprBlock> mSprBlocks;
+    std::vector<RTexture*> mSprWaiting;
+    u32 mSprNoRoom[kSprClasses]; // the scene a class last found no block to take over (looked for again kCellReuseScenes later)
+    std::vector<u32> mSprLevels[2]; // a region's level being made, and the next
+    bool mGameTexture; // SetGameTexture's
 
     bool mReady;
     s32 mLogicalW, mLogicalH;

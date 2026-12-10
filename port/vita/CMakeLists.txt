@@ -10,7 +10,7 @@ project(gta2_vita C CXX)
 set(PORT ${CMAKE_CURRENT_LIST_DIR}/..)
 set(ROOT ${PORT}/..)
 
-set(GTA2_VERSION "1.2.0" CACHE STRING "reG2's version")
+set(GTA2_VERSION "1.3.0" CACHE STRING "reG2's version")
 if(NOT GTA2_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)")
     message(FATAL_ERROR "GTA2_VERSION ${GTA2_VERSION} does not start with x.y.z")
 endif()
@@ -104,6 +104,9 @@ add_dependencies(gta2 reg2_commit)
 target_link_options(gta2 PRIVATE -Wl,--undefined=sceUserMainThreadStackSize)
 # The port's message boxes once vitaGL runs: vitaGL draws the system's dialog (vgl_context.cpp).
 target_link_options(gta2 PRIVATE -Wl,--wrap=SDL_ShowSimpleMessageBox)
+# Room for vita-elf-create's SCE data after the code, whatever its size (sce_room.ld)
+target_link_options(gta2 PRIVATE -Wl,-T,${CMAKE_CURRENT_LIST_DIR}/sce_room.ld)
+set_property(TARGET gta2 APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/sce_room.ld)
 # vitaGL from build_vitagl.sh: VitaSDK's package breaks its GPU heap when many textures are freed at once (a retry).
 set(GTA2_VITAGL_PREFIX "" CACHE PATH "Where build_vitagl.sh installed vitaGL")
 if(NOT EXISTS "${GTA2_VITAGL_PREFIX}/lib/libvitaGL.a")

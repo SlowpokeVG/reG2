@@ -3,6 +3,12 @@
 
 reG2 for PS Vita: the whole of GTA2 running natively on the Vita, with reG2's extras.
 
+## New in 1.3
+
+- The game's sprites and their soft shadows drawn from one texture, in far fewer draw calls.
+- The map's work handed to the other two cores with less traffic between them.
+- PROFILER shows where the cars' time goes, for the slowdown with TRAFFIC at X8.
+
 ## New in 1.2
 
 - The HUD's text and icons drawn in a few draw calls, where each letter was one.

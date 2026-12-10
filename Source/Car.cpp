@@ -6056,6 +6056,9 @@ bool Car::PoolUpdate()
 
     if (this->mDespawnStatus != car_despawn_status::despawning_5)
     {
+#if defined(GTA2_PORT)
+        PORT_PROFILE_SAMPLED(kCarGrid);
+#endif
         gSpriteGrid_1->RemoveFromRegionBuckets(this->mCarSprite);
     }
 
@@ -6074,13 +6077,20 @@ bool Car::PoolUpdate()
             {
                 if (pDriver->GetPedType() == ped_type::player_2 && this->mCarInfoIdx == car_model_enum::TRAINCAB || pDriver->GetPedType() != ped_type::player_2)
                 {
+#if defined(GTA2_PORT)
+                    PORT_PROFILE_SAMPLED(kCarAi);
+#endif
                     pAi->AI_Service();
                 }
             }
             mAI->mCarInCollision = NULL;
             mAI->mBf24.bCollidedWithCar = false;
         }
+#if defined(GTA2_PORT)
+        PORT_PROFILED_SAMPLED(kCarPhysics, ServicePhysics());
+#else
         ServicePhysics();
+#endif
     }
 
     if (IsCrushing())
@@ -6121,7 +6131,11 @@ bool Car::PoolUpdate()
                 }
             }
         }
+#if defined(GTA2_PORT)
+        PORT_PROFILED_SAMPLED(kCarGrid, gSpriteGrid_1->AddToRegionBuckets(mCarSprite));
+#else
         gSpriteGrid_1->AddToRegionBuckets(mCarSprite);
+#endif
     }
     return false;
 }

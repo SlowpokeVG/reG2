@@ -48,12 +48,12 @@ inline unsigned long long Now()
 }
 
 const char* const kNames[kZones] = {"step", "update", "players", "peds", "peds update", "peds spawn", "transport", "cars", "cars update",
-                                    "traffic", "objects", "scripts", "police", "particles", "hud update", "sound", "after step", "draw",
+                                    "car AI", "car physics", "car in the grid", "traffic", "objects", "scripts", "police", "particles", "hud update", "sound", "after step", "draw",
                                     "interp", "game draw", "collect", "map", "ambient occlusion", "lights submit", "blocks and tiles", "sprites",
                                     "shadows", "quads", "lamps", "fire", "haze", "hud", "minimap", "end scene", "flip", "gl"};
 // Where a part is listed: under this one (kZones for none), as it is usually met.
 const Zone kParents[kZones] = {kZones,   kStep,     kUpdate,   kUpdate, kPeds,     kPeds,    kUpdate, kUpdate,  kCars,
-                               kCars,    kUpdate,   kUpdate,   kUpdate, kUpdate,   kUpdate,  kStep,   kZones,   kZones,
+                               kCarsUpdate, kCarsUpdate, kCarsUpdate, kCars,    kUpdate,   kUpdate,   kUpdate, kUpdate,   kUpdate,  kStep,   kZones,   kZones,
                                kDraw,    kDraw,     kGameDraw, kGameDraw, kMap,    kMap,     kMap,    kMap,     kSprites,
                                kSprites, kGameDraw, kGameDraw, kGameDraw, kGameDraw, kHud,     kGameDraw, kDraw, kZones};
 static_assert(sizeof(kNames) / sizeof(kNames[0]) == kZones && sizeof(kParents) / sizeof(kParents[0]) == kZones, "a name and a place for each part");
@@ -263,6 +263,18 @@ void Report(unsigned long long now)
              gCounts[kLights] / frames, gCounts[kLightGrids] / frames, gCounts[kLitDraws] / frames, gCounts[kLightTests] / frames,
              gCounts[kNearLights] / frames, gCounts[kCornersLit] / frames, gCounts[kCornersCached] / frames);
     Line(line);
+    if (sSteps)
+    {
+        // The car parts are timed 1 in kSampleEvery (PORT_PROFILE_SAMPLED): their times above are estimates
+        const f64 steps = sSteps;
+        snprintf(line, sizeof(line),
+                 "the collision grid a step: %.0f queries looking at %.0f sprites (%.1f a query), %.0f cells stepped over to reach "
+                 "theirs and the adds' and removals'; the car parts timed 1 in %u",
+                 gCounts[kGridQueries] / steps, gCounts[kGridLinks] / steps,
+                 gCounts[kGridQueries] ? static_cast<f64>(gCounts[kGridLinks]) / gCounts[kGridQueries] : 0.0, gCounts[kGridCells] / steps,
+                 kSampleEvery);
+        Line(line);
+    }
     snprintf(line, sizeof(line),
              "the profiler: %.0f probes a frame at %.2f microseconds each, in the times above (quads and shadows timed 1 in %u); its last "
              "report %.1f ms, left out of the frames",
@@ -296,6 +308,14 @@ void Report(unsigned long long now)
     d.atlasCapacity = stats.atlasCapacity;
     d.hudSprites = stats.hudSprites;
     d.hudCells = stats.hudCells;
+    d.sprSprites = stats.sprSprites;
+    d.sprBlocks = stats.sprBlocks;
+    d.sprBlocksMax = stats.sprBlocksMax;
+    for (int i = 0; i < 5; i++)
+    {
+        d.sprBlocksBySize[i] = stats.sprBlocksBySize[i];
+    }
+    d.sprWaiting = stats.sprWaiting;
     sLastStats = stats;
     snprintf(line, sizeof(line),
              "draw calls a frame %.0f: tiles %.0f, sprites %.0f, shadows %.0f, the HUD's %.0f, other %.0f; %.0f vertices, %.0f textures, "
@@ -320,6 +340,14 @@ void Report(unsigned long long now)
              "HUD's sprites %llu in %llu",
              static_cast<unsigned long long>(d.liveTextures), d.liveBytes / 1048576.0, static_cast<unsigned long long>(d.slotTextures),
              d.slotBytes / 1048576.0, d.atlasCapacity, d.atlasTiles, d.hudSprites, d.hudCells);
+    Line(line);
+    snprintf(line, sizeof(line),
+             "the sprite atlas: %llu sprites in %llu of %llu blocks (by size 8/16/32/64/128: %llu/%llu/%llu/%llu/%llu); a frame %.1f "
+             "written, %.2f gave way, %.3f blocks taken over; %llu with a texture of their own for want of room, %llu drawn past "
+             "their edges",
+             d.sprSprites, d.sprBlocks, d.sprBlocksMax, d.sprBlocksBySize[0], d.sprBlocksBySize[1], d.sprBlocksBySize[2],
+             d.sprBlocksBySize[3], d.sprBlocksBySize[4], d.sprWrites / frames, d.sprEvicted / frames, d.sprReclaimed / frames,
+             d.sprWaiting, d.sprOutside);
     Line(line);
     char memory[200];
     port_VitaMemory(memory, sizeof(memory));

@@ -66,7 +66,10 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   (`PORT_PROFILE_SAMPLED`, scaled up), and vitaGL's part comes from the two clock reads the renderer makes for SHOW
   FPS's GL anyway (`PortProfile::AddGl`). The report's own time (13 to 25 ms, its write to the memory card) is left
   out of the next frame and period, and a line gives the slowest frame's parts of a millisecond or more (but the quads
-  and the shadows: timed 1 in 8, one slow call would count 8 times in a single frame).
+  and the shadows: timed 1 in 8, one slow call would count 8 times in a single frame). The cars' update is split into
+  their AI, their physics and the collision grid's buckets (`Car::PoolUpdate`, timed 1 in 8), and a line counts the
+  grid's queries, the sprites looked at in them and the cells stepped over (`SpriteGrid.cpp`): with TRAFFIC at X8 the
+  cars' update grew from 0.6 ms a frame with 75 cars to 5 to 7 ms with 175 (1.2's log).
 - **Uploads.** A texture with mips first has its transparent texels filled from their visible neighbours (`Dilate`),
   which skips the ones with none near (most of a sprite's slot): the cars' sprites with their damage or lights are
   uploaded each time one is made again. The original keeps 48 of them, 16 for sprites taller than 64 texels (the
@@ -97,6 +100,30 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   host memory read thousands of points both ways). An upload with other texels (the score's rolling digits, a few
   times a frame) puts the copy at a new place; the old one is taken again after 8 frames, as a tile's cell. PROFILER's
   draw calls line has `the HUD's`, its textures line the HUD's sprites in the atlas and their cells.
+- **Sprite atlas.** With the tiles in one texture, the game's sprites were still a texture each, and each new one
+  started a draw call (its soft shadow with it): 148 to 286 draw calls a frame in 1.2's busiest scenes, 130 to 270 of
+  them ended by another texture, where PROFILER's forecast with one texture for the game's and the shadows with
+  their sprites gave 16 to 20 (that forecast takes the tiles' atlas and this one as one texture: each change from
+  one to the other is a draw call more). VGLRenderer puts them in a second 2048 texture of their own (`UploadSprite` in
+  `vgl_renderer.cpp`), made at the first one with its mip levels (21 MB): 196 blocks of 144 texels, each block of one
+  size, 81 sprites of 8 texels (each in 16, its edge texels repeated 4 times around it), 36 of 16 (in 24), 9 of 32
+  (in 48), 4 of 64 (in 72) or one of 128 (in 144). Every place starts at a multiple of 8 texels, so its mip levels
+  down to 3 are its own to the texel; below that, the level's texels wholly inside the place are averages of its
+  level 3, the others transparent. A sprite with a place has no texture of its own; its UVs move to the place as it
+  is batched, as a tile's. The game's sprites are gbh_api's own conversions (`SetGameTexture` around them), square,
+  8 to 128 texels and with mips, first uploaded while sprites or soft shadows draw. An upload of the same texels keeps
+  the place; of others, a new place, the old one taken again after 8 frames. The atlas full: a sprite not drawn for
+  30 frames gives way (gbh_api converts and uploads it again at its next draw, `TextureLost`), else a block of
+  another size none of whose sprites drew for that long changes size, else the sprite gets a texture of its own, and
+  every 64 frames as many of those as there is room for move in. A sprite drawn with its UVs more than 3 texels past
+  its edges gets a texture of its own from its next upload. A soft shadow of a sprite in the atlas carries where its
+  copy starts in its UVs' whole part (in steps of 4 texels), its own UVs in the rest (1.5 along) and its size in the
+  vertex green: `kShadowFS` takes its taps inside the copy as inside a texture of its own (`uTexSize.z` 1 for the
+  atlas, 0 the same arithmetic as before). The renderer's host test read every copy under all four filters (0 texels
+  differ), compared the shadows' taps with their own textures' (within 0.007 of the alpha) and drew 100 sprites with
+  their shadows in one draw call. PROFILER's `the sprite atlas` line counts the sprites in it, the blocks by size,
+  what a frame writes and evicts, and the sprites with a texture of their own for want of room or for UVs past
+  their edges.
 - **Minimap.** `fmaxf` and `fminf` are calls into newlib on the Cortex-A9 (no single instruction for them without
   finite math), and the minimap's pictures met them millions of times: the scanner's lit map (`BuildScreen`, a
   million texels) took 7.8 s of every level's load. `minimap_internal.hpp` has `MaxF`, `MinF`, `Clamp01` and `Rgba`
@@ -123,7 +150,8 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
 - **Shadows with their sprites.** A soft shadow is drawn from its sprite's texture right before it, with the shadow's
   program: two batch breaks for each. The shadow's program (`kShadowFS`) now also draws the sprite as `kSceneFS` does,
   telling the two apart by the shadow's UVs moved 4 along (`kShadowU`), so a shadow joins the batch of its alpha
-  blended sprite: one draw call where there were three. The same order, the same pixels.
+  blended sprite: one draw call where there were three. The same order, the same pixels. A shadow of a sprite in the
+  SPRITE ATLAS (above) is drawn from the atlas, in the batch of every sprite there.
 - **Interpolation.** Each frame moved the sprites to their drawn places by a walk of the sprite pool's 6144 slots
   (twice, and once a step for their places), of which 1500 or so are in use, and cleared two tables of the slots.
   `PortInterp` keeps the sprites in use as bits, each set as a sprite is taken from the pool
@@ -145,14 +173,21 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   (`port/src/draw_queue.hpp`, around `MapRenderer::Draw`'s layers) `RenderVerts` splits a tile, a quad or a soft
   shadow in three: its setup on the main thread as before (the culling, the texture's upload, the state, the tables
   the lighting reads), its lighting and the renderer's corners (`LightCorners`, `MakeCorners`) on any of the three
-  cores, and its draw (`SubmitPrim`) back on the main thread, in the game's order. A ring of 1024: the main thread
+  cores, and its draw (`SubmitPrim`) back on the main thread, in the game's order. A ring of 128: the main thread
   fills a place and goes on with the game's next draw, the workers take the waiting ones in turn (and the main thread
-  too when the ring is full or it would wait), and the lit ones go to the renderer as they come. The queue is emptied
+  too when the ring is full or it would wait), and the lit ones go to the renderer as they come, two places behind
+  the newest (`kSubmitLag`: one handed over just before is seldom lit yet, and a look at it takes its cache line from
+  the core lighting it). A place's cache lines are each written by one core: the primitive by the main thread (4
+  lines with its corners' world positions, 12 bytes each, 3 without), read by the core that lights it; then the lit
+  output and its `mDone` by that core (3 lines for a packed polygon), read by the main thread. In 1.2 the core wrote
+  the lit colours into the corners and the output shared a line with the primitive's fields, and the ring of 1024
+  (~590 KB, about a frame's primitives) came round to a place after its lines had left the caches; 1.2's log gave
+  0.8 to 0.9 microseconds a tile to hand it over and 0.7 to 0.8 to batch it, on the main thread. The queue is emptied
   (`SyncDeferred`) before anything the waiting ones would come after or that changes what they read: a draw that
   isn't queued (the port's own, the blits, per pixel lighting), an upload, a texture freed, the lights' list, the
   ambient light, the occlusion, the scene's end. Each core lights with its own copy of what the lighting writes
-  (`LightCtx`: the near lights, a LIGHT CACHE of its own, the counts); the lit colours stay in the queue's copy of the
-  corners (the game reads none back). The same colours, order and draw calls as on one core: a host test drew scenes
+  (`LightCtx`: the near lights, a LIGHT CACHE of its own, the counts); the lit colours go to its output alone
+  (`CornerLight`), not to the game's corners (the game reads none back; drawn at once, they still do). The same colours, order and draw calls as on one core: a host test drew scenes
   of thousands of tiles, sprites, shadows and lights both ways and compared every call into the renderer to the byte,
   under ThreadSanitizer and AddressSanitizer as well. CHEATS' MULTICORE (on by default) turns it off from the next
   frame, to compare. PROFILER's `the draw queue` line gives the primitives lit a frame, each core's share, their time
@@ -274,6 +309,10 @@ git push origin vita-v1.1.0-beta1
   functions and their objects into it). `vita-elf-create` takes the size from the `sceUserMainThreadStackSize`
   symbol, which nothing references: the link keeps it with `--undefined`, else `--gc-sections` drops it and the
   thread gets the default 256 KB (the first run's crash, a stack overflow in WinMain).
+- **Room for the SCE data.** `vita-elf-create` puts its module data (4.7 KB) right after the code, where the data
+  segment starts at the next 64 KB: with the code ending 496 bytes short of it, it failed (`segment 1 overlaps`).
+  `sce_room.ld` (`-T`, inserted after the code's notes) adds 8 KB there whatever the code's size; the data segment
+  starts at a higher address and the file is no bigger.
 - **Clocks.** 444 MHz CPU, 222 MHz bus and GPU, 166 MHz GPU crossbar, as most Vita ports.
 - **Shaders.** vitaGL turns GLSL into Cg with macros: no names `s`, `t`, `st` or `ts` (the texture coordinates'
   letters), no global variables but uniforms and varyings (Cg makes them uniforms), no `out` parameters, no names of

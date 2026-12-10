@@ -27,6 +27,10 @@ Get `reg2.vpk` from [Releases](../../releases).
 
 ## Versions
 
+- **1.3**: fewer draw calls. The game's sprites go into a texture of their own, each in a place of its size, and
+  their soft shadows are drawn from it in the same batch, where each sprite started a draw call; the draw queue's
+  cache lines are each written by one core and its ring is 128 long; PROFILER splits the cars' update (AI, physics,
+  the collision grid) for TRAFFIC at X8. The details are in [port/docs/vita.md](port/docs/vita.md).
 - **1.2**: less for the main core. The HUD's text and icons, a draw call a glyph, share the tile atlas's draw calls;
   the cores that light the map also make its vertices ready for the batch, so the main one copies them in; PROFILER
   splits the main thread's part of a tile and counts the HUD's draw calls. The details are in

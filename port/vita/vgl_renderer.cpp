@@ -59,10 +59,13 @@ const char* kGlowFS =
     "    gl_FragColor = o;\n"
     "}\n";
 
-// A soft shadow (RS_SHADOW) with kSceneVS, and in the same batch the alpha blended sprite it is the shadow of, both with its
-// texture: the shadow's UVs moved kShadowU along (Reserve), its texture's alpha averaged over 3 x 3 bilinear taps
-// 3/4 of the blur radius apart, the radius the vertex red (texels * 32), times the vertex alpha; the sprite as kSceneFS.
-// uTexSize: the texture's size in texels.
+// A soft shadow (RS_SHADOW) with kSceneVS, and in the same batch the alpha blended sprites, the one it is the shadow of
+// among them, all with its texture: the shadow's UVs moved kShadowU along (KeyOf), its sprite's alpha averaged over 3 x 3
+// bilinear taps 3/4 of the blur radius apart, the radius the vertex red (texels * 32), times the vertex alpha; the
+// sprites as kSceneFS. uTexSize: the texture's size in texels, z 1 for the SPRITE ATLAS. A shadow of a sprite's copy in
+// the atlas has where the copy starts in its UVs' whole part, in steps of 4 texels, its own UVs (from -1.5 to 2.5) in the
+// rest and its size in the vertex green (texels): its taps are taken and kept inside the copy as they are inside a
+// texture of its own (z 0: the start 0, the size the texture's).
 const char* kShadowFS =
     "precision highp float;\n"
     "uniform sampler2D uTex;\n"
@@ -78,15 +81,20 @@ const char* kShadowFS =
     "    else\n"
     "    {\n"
     "        vec2 uv = vUV - vec2(4.0, 0.0);\n"
-    "        vec2 stepUV = vec2(vCol.r * (255.0 * 0.75 / 32.0)) / uTexSize.xy;\n"
+    "        vec2 org = floor(uv * 0.25) * (4.0 * uTexSize.z);\n"
+    "        vec2 own = uv - org - vec2(1.5 * uTexSize.z);\n"
+    "        vec2 size = mix(uTexSize.xy, vec2(floor(vCol.g * 255.0 + 0.5)), uTexSize.z);\n"
+    "        vec2 stepUV = vec2(vCol.r * (255.0 * 0.75 / 32.0)) / size;\n"
+    "        vec2 base = org / uTexSize.xy;\n"
+    "        vec2 span = mix(vec2(1.0), size / uTexSize.xy, uTexSize.z);\n"
     "        float sum = 0.0;\n"
     "        for (int y = -1; y <= 1; y++)\n"
     "        {\n"
     "            for (int x = -1; x <= 1; x++)\n"
     "            {\n"
-    "                vec2 p = uv + vec2(float(x), float(y)) * stepUV;\n"
+    "                vec2 p = own + vec2(float(x), float(y)) * stepUV;\n"
     "                vec2 inside = step(vec2(0.0), p) * step(p, vec2(1.0));\n"
-    "                sum += texture2D(uTex, p).a * inside.x * inside.y;\n"
+    "                sum += texture2D(uTex, base + p * span).a * inside.x * inside.y;\n"
     "            }\n"
     "        }\n"
     "        gl_FragColor = vec4(0.0, 0.0, 0.0, sum / 9.0 * vCol.a);\n"
@@ -94,6 +102,8 @@ const char* kShadowFS =
     "}\n";
 // How far a soft shadow's UVs are moved for kShadowFS to know it (the sprites' are 0 to 1)
 const float kShadowU = 4.0f;
+// The own UVs of a shadow of a copy in the sprite atlas go from -kShadowOwn to 4 - kShadowOwn (kShadowFS)
+const float kShadowOwn = 1.5f;
 
 // A texture over the viewport: the frame on the screen with the gamma, the CPU surface over the frame.
 const char* kBlitVS =
@@ -274,19 +284,115 @@ uint64_t HudHash(const u32* pData, s32 count)
     return h;
 }
 
-// A copy is drawn from where its UVs are no further out than half its edge's texel: further, the texture's own clamps.
-bool HudUvsInside(const RVertex* pVerts, s32 count, const RTexture* pTex)
+// The corners' UVs inside lo .. hi
+bool UvsWithin(const RVertex* pVerts, s32 count, f32 lo, f32 hi)
 {
-    const f32 margin = 0.5f / (f32)HudSize(pTex->mHudClass);
     for (s32 i = 0; i < count; i++)
     {
         const RVertex& v = pVerts[i];
-        if (!(v.u >= -margin && v.u <= 1.0f + margin && v.v >= -margin && v.v <= 1.0f + margin))
+        if (!(v.u >= lo && v.u <= hi && v.v >= lo && v.v <= hi))
         {
             return false;
         }
     }
     return true;
+}
+
+// A copy is drawn from where its UVs are no further out than half its edge's texel: further, the texture's own clamps.
+bool HudUvsInside(const RVertex* pVerts, s32 count, const RTexture* pTex)
+{
+    const f32 margin = 0.5f / (f32)HudSize(pTex->mHudClass);
+    return UvsWithin(pVerts, count, -margin, 1.0f + margin);
+}
+
+// SPRITE ATLAS (VGLRenderer::UploadSprite): the game's sprites (SetGameTexture's textures first uploaded while sprites or
+// their soft shadows draw), each its own texture, one per sprite and remap, were most of the frame's draw calls: a new
+// batch at each sprite with another texture, its shadow in it (1.2's log: 113 to 146 a frame of 144 to 286, x8 traffic).
+// In a texture of their own as the tiles are in theirs, a frame's sprites and shadows are a few batches. 14 x 14 blocks of
+// 144 texels, each of one size's regions: 81 of 16 texels for the sprites of 8, 36 of 24 for 16, 9 of 48 for 32, 4 of 72
+// for 64, 1 of 144 for 128 (larger ones keep a texture of their own); a sprite's slot in the middle of its region, its edge
+// texels repeated 4 or 8 times around it (as CLAMP_TO_EDGE gives), its mip levels made here and written into the
+// texture's memory directly. Regions start at multiples of 8 texels: down to level 3 a copy's levels are those of a
+// texture of its own (but for the edges' repeated texels from level 1 on), below they are rough (written where a level's
+// texel is the region's alone).
+// The copy is the sprite's only texels: with no room it takes the region of the copy drawn longest ago, if not drawn for
+// kSprEvictAge scenes (the frames in flight long done with it), which gbh_api uploads again when it is drawn again
+// (TextureLost); else a block of another size none of whose copies were drawn for as long; else the sprite gets a texture
+// of its own as before, and is tried again every kSprRetryScenes scenes while there is room. Drawn past its edges (UVs
+// further out than kSprMargin texels), it gets a texture of its own at its next upload, which is at once.
+const s32 kSprBlock = 144;
+const s32 kSprBlocksAcross = kAtlasSize / kSprBlock;
+const s32 kSprBlocks = kSprBlocksAcross * kSprBlocksAcross;
+const s32 kSprPerBlockMax = 81;
+const s32 kSprPerRow[5] = {9, 6, 3, 2, 1};
+const u32 kSprEvictAge = 30;
+const u32 kSprRetryScenes = 64;
+const f32 kSprMargin = 3.0f;
+
+s32 SprSlot(s32 cls)
+{
+    return 8 << cls;
+}
+
+s32 SprRegionSize(s32 cls)
+{
+    return kSprBlock / kSprPerRow[cls];
+}
+
+s32 SprGutter(s32 cls)
+{
+    return (SprRegionSize(cls) - SprSlot(cls)) / 2;
+}
+
+s32 SprPerBlock(s32 cls)
+{
+    return kSprPerRow[cls] * kSprPerRow[cls];
+}
+
+// A region's first texel (its gutter's) in the atlas
+void SprRegionAt(s32 region, s32 cls, s32* pX, s32* pY)
+{
+    const s32 block = region / kSprPerBlockMax, index = region % kSprPerBlockMax;
+    const s32 size = SprRegionSize(cls), perRow = kSprPerRow[cls];
+    *pX = (block % kSprBlocksAcross) * kSprBlock + (index % perRow) * size;
+    *pY = (block / kSprBlocksAcross) * kSprBlock + (index / perRow) * size;
+}
+
+// Where a level of a 2048 texel atlas starts in its memory (vitaGL's layout: the levels one after another, each row at
+// least 8 texels)
+size_t AtlasLevelOffset(s32 level)
+{
+    size_t offset = 0;
+    for (s32 l = 0; l < level; l++)
+    {
+        const size_t size = (size_t)(kAtlasSize >> l);
+        offset += (size < 8 ? 8 : size) * size * 4;
+    }
+    return offset;
+}
+
+// A box of texels' average, channel by channel
+u32 BoxAverage(const u32* pTexels, s32 stride, s32 n)
+{
+    u32 sum[4] = {0, 0, 0, 0};
+    for (s32 y = 0; y < n; y++)
+    {
+        for (s32 x = 0; x < n; x++)
+        {
+            const u32 c = pTexels[(size_t)y * stride + x];
+            sum[0] += c & 0xFF;
+            sum[1] += (c >> 8) & 0xFF;
+            sum[2] += (c >> 16) & 0xFF;
+            sum[3] += c >> 24;
+        }
+    }
+    const u32 count = (u32)(n * n);
+    u32 out = 0;
+    for (s32 k = 0; k < 4; k++)
+    {
+        out |= ((sum[k] + count / 2) / count) << (8 * k);
+    }
+    return out;
 }
 
 GLuint Compile(GLenum stage, const char* pSource, const char** ppError)
@@ -565,7 +671,7 @@ bool VGLRenderer::TextureMemoryLow() const
 }
 
 VGLRenderer::VGLRenderer()
-    : mpAtlasData(0), mNextCell(0), mAtlasNo(0), mReady(false), mLogicalW(640), mLogicalH(480), mTargetW(640), mTargetH(480), mDrawableW(kScreenW), mDrawableH(kScreenH),
+    : mpAtlasData(0), mNextCell(0), mAtlasNo(0), mpSprData(0), mGameTexture(false), mReady(false), mLogicalW(640), mLogicalH(480), mTargetW(640), mTargetH(480), mDrawableW(kScreenW), mDrawableH(kScreenH),
       mClipping(false), mScissorOn(false), mFbo(0), mFboTex(0), mDepth(0), mpApplied(0), mBlit(0), mUniGamma(-1), mCopy(0),
       mSamplerNearest(0), mSamplerLinear(0), mSamplerMip(0), mWhiteTex(0), mSurfaceTex(0), mSurfaceW(0), mSurfaceH(0),
       mImageTex(0), mImageW(0), mImageH(0), mDown(0), mBlur(0), mCompose(0), mUniDownTexel(-1), mUniBlurStep(-1),
@@ -577,6 +683,12 @@ VGLRenderer::VGLRenderer()
     memset(&mAtlas, 0, sizeof(mAtlas));
     mAtlas.mCell = -1;
     mAtlas.mHudPlace = -1;
+    mAtlas.mSpr = -1;
+    mAtlas.mSprWaiting = -1;
+    mSprAtlas = mAtlas;
+    mSprBlocks.assign((size_t)kSprBlocks, SprBlock{-1, 0});
+    mSprRegions.assign((size_t)kSprBlocks * kSprPerBlockMax, SprRegion{0, 0, 0});
+    memset(mSprNoRoom, 0, sizeof(mSprNoRoom));
     for (s32 i = 0; i < kHudClasses; i++)
     {
         mHudCell[i] = -1;
@@ -738,6 +850,20 @@ void VGLRenderer::Shutdown()
     // The cells stay taken by their textures: a new atlas has them written again as they are uploaded again.
     mAtlas.mId = 0;
     mpAtlasData = 0;
+    if (mSprAtlas.mId)
+    {
+        glDeleteTextures(1, &mSprAtlas.mId);
+    }
+    if (mpSprData)
+    {
+        mStats.liveTextures--;
+        mStats.liveBytes -= mSprAtlas.mBytes;
+        mStats.slotTextures--;
+        mStats.slotBytes -= mSprAtlas.mBytes;
+    }
+    mSprAtlas.mId = 0;
+    mpSprData = 0;
+    LoseSprites();
     if (!mFaithful.mId && !mBlit && !mReady)
     {
         return;
@@ -810,6 +936,7 @@ void VGLRenderer::SetOptions(const RenderOptions& asked)
     mOptions = options;
     // The cells' levels are written with trilinear filtering on (gbh_api uploads every texture again when it changes).
     mAtlas.mLevels = mOptions.Mipmaps() ? kAtlasLevels : 1;
+    mSprAtlas.mLevels = mAtlas.mLevels;
     mBloomValid = false;
     mStateValid = false;
 }
@@ -958,6 +1085,17 @@ RTexture* VGLRenderer::CreateTexture()
     pTex->mHudU = pTex->mHudV = pTex->mHudScale = 0.0f;
     pTex->mHudHash = 0;
     pTex->mHudAtlas = 0;
+    pTex->mKnown = false;
+    pTex->mSprite = false;
+    pTex->mSpr = -1;
+    pTex->mSprClass = 0;
+    pTex->mSprX = pTex->mSprY = 0;
+    pTex->mSprU = pTex->mSprV = pTex->mSprScale = 0.0f;
+    pTex->mSprHash = 0;
+    pTex->mSprMips = false;
+    pTex->mSprLost = false;
+    pTex->mSprOwn = false;
+    pTex->mSprWaiting = -1;
     return pTex;
 }
 
@@ -969,7 +1107,7 @@ void VGLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32
         return;
     }
     // The game's tiles in the atlas while it has room.
-    if (width == kTileTexels && height == kTileTexels && mipmaps != RMIP_NONE &&
+    if (width == kTileTexels && height == kTileTexels && mipmaps != RMIP_NONE && !pTex->mSprite &&
         (pTex->mCell >= 0 || (!pTex->mId && mDrawKind == PortProfile::kDrawTile)) && UploadToAtlas(pTex, pRgba, mipmaps))
     {
         return;
@@ -980,6 +1118,31 @@ void VGLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32
         mFreedCells.push_back({pTex->mCell, mFrameNo});
         pTex->mCell = -1;
         mStats.atlasTiles--;
+    }
+    pTex->mSprLost = false;
+    // What it is, from its first upload: HUD COPIES' HUD sprites are those the HUD uploads first, the SPRITE ATLAS's game
+    // sprites the game's textures first uploaded while sprites or their soft shadows draw.
+    if (!pTex->mKnown)
+    {
+        pTex->mKnown = true;
+        pTex->mHud = mDrawKind == PortProfile::kDrawHud;
+        pTex->mSprite = mGameTexture && (mDrawKind == PortProfile::kDrawQuad || mDrawKind == PortProfile::kDrawShadow);
+    }
+    const bool powers = !(width & (width - 1)) && !(height & (height - 1));
+    const bool mips = mipmaps != RMIP_NONE && mOptions.Mipmaps() && powers && width > 1 && height > 1;
+    const u32* pData = pRgba;
+    {
+        GLTime time(kGlUpload);
+        if (mips && mipmaps == RMIP_ALPHA)
+        {
+            Dilate(pRgba, width, height, mDilated);
+            pData = &mDilated[0];
+        }
+        bool same = false;
+        if ((pTex->mSprite && UploadSprite(pTex, width, height, pData, mips, mipmaps, &same)) || same)
+        {
+            return;
+        }
     }
     if (pTex == mBatchTex)
     {
@@ -993,18 +1156,9 @@ void VGLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32
         glGenTextures(1, &pTex->mId);
         glBindTexture(GL_TEXTURE_2D, pTex->mId);
         TextureParameters();
-        // HUD COPIES: the HUD's sprites are those it uploads first
-        pTex->mHud = mDrawKind == PortProfile::kDrawHud;
+        pTex->mWidth = pTex->mHeight = 0; // a copy's size, as a tile's or a sprite's: no texels of its own yet
     }
     mUploads++;
-    const bool powers = !(width & (width - 1)) && !(height & (height - 1));
-    const bool mips = mipmaps != RMIP_NONE && mOptions.Mipmaps() && powers && width > 1 && height > 1;
-    const u32* pData = pRgba;
-    if (mips && mipmaps == RMIP_ALPHA)
-    {
-        Dilate(pRgba, width, height, mDilated);
-        pData = &mDilated[0];
-    }
     UploadImage(pTex->mId, &pTex->mWidth, &pTex->mHeight, width, height, pData);
     s32 levels = 1;
     if (mips)
@@ -1322,6 +1476,493 @@ void VGLRenderer::FreeHudCopy(RTexture* pTex)
     mStats.hudSprites--;
 }
 
+// The sprite atlas, created at its first sprite with all its mip levels, as the tile atlas.
+bool VGLRenderer::SpriteAtlasReady()
+{
+    if (mSprAtlas.mId || mpSprData)
+    {
+        return mpSprData != 0;
+    }
+    GLTime time(kGlUpload);
+    glGenTextures(1, &mSprAtlas.mId);
+    glBindTexture(GL_TEXTURE_2D, mSprAtlas.mId);
+    TextureParameters();
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kAtlasSize, kAtlasSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    sceGxmTransferFinish();
+    mpSprData = static_cast<u8*>(vglGetTexDataPointer(GL_TEXTURE_2D));
+    mStateValid = false;
+    if (!mpSprData)
+    {
+        SDL_Log("vitaGL renderer: no sprite atlas, its texture has no memory");
+        return false;
+    }
+    // Below level 3 a region writes only the texels wholly its own: the others transparent
+    memset(mpSprData + AtlasLevelOffset(4), 0, AtlasLevelOffset(kAtlasLevels) - AtlasLevelOffset(4));
+    mSprAtlas.mWidth = mSprAtlas.mHeight = kAtlasSize;
+    mSprAtlas.mLevels = mOptions.Mipmaps() ? kAtlasLevels : 1;
+    mSprAtlas.mBytes = (u32)kAtlasSize * kAtlasSize * 4 * 4 / 3;
+    mSprAtlas.mSlot = true; // the forecasts' one texture of the game's
+    mStats.liveTextures++;
+    mStats.liveBytes += mSprAtlas.mBytes;
+    mStats.slotTextures++;
+    mStats.slotBytes += mSprAtlas.mBytes;
+    mStats.sprBlocksMax = kSprBlocks;
+    SDL_Log("vitaGL renderer: sprite atlas %dx%d, %d blocks of %d texels", kAtlasSize, kAtlasSize, kSprBlocks, kSprBlock);
+    return true;
+}
+
+// A game sprite's texels (level 0 as its texture's own would have them) into its copy: kept where they are the same,
+// else written at a new region, the old one taken again only after kCellReuseScenes (the draws batched before and the
+// frames in flight read it still). No flush: as for the tiles, the draws queued before read what they read. False: a
+// texture of its own (not a size the atlas holds, drawn past its edges, no room).
+bool VGLRenderer::UploadSprite(RTexture* pTex, s32 width, s32 height, const u32* pData, bool mips, RMipmaps mipmaps, bool* pSame)
+{
+    *pSame = false;
+    s32 cls = -1;
+    for (s32 c = 0; c < kSprClasses; c++)
+    {
+        cls = width == SprSlot(c) ? c : cls;
+    }
+    if (cls < 0 || height != width || mipmaps == RMIP_NONE || pTex->mSprOwn || !SpriteAtlasReady())
+    {
+        FreeSpriteRegion(pTex);
+        RemoveWaiting(pTex);
+        return false;
+    }
+    const uint64_t hash = HudHash(pData, width * height);
+    if (pTex->mSpr >= 0 && pTex->mSprClass == cls && pTex->mSprHash == hash)
+    {
+        // The same texels (the options', another colour depth's that changed nothing): its mip levels written if they
+        // were not, its level 0 the same
+        if (mips && !pTex->mSprMips)
+        {
+            WriteSprite(pTex->mSpr, cls, pData, true);
+            pTex->mSprMips = true;
+        }
+        pTex->mLevels = mips ? kAtlasLevels : 1;
+        return true;
+    }
+    FreeSpriteRegion(pTex);
+    pTex->mSprClass = cls;
+    const s32 region = TakeSpriteRegion(cls);
+    if (region < 0)
+    {
+        // Waiting (RetryWaiting found room, taken since): its texture of its own holds these texels already
+        *pSame = pTex->mId && pTex->mSprWaiting >= 0 && pTex->mSprHash == hash && pTex->mSprMips == mips && pTex->mWidth == width &&
+                 pTex->mHeight == height;
+        pTex->mSprHash = hash;
+        pTex->mSprMips = mips;
+        AddWaiting(pTex);
+        return false;
+    }
+    mUploads++;
+    WriteSprite(region, cls, pData, mips);
+    SprRegion& r = mSprRegions[(size_t)region];
+    r.mpOwner = pTex;
+    r.mUsed = mFrameNo; // drawn now: not the next upload's to take
+    mSprBlocks[(size_t)(region / kSprPerBlockMax)].mOwned++;
+    s32 x, y;
+    SprRegionAt(region, cls, &x, &y);
+    pTex->mSpr = region;
+    pTex->mSprX = x + SprGutter(cls);
+    pTex->mSprY = y + SprGutter(cls);
+    pTex->mSprU = (f32)pTex->mSprX / kAtlasSize;
+    pTex->mSprV = (f32)pTex->mSprY / kAtlasSize;
+    pTex->mSprScale = (f32)width / kAtlasSize;
+    pTex->mSprHash = hash;
+    pTex->mSprMips = mips;
+    pTex->mLevels = mips ? kAtlasLevels : 1;
+    mStats.sprSprites++;
+    mStats.sprWrites++;
+    // A texture of its own it waited with goes
+    RemoveWaiting(pTex);
+    DropOwnTexture(pTex);
+    return true;
+}
+
+// A region for a sprite of the class: one of its blocks' freed kCellReuseScenes ago; else a block never taken; else the
+// one of its blocks' drawn longest ago, if not drawn for kSprEvictAge; else a block of another size none of whose copies
+// were drawn for as long (the fewest copies lost first); else -1.
+s32 VGLRenderer::TakeSpriteRegion(s32 cls)
+{
+    const s32 per = SprPerBlock(cls);
+    s32 oldest = -1;
+    u32 oldestAge = kSprEvictAge;
+    for (s32 b = 0; b < kSprBlocks; b++)
+    {
+        if (mSprBlocks[(size_t)b].mClass != cls)
+        {
+            continue;
+        }
+        for (s32 i = 0; i < per; i++)
+        {
+            const s32 region = b * kSprPerBlockMax + i;
+            const SprRegion& r = mSprRegions[(size_t)region];
+            if (!r.mpOwner)
+            {
+                if (mFrameNo - r.mFreed > kCellReuseScenes)
+                {
+                    return region;
+                }
+            }
+            else if (mFrameNo - r.mUsed > oldestAge)
+            {
+                oldest = region;
+                oldestAge = mFrameNo - r.mUsed;
+            }
+        }
+    }
+    for (s32 b = 0; b < kSprBlocks; b++)
+    {
+        if (mSprBlocks[(size_t)b].mClass < 0)
+        {
+            GiveBlock(b, cls);
+            return b * kSprPerBlockMax;
+        }
+    }
+    if (oldest >= 0)
+    {
+        EvictSprite(oldest);
+        return oldest;
+    }
+    if ((s32)(mFrameNo - mSprNoRoom[cls]) < 0)
+    {
+        return -1;
+    }
+    s32 best = -1;
+    for (s32 b = 0; b < kSprBlocks; b++)
+    {
+        if (mSprBlocks[(size_t)b].mClass != cls && BlockIdle(b) &&
+            (best < 0 || mSprBlocks[(size_t)b].mOwned < mSprBlocks[(size_t)best].mOwned))
+        {
+            best = b;
+        }
+    }
+    if (best < 0)
+    {
+        mSprNoRoom[cls] = mFrameNo + kCellReuseScenes;
+        return -1;
+    }
+    for (s32 i = 0; i < kSprPerBlockMax; i++)
+    {
+        EvictSprite(best * kSprPerBlockMax + i);
+    }
+    GiveBlock(best, cls);
+    mStats.sprReclaimed++;
+    return best * kSprPerBlockMax;
+}
+
+// Whether a block's texels are no frame's: its copies not drawn for kSprEvictAge, its free regions freed
+// kCellReuseScenes ago
+bool VGLRenderer::BlockIdle(s32 block) const
+{
+    const SprBlock& b = mSprBlocks[(size_t)block];
+    if (b.mClass < 0)
+    {
+        return true;
+    }
+    const s32 per = SprPerBlock(b.mClass);
+    for (s32 i = 0; i < per; i++)
+    {
+        const SprRegion& r = mSprRegions[(size_t)(block * kSprPerBlockMax + i)];
+        if (r.mpOwner ? mFrameNo - r.mUsed <= kSprEvictAge : mFrameNo - r.mFreed <= kCellReuseScenes)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// The regions a waiting sprite of the class could take now (TakeSpriteRegion's but for other sizes' blocks), up to most
+s32 VGLRenderer::SpriteRoom(s32 cls, s32 most)
+{
+    const s32 per = SprPerBlock(cls);
+    s32 room = 0;
+    for (s32 b = 0; b < kSprBlocks && room < most; b++)
+    {
+        const s32 blockClass = mSprBlocks[(size_t)b].mClass;
+        if (blockClass < 0)
+        {
+            room += per;
+            continue;
+        }
+        if (blockClass != cls)
+        {
+            continue;
+        }
+        for (s32 i = 0; i < per; i++)
+        {
+            const SprRegion& r = mSprRegions[(size_t)(b * kSprPerBlockMax + i)];
+            room += r.mpOwner ? mFrameNo - r.mUsed > kSprEvictAge : mFrameNo - r.mFreed > kCellReuseScenes;
+        }
+    }
+    return room < most ? room : most;
+}
+
+// A block to the class, all its regions free at once (it is no frame's: never taken, or BlockIdle); its texels below
+// level 3 cleared, its new regions writing only those wholly their own there.
+void VGLRenderer::GiveBlock(s32 block, s32 cls)
+{
+    SprBlock& b = mSprBlocks[(size_t)block];
+    if (b.mClass >= 0)
+    {
+        mStats.sprBlocksBySize[b.mClass]--;
+    }
+    else
+    {
+        mStats.sprBlocks++;
+    }
+    mStats.sprBlocksBySize[cls]++;
+    b.mClass = cls;
+    b.mOwned = 0;
+    for (s32 i = 0; i < kSprPerBlockMax; i++)
+    {
+        SprRegion& r = mSprRegions[(size_t)(block * kSprPerBlockMax + i)];
+        r.mpOwner = 0;
+        r.mUsed = 0;
+        r.mFreed = mFrameNo - kCellReuseScenes - 1;
+    }
+    const s32 bx = (block % kSprBlocksAcross) * kSprBlock, by = (block / kSprBlocksAcross) * kSprBlock;
+    for (s32 l = 4; l < kAtlasLevels; l++)
+    {
+        const s32 step = 1 << l, stride = std::max(kAtlasSize >> l, 8);
+        const s32 x0 = (bx + step - 1) / step, x1 = (bx + kSprBlock) / step;
+        const s32 y0 = (by + step - 1) / step, y1 = (by + kSprBlock) / step;
+        for (s32 y = y0; y < y1; y++)
+        {
+            memset(mpSprData + AtlasLevelOffset(l) + ((size_t)y * stride + x0) * 4, 0, (size_t)(x1 > x0 ? x1 - x0 : 0) * 4);
+        }
+    }
+}
+
+// The sprite with its edge texels repeated around it to fill its region, and with mips its levels averaged 2x2 at its
+// place down to level 3; below, the texels of each level wholly inside the region, each the average of its level 3 ones.
+void VGLRenderer::WriteSprite(s32 region, s32 cls, const u32* pData, bool mips)
+{
+    const s32 slot = SprSlot(cls), size = SprRegionSize(cls), gutter = SprGutter(cls);
+    s32 x0, y0;
+    SprRegionAt(region, cls, &x0, &y0);
+    std::vector<u32>& level = mSprLevels[0];
+    std::vector<u32>& next = mSprLevels[1];
+    level.resize((size_t)size * size);
+    for (s32 y = 0; y < size; y++)
+    {
+        const s32 sy = std::min(std::max(y - gutter, 0), slot - 1);
+        const u32* pRow = pData + (size_t)sy * slot;
+        u32* pOut = &level[(size_t)y * size];
+        for (s32 x = 0; x < gutter; x++)
+        {
+            pOut[x] = pRow[0];
+            pOut[size - 1 - x] = pRow[slot - 1];
+        }
+        memcpy(pOut + gutter, pRow, (size_t)slot * 4);
+    }
+    s32 n = size;
+    const s32 last = mips ? 3 : 0;
+    for (s32 l = 0; l <= last; l++)
+    {
+        const s32 stride = std::max(kAtlasSize >> l, 8);
+        u8* pLevel = mpSprData + AtlasLevelOffset(l);
+        for (s32 y = 0; y < n; y++)
+        {
+            memcpy(pLevel + ((size_t)((y0 >> l) + y) * stride + (x0 >> l)) * 4, &level[(size_t)y * n], (size_t)n * 4);
+        }
+        if (l == last)
+        {
+            break;
+        }
+        const s32 half = n / 2;
+        next.resize((size_t)half * half);
+        for (s32 y = 0; y < half; y++)
+        {
+            const u32* pA = &level[(size_t)(2 * y) * n];
+            const u32* pB = pA + n;
+            for (s32 x = 0; x < half; x++)
+            {
+                const u32 c[4] = {pA[2 * x], pA[2 * x + 1], pB[2 * x], pB[2 * x + 1]};
+                u32 out = 0;
+                for (s32 k = 0; k < 32; k += 8)
+                {
+                    const u32 sum = ((c[0] >> k) & 0xFF) + ((c[1] >> k) & 0xFF) + ((c[2] >> k) & 0xFF) + ((c[3] >> k) & 0xFF);
+                    out |= ((sum + 2) >> 2) << k;
+                }
+                next[(size_t)y * half + x] = out;
+            }
+        }
+        level.swap(next);
+        n = half;
+    }
+    if (mips)
+    {
+        // level holds level 3: n texels a side from x0 / 8, y0 / 8
+        const s32 x3 = x0 >> 3, y3 = y0 >> 3;
+        for (s32 l = 4; l < kAtlasLevels; l++)
+        {
+            const s32 b = 1 << (l - 3);
+            const s32 tx0 = (x3 + b - 1) / b, tx1 = (x3 + n) / b;
+            const s32 ty0 = (y3 + b - 1) / b, ty1 = (y3 + n) / b;
+            if (tx1 <= tx0 || ty1 <= ty0)
+            {
+                break;
+            }
+            const s32 stride = std::max(kAtlasSize >> l, 8);
+            u8* pLevel = mpSprData + AtlasLevelOffset(l);
+            for (s32 ty = ty0; ty < ty1; ty++)
+            {
+                for (s32 tx = tx0; tx < tx1; tx++)
+                {
+                    const u32 c = BoxAverage(&level[(size_t)(ty * b - y3) * n + (tx * b - x3)], n, b);
+                    memcpy(pLevel + ((size_t)ty * stride + tx) * 4, &c, 4);
+                }
+            }
+        }
+    }
+    // The texels written before a draw that reads them is queued.
+    __sync_synchronize();
+}
+
+void VGLRenderer::FreeSpriteRegion(RTexture* pTex)
+{
+    if (pTex->mSpr < 0)
+    {
+        return;
+    }
+    SprRegion& r = mSprRegions[(size_t)pTex->mSpr];
+    r.mpOwner = 0;
+    r.mFreed = mFrameNo;
+    mSprBlocks[(size_t)(pTex->mSpr / kSprPerBlockMax)].mOwned--;
+    pTex->mSpr = -1;
+    mStats.sprSprites--;
+}
+
+// A copy not drawn for kSprEvictAge gives way: its region free at once, its sprite lost (gbh_api uploads it again when it
+// is drawn again, TextureLost).
+void VGLRenderer::EvictSprite(s32 region)
+{
+    SprRegion& r = mSprRegions[(size_t)region];
+    RTexture* pOwner = r.mpOwner;
+    if (!pOwner)
+    {
+        return;
+    }
+    pOwner->mSpr = -1;
+    pOwner->mSprLost = true;
+    r.mpOwner = 0;
+    r.mFreed = mFrameNo - kCellReuseScenes - 1;
+    mSprBlocks[(size_t)(region / kSprPerBlockMax)].mOwned--;
+    mStats.sprSprites--;
+    mStats.sprEvicted++;
+}
+
+// A sprite's texture of its own deleted: its copy in the sprite atlas is its texels now.
+void VGLRenderer::DropOwnTexture(RTexture* pTex)
+{
+    if (!pTex->mId)
+    {
+        return;
+    }
+    if (pTex == mBatchTex)
+    {
+        mFlushReason = PortProfile::kFlushUpload;
+        Flush();
+        mBatchTex = 0;
+    }
+    GLTime time(kGlUpload);
+    glDeleteTextures(1, &pTex->mId);
+    mStats.liveTextures--;
+    mStats.liveBytes -= pTex->mBytes;
+    if (pTex->mSlot)
+    {
+        mStats.slotTextures--;
+        mStats.slotBytes -= pTex->mBytes;
+    }
+    pTex->mId = 0;
+    pTex->mBytes = 0;
+    pTex->mSlot = false;
+    pTex->mWidth = pTex->mHeight = 0;
+}
+
+void VGLRenderer::AddWaiting(RTexture* pTex)
+{
+    if (pTex->mSprWaiting >= 0)
+    {
+        return;
+    }
+    pTex->mSprWaiting = (s32)mSprWaiting.size();
+    mSprWaiting.push_back(pTex);
+    mStats.sprWaiting++;
+}
+
+void VGLRenderer::RemoveWaiting(RTexture* pTex)
+{
+    const s32 i = pTex->mSprWaiting;
+    if (i < 0)
+    {
+        return;
+    }
+    RTexture* pLast = mSprWaiting.back();
+    mSprWaiting[(size_t)i] = pLast;
+    pLast->mSprWaiting = i;
+    mSprWaiting.pop_back();
+    pTex->mSprWaiting = -1;
+    mStats.sprWaiting--;
+}
+
+// Every kSprRetryScenes scenes, the sprites with a texture of their own for want of room lost, as many as there is room
+// for now: gbh_api uploads them again when they are drawn, into the atlas (BeginScene, the DRAW QUEUE empty).
+void VGLRenderer::RetryWaiting()
+{
+    if (mSprWaiting.empty() || mFrameNo % kSprRetryScenes)
+    {
+        return;
+    }
+    s32 room[kSprClasses];
+    for (s32 c = 0; c < kSprClasses; c++)
+    {
+        room[c] = -1;
+    }
+    for (RTexture* pTex : mSprWaiting)
+    {
+        const s32 cls = pTex->mSprClass;
+        if (room[cls] < 0)
+        {
+            room[cls] = SpriteRoom(cls, (s32)mSprWaiting.size());
+        }
+        if (room[cls] > 0 && !pTex->mSprLost)
+        {
+            room[cls]--;
+            pTex->mSprLost = true;
+        }
+    }
+}
+
+// The sprite atlas gone (Shutdown): its sprites lost, uploaded again into the next one when drawn
+void VGLRenderer::LoseSprites()
+{
+    for (SprRegion& r : mSprRegions)
+    {
+        if (r.mpOwner)
+        {
+            r.mpOwner->mSpr = -1;
+            r.mpOwner->mSprLost = true;
+        }
+        r.mpOwner = 0;
+        r.mUsed = r.mFreed = 0;
+    }
+    for (SprBlock& b : mSprBlocks)
+    {
+        b.mClass = -1;
+        b.mOwned = 0;
+    }
+    mStats.sprSprites = mStats.sprBlocks = 0;
+    for (s32 c = 0; c < kSprClasses; c++)
+    {
+        mStats.sprBlocksBySize[c] = 0;
+        mSprNoRoom[c] = 0;
+    }
+}
+
 void VGLRenderer::FreeTexture(RTexture* pTex)
 {
     if (!pTex)
@@ -1329,6 +1970,8 @@ void VGLRenderer::FreeTexture(RTexture* pTex)
         return;
     }
     FreeHudCopy(pTex);
+    FreeSpriteRegion(pTex);
+    RemoveWaiting(pTex);
     if (pTex->mCell >= 0)
     {
         mFreedCells.push_back({pTex->mCell, mFrameNo});
@@ -1361,6 +2004,7 @@ void VGLRenderer::BeginScene()
 {
     mStateValid = false;
     mFrameNo++;
+    RetryWaiting();
 }
 
 void VGLRenderer::EndScene()
@@ -1447,17 +2091,24 @@ void VGLRenderer::ApplyState(u32 state, const SceneProgram* pProgram)
     mStateValid = true;
 }
 
-// What a draw goes into the batch with. A tile in the atlas: the atlas, its UVs moved to its cell. A HUD sprite drawn
-// without filtering, not as a soft shadow: its HUD COPY in the atlas the same way. None (or none uploaded):
-// RS_NO_TEXTURE. A soft shadow: in the batch of the alpha blended sprites with its texture (kShadowFS), its UVs moved
-// kShadowU along. Runs on the workers' cores too (PackPolygon): reads only the textures' places, the atlas's and the
-// options, which change at an upload, a texture freed or new options, never while the DRAW QUEUE holds primitives.
+// What a draw goes into the batch with. A tile in the atlas: the atlas, its UVs moved to its cell. A game sprite with a copy
+// in the SPRITE ATLAS: that atlas the same way, its region's last draw marked (Reserve), and where its UVs go past the
+// copy's edges, a texture of its own from then on; as a soft shadow, where the copy starts and its size for kShadowFS
+// instead. A HUD sprite drawn without filtering, not as a soft shadow: its HUD COPY in the atlas the same way. None (or
+// none uploaded): RS_NO_TEXTURE. A soft shadow: in the batch of the alpha blended sprites with its texture (kShadowFS),
+// its UVs moved kShadowU along. Runs on the workers' cores too (PackPolygon): reads only the textures' places, the
+// atlases' and the options, which change at an upload, a texture freed or new options, never while the DRAW QUEUE holds
+// primitives.
 VGLRenderer::BatchKey VGLRenderer::KeyOf(RTexture* pTex, u32 state, const RVertex* pVerts, s32 count) const
 {
     BatchKey k;
     k.mMoved = false;
     k.mOffU = k.mOffV = 0.0f;
     k.mScale = 1.0f;
+    k.mColourAnd = ~0u;
+    k.mColourOr = 0;
+    k.mSprRegion = -1;
+    k.mOutside = false;
     if (pTex && pTex->mCell >= 0)
     {
         k.mMoved = true;
@@ -1465,6 +2116,30 @@ VGLRenderer::BatchKey VGLRenderer::KeyOf(RTexture* pTex, u32 state, const RVerte
         k.mOffV = pTex->mAtlasV;
         k.mScale = (f32)kTileTexels / kAtlasSize;
         pTex = const_cast<RTexture*>(&mAtlas);
+    }
+    else if (pTex && pTex->mSpr >= 0)
+    {
+        const s32 slot = SprSlot(pTex->mSprClass);
+        k.mMoved = true;
+        k.mSprRegion = pTex->mSpr;
+        if ((state & RS_SHADOW) && mShadow.mId)
+        {
+            // Where the copy starts in the UVs' whole part (its texels a multiple of 4), its own UVs moved kShadowOwn in
+            // the rest, its size in the green
+            k.mOffU = kShadowU + (f32)pTex->mSprX + kShadowOwn;
+            k.mOffV = (f32)pTex->mSprY + kShadowOwn;
+            k.mColourAnd = 0xFFFF00FFu;
+            k.mColourOr = (u32)slot << 8;
+            k.mOutside = !UvsWithin(pVerts, count, -kShadowOwn + 0.05f, 4.0f - kShadowOwn - 0.05f);
+        }
+        else
+        {
+            k.mOffU = pTex->mSprU;
+            k.mOffV = pTex->mSprV;
+            k.mScale = pTex->mSprScale;
+            k.mOutside = !UvsWithin(pVerts, count, -kSprMargin / slot, 1.0f + kSprMargin / slot);
+        }
+        pTex = const_cast<RTexture*>(&mSprAtlas);
     }
     else if (pTex && pTex->mHudPlace >= 0 && pTex->mHudAtlas == mAtlasNo && mpAtlasData && !(state & RS_SHADOW) && !Linear(state) &&
              HudUvsInside(pVerts, count, pTex))
@@ -1486,8 +2161,11 @@ VGLRenderer::BatchKey VGLRenderer::KeyOf(RTexture* pTex, u32 state, const RVerte
     if (k.mShadow)
     {
         state = (state & ~RS_SHADOW) | RS_BLEND_ALPHA;
-        k.mOffU += kShadowU;
-        k.mMoved = true;
+        if (k.mSprRegion < 0)
+        {
+            k.mOffU += kShadowU;
+            k.mMoved = true;
+        }
     }
     k.mState = state;
     return k;
@@ -1509,6 +2187,18 @@ VGLRenderer::BatchVertex* VGLRenderer::Reserve(const BatchKey& k, s32 count)
         return NULL;
     }
     CountForecast(k.mpTex, k.mForecastState);
+    if (k.mSprRegion >= 0)
+    {
+        SprRegion& r = mSprRegions[(size_t)k.mSprRegion];
+        r.mUsed = mFrameNo;
+        if (k.mOutside && r.mpOwner)
+        {
+            // Past the copy's edges: drawn so this time, a texture of its own from its next upload, at its next draw
+            mStats.sprOutside++;
+            r.mpOwner->mSprOwn = true;
+            r.mpOwner->mSprLost = true;
+        }
+    }
     if (mBatchCount && (k.mpTex != mBatchTex || k.mState != mBatchState || mBatchCount + count > kMaxBatchVerts))
     {
         mFlushReason = mBatchCount + count > kMaxBatchVerts   ? PortProfile::kFlushFull
@@ -1548,7 +2238,7 @@ void VGLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex
         pOut[i].x = v.x;
         pOut[i].y = v.y;
         pOut[i].rhw = v.rhw;
-        pOut[i].rgba = v.rgba;
+        pOut[i].rgba = (v.rgba & k.mColourAnd) | k.mColourOr;
         pOut[i].u = k.mMoved ? k.mOffU + v.u * k.mScale : v.u;
         pOut[i].v = k.mMoved ? k.mOffV + v.v * k.mScale : v.v;
     }
@@ -1566,7 +2256,7 @@ void VGLRenderer::PackCorners(const RVertex* pVerts, s32 count, const BatchKey& 
         c.x = v.x;
         c.y = v.y;
         c.rhw = v.rhw;
-        c.rgba = v.rgba;
+        c.rgba = (v.rgba & k.mColourAnd) | k.mColourOr;
         c.u = k.mMoved ? k.mOffU + v.u * k.mScale : v.u;
         c.v = k.mMoved ? k.mOffV + v.v * k.mScale : v.v;
     }
@@ -1706,7 +2396,7 @@ void VGLRenderer::Flush()
     ApplyState(state, pProgram);
     if (shadow)
     {
-        glUniform4f(mShadow.mTexSize, (f32)mBatchTex->mWidth, (f32)mBatchTex->mHeight, 0.0f, 0.0f);
+        glUniform4f(mShadow.mTexSize, (f32)mBatchTex->mWidth, (f32)mBatchTex->mHeight, mBatchTex == &mSprAtlas ? 1.0f : 0.0f, 0.0f);
     }
     const s32 count = mBatchCount;
     SetAttributes(&mBatch[0]);

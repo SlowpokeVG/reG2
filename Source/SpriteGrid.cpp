@@ -8,6 +8,13 @@
 #include "error.hpp"
 #include "map_0x370.hpp"
 #include "sprite.hpp"
+#if defined(GTA2_PORT)
+#include "../port/src/profiler.hpp"
+// PROFILER: the collision grid's queries, the sprites looked at in them and the cells stepped over
+#define GRID_COUNT(counter) PortProfile::Count(PortProfile::counter)
+#else
+#define GRID_COUNT(counter)
+#endif
 
 // Multi/regional bucket stuff, Cars/Peds/Cranes/Objects
 DEFINE_GLOBAL(SpriteGrid*, gSpriteGrid_1, 0x679208);
@@ -126,6 +133,7 @@ void SpriteGrid::DebugLogAll()
 MATCH_FUNC(0x477bd0)
 bool SpriteGrid::CheckAndHandleCollisionInStrips(Sprite* pSprite)
 {
+    GRID_COUNT(kGridQueries);
     bool bHit = false;
 
     gCollisionCounters->mQueryId++;
@@ -143,6 +151,7 @@ bool SpriteGrid::CheckAndHandleCollisionInStrips(Sprite* pSprite)
 MATCH_FUNC(0x477c30)
 bool SpriteGrid::CheckAndHandleAllCollisionsForSprite(Sprite* pSprite, s32 sprite_type_filter)
 {
+    GRID_COUNT(kGridQueries);
     sSpriteGridSpriteTypeFilter = sprite_type_filter;
     bool bHit = false;
     ++gCollisionCounters->mQueryId;
@@ -163,6 +172,7 @@ Sprite* SpriteGrid::FindNearestSprite_SpiralSearch(s32 primary_sprite_type,
                                                    s32 search_mode,
                                                    char_type bUseSpriteZ)
 {
+    GRID_COUNT(kGridQueries);
     gSpriteGrid_start_x = pExclude->mXy.x.ToInt();
     gSpriteGrid_start_y = pExclude->mXy.y.ToInt();
     sSpriteGridSpriteType1 = primary_sprite_type;
@@ -261,6 +271,7 @@ void SpriteGrid::SetSpriteToExclude(Sprite* pSprite)
 MATCH_FUNC(0x477e60)
 Sprite* SpriteGrid::FindCollidingSpritePreferType(Sprite* pSprite, s32 desired_sprite_type)
 {
+    GRID_COUNT(kGridQueries);
     sSpriteGridPreferredType = desired_sprite_type;
     sSpriteGridSmallestDistSprite = NULL;
 
@@ -293,6 +304,7 @@ bool SpriteGrid::CollectRectCollisions(Fix16_Rect* pRect, bool bDeepCheck, s32 e
 MATCH_FUNC(0x477f60)
 bool SpriteGrid::CheckRectForCollisions(Fix16_Rect* pRect, bool bDeepCheck, s32 exclude_sprite_type, Sprite* pExclude)
 {
+    GRID_COUNT(kGridQueries);
     bool bRet = false;
     ++gCollisionCounters->mQueryId;
     pRect->DoSetCurrentRect();
@@ -337,6 +349,7 @@ void SpriteGrid::CheckTileSpritesForClosestMatch(GridSpriteLink* pSpriteLinks)
     Fix16 dist;
     for (GridSpriteLink* pColIter = pSpriteLinks; pColIter; pColIter = pColIter->mpNext)
     {
+        GRID_COUNT(kGridLinks);
         Sprite* pLinkSprite = pColIter->mpSprite;
         if ((pColIter->mpSprite->TypeIs(sSpriteGridSpriteType1) ||
              pColIter->mpSprite->TypeIs(sSpriteGridSpriteType2)) &&
@@ -512,6 +525,7 @@ void SpriteGrid::RemoveFromRowBuckets(s32 y_pos, Sprite* pSprite)
     GridCell* pPrevCell = NULL;
     for (GridCell* pCell = this->mRows[y_pos]; pCell; pCell = pCell->mpNext)
     {
+        GRID_COUNT(kGridCells);
         if (pCell->mX == x_pos)
         {
             GridSpriteLink* pLink = pCell->mpSpriteLinks;
@@ -633,6 +647,7 @@ void SpriteGrid::AddToRowBuckets(s32 y_pos, Sprite* pSprite)
     {
         while (pNextCell)
         {
+            GRID_COUNT(kGridCells);
             if (pNextCell->mX > x_pos)
             {
                 break;
@@ -692,6 +707,7 @@ GridCell* SpriteGrid::GetFirstXCellInRow(s32 y_pos) const
         {
             break;
         }
+        GRID_COUNT(kGridCells);
         if (cell_x > gSpriteGrid_right)
         {
             return NULL;
@@ -715,6 +731,7 @@ bool SpriteGrid::CheckRowForRectCollisions(u32 y_pos, Fix16_Rect* pRect)
 
         for (GridSpriteLink* pObj = pXItemIter->mpSpriteLinks; pObj; pObj = pObj->mpNext)
         {
+            GRID_COUNT(kGridLinks);
             Sprite* pLinkSprite = pObj->mpSprite;
             if (!pObj->mpSprite->TypeIs(sSpriteGridExcludeTypes) &&
                 pLinkSprite != gSpriteGrid_exclusion_sprite &&
@@ -765,6 +782,7 @@ bool SpriteGrid::CheckAndHandleCollisionsInStrip(u32 y_pos, Sprite* pSprite)
 
         for (GridSpriteLink* pLinkIter = pIter->mpSpriteLinks; pLinkIter; pLinkIter = pLinkIter->mpNext)
         {
+            GRID_COUNT(kGridLinks);
             if (!pLinkIter->mpSprite->mpCollisionShape->CollisionIdIs(gCollisionCounters->mQueryId))
             {
                 gCollisionCounters->mTestCount++;
@@ -795,6 +813,7 @@ bool SpriteGrid::CheckAndHandleRowCollisionsForSprite(u32 y_pos, Sprite* pSprite
 
         for (GridSpriteLink* pLinkIter = pXItemIter->mpSpriteLinks; pLinkIter; pLinkIter = pLinkIter->mpNext)
         {
+            GRID_COUNT(kGridLinks);
             if (pLinkIter->mpSprite->TypeIs(sSpriteGridSpriteTypeFilter) &&
                 !pLinkIter->mpSprite->mpCollisionShape->CollisionIdIs(gCollisionCounters->mQueryId))
             {
@@ -828,6 +847,7 @@ Sprite* SpriteGrid::FindCollidingSpriteInRow(u32 y_pos, Sprite* pSprite)
 
         for (GridSpriteLink* pObj = pXItem->mpSpriteLinks; pObj; pObj = pObj->mpNext)
         {
+            GRID_COUNT(kGridLinks);
             Sprite* pLinkSprite = pObj->mpSprite;
             if (pObj->mpSprite == gSpriteGrid_exclusion_sprite ||
                 sSpriteGridSmallestDistSprite && !pLinkSprite->TypeIs(sSpriteGridPreferredType) ||

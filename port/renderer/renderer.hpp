@@ -140,6 +140,11 @@ class IRenderer
     virtual void DrawPacked(const void*, s32) {}
     // Texture memory running out: gbh_api frees the textures not drawn for a while (EvictTextures)
     virtual bool TextureMemoryLow() const { return false; }
+    // The uploads between SetGameTexture(true) and (false) are the game's textures that gbh_api converts from its own
+    // data and uploads again whenever TextureLost says a texture lost its texels: a backend may keep those somewhere it
+    // can take back (the Vita's sprite atlas). Neither is called while the DRAW QUEUE holds primitives.
+    virtual void SetGameTexture(bool) {}
+    virtual bool TextureLost(const RTexture*) const { return false; }
 };
 
 // Lets the render DLL find the backend from the SVideo pointer the game hands to gbh_InitDLL.

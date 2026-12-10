@@ -21,6 +21,9 @@ enum Zone
     kTransport,
     kCars, // CarManager::CarsService
     kCarsUpdate,
+    kCarAi, // a car's AI (CarAI::AI_Service): the road ahead, the turns, the probes for what is in the way
+    kCarPhysics, // a car's physics (Car::ServicePhysics): its moves, the collisions found and answered
+    kCarGrid, // a car taken out of the collision grid and put back (SpriteGrid's region buckets)
     kTraffic, // the traffic's cars added
     kObjects,
     kScripts,
@@ -67,6 +70,9 @@ enum Counter
     kNearLights, // and found near
     kCornersLit, // the corners of those with lights near (LightVertex)
     kCornersCached, // of them, a tile's whose sum another tile had found (gbh_api.cpp's LIGHT CACHE)
+    kGridQueries, // the collision grid's queries (SpriteGrid: what collides with a sprite or a rect, the nearest sprite)
+    kGridLinks, // the sprites looked at in them, a cell's each
+    kGridCells, // the grid's cells stepped over to reach a query's, an add's or a removal's (a row is a list)
     kCounters
 };
 
@@ -114,6 +120,12 @@ struct RenderStats
     // cells they take
     unsigned long long atlasTiles, atlasCapacity;
     unsigned long long hudSprites, hudCells;
+    // The Vita's sprite atlas. At the time: the sprites in it, its blocks taken (of sprBlocksMax), by their sprites' size
+    // (8 to 128 texels), the sprites with a texture of their own for want of room. Counts: copies written, copies that
+    // gave way to others (their sprites uploaded again when drawn), blocks taken over by another size, sprites drawn past
+    // their copy's edges (a texture of their own from then on)
+    unsigned long long sprSprites, sprBlocks, sprBlocksMax, sprBlocksBySize[5], sprWaiting;
+    unsigned long long sprWrites, sprEvicted, sprReclaimed, sprOutside;
 };
 
 extern bool gOn;
@@ -275,8 +287,15 @@ void FrameDrawn();
         PORT_PROFILE(zone);                                                                                                 \
         statement;                                                                                                          \
     }
+// A statement as a part met hundreds of times a frame
+#define PORT_PROFILED_SAMPLED(zone, statement)                                                                              \
+    {                                                                                                                       \
+        PORT_PROFILE_SAMPLED(zone);                                                                                         \
+        statement;                                                                                                          \
+    }
 #else
 #define PORT_PROFILE(zone)
 #define PORT_PROFILE_SAMPLED(zone)
 #define PORT_PROFILED(zone, statement) statement
+#define PORT_PROFILED_SAMPLED(zone, statement) statement
 #endif
