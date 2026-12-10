@@ -14,6 +14,7 @@
 #include "enums.hpp"
 #include "explored.hpp"
 #include "player_looks.hpp"
+#include "profiler.hpp"
 #include "gtx_0x106C.hpp"
 #include "settings.hpp"
 #include "sprite.hpp"
@@ -71,7 +72,7 @@ f32 BlocksAcross(const Sprite* pSprite)
 {
     // The game's view is as wide as the camera's height above the player plus 8 (Camera::IsSpriteInView), 7 at rest.
     const f32 height = ToF(gViewCamera->mCurPos.mZ) - ToF(pSprite->mZpos) + 8.0f;
-    return fminf(fmaxf(kMinBlocksAcross * height / kRestHeight, kMinBlocksAcross), kMaxBlocksAcross);
+    return MinF(MaxF(kMinBlocksAcross * height / kRestHeight, kMinBlocksAcross), kMaxBlocksAcross);
 }
 
 
@@ -153,8 +154,8 @@ void DrawTurfs(const View& v)
             {
                 continue;
             }
-            const f32 nx = fminf(fmaxf(v.mPlayerX, other.mRect[0]), other.mRect[2]);
-            const f32 ny = fminf(fmaxf(v.mPlayerY, other.mRect[1]), other.mRect[3]);
+            const f32 nx = MinF(MaxF(v.mPlayerX, other.mRect[0]), other.mRect[2]);
+            const f32 ny = MinF(MaxF(v.mPlayerY, other.mRect[1]), other.mRect[3]);
             const f32 d = (nx - v.mPlayerX) * (nx - v.mPlayerX) + (ny - v.mPlayerY) * (ny - v.mPlayerY);
             if (d < best)
             {
@@ -218,7 +219,7 @@ void DrawLamps(const View& v, const Skin& skin, f32 frameLeft, f32 frameTop)
     {
         return;
     }
-    const f32 high = fmaxf(rgb[0], fmaxf(rgb[1], rgb[2]));
+    const f32 high = MaxF(rgb[0], MaxF(rgb[1], rgb[2]));
     const bool hostile = static_cast<s8>(pGang->GetRespectForPlayer(pPlayer->get_idx())) <= kHostileRespect;
     const struct
     {
@@ -310,7 +311,7 @@ bool ToScreen(const View& v, f32 wx, f32 wy, f32 inset, f32 maxOut, f32* pX, f32
     const f32 halfH = (v.mHole[3] - v.mHole[1]) / 2 - inset;
     const f32 dx = (wx - v.mPlayerX) * v.mPixelsPerBlock;
     const f32 dy = (wy - v.mPlayerY) * v.mPixelsPerBlock;
-    const f32 out = v.mRound ? sqrtf(dx * dx / (halfW * halfW) + dy * dy / (halfH * halfH)) : fmaxf(fabsf(dx) / halfW, fabsf(dy) / halfH);
+    const f32 out = v.mRound ? sqrtf(dx * dx / (halfW * halfW) + dy * dy / (halfH * halfH)) : MaxF(fabsf(dx) / halfW, fabsf(dy) / halfH);
     *pOut = out;
     if (out > maxOut)
     {
@@ -335,10 +336,10 @@ void DrawMap(const View& v, bool styled)
     const f32 ppb = v.mPixelsPerBlock;
     const auto u = [&](f32 sx) { return (v.mPlayerX + (sx - v.mCentreX) / ppb) / kMapBlocks; };
     const auto w = [&](f32 sy) { return (v.mPlayerY + (sy - v.mCentreY) / ppb) / kMapBlocks; };
-    const f32 left = fmaxf(h[0], v.mCentreX - v.mPlayerX * ppb);
-    const f32 top = fmaxf(h[1], v.mCentreY - v.mPlayerY * ppb);
-    const f32 right = fminf(h[2], v.mCentreX + (kMapBlocks - v.mPlayerX) * ppb);
-    const f32 bottom = fminf(h[3], v.mCentreY + (kMapBlocks - v.mPlayerY) * ppb);
+    const f32 left = MaxF(h[0], v.mCentreX - v.mPlayerX * ppb);
+    const f32 top = MaxF(h[1], v.mCentreY - v.mPlayerY * ppb);
+    const f32 right = MinF(h[2], v.mCentreX + (kMapBlocks - v.mPlayerX) * ppb);
+    const f32 bottom = MinF(h[3], v.mCentreY + (kMapBlocks - v.mPlayerY) * ppb);
     const Slot slot = styled ? kStyledSlot : kMapSlot;
     const u32 empty = Rgba(0.04f, 0.06f, 0.08f, v.mAlpha), white = Rgba(1, 1, 1, v.mAlpha);
     if (v.mRound)
@@ -568,6 +569,7 @@ bool MinimapRect(f32* pRect)
 void Draw()
 {
 #if defined(GTA2_PORT_SDL)
+    PORT_PROFILE(kMinimap);
     sHidesArrows = false;
     sMinimapDrawn = false;
     // None in a network game: it would show the players the game's arrows hide, and more streets than CAMERA ZOOM.
@@ -590,7 +592,7 @@ void Draw()
     if (PortTouch::Shown())
     {
         top = true;
-        ui = fminf(ui, (PortTouch::LeftStickTop() - ToF(UI_Y(Fix16(0))) - 92 * hud) / (skin.mH + 2 * kMargin));
+        ui = MinF(ui, (PortTouch::LeftStickTop() - ToF(UI_Y(Fix16(0))) - 92 * hud) / (skin.mH + 2 * kMargin));
     }
 #endif
     View v = IconView(ui);

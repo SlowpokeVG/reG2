@@ -116,7 +116,7 @@ void ZoomCity(f32 steps, f32 dx = 0, f32 dy = 0, f32 height = 1)
 {
     const f32 ppb = height / sCityAcross;
     const f32 wx = sCityX + dx / ppb, wy = sCityY + dy / ppb;
-    sCityAcross = fminf(fmaxf(sCityAcross * powf(kCityZoomStep, -steps), kCityMinAcross), sCityMaxAcross);
+    sCityAcross = MinF(MaxF(sCityAcross * powf(kCityZoomStep, -steps), kCityMinAcross), sCityMaxAcross);
     const f32 ppb2 = height / sCityAcross;
     sCityX = wx - dx / ppb2;
     sCityY = wy - dy / ppb2;
@@ -141,14 +141,14 @@ bool HandleInput(f32 left, f32 top, f32 right, f32 bottom, f32 ui)
     // Moved by the arrows or WASD while held, the left stick or the d-pad, dragged by the mouse; zoomed by its wheel, under
     // the pointer, and the right stick.
     const Uint64 now = SDL_GetTicks();
-    const f32 dt = sCityTicks ? fminf((now - sCityTicks) / 1000.0f, 0.1f) : 0.0f;
+    const f32 dt = sCityTicks ? MinF((now - sCityTicks) / 1000.0f, 0.1f) : 0.0f;
     sCityTicks = now;
     f32 moveX, moveY, aimX, aimY;
     port_TwinStickInput(&moveX, &moveY, &aimX, &aimY);
     moveX += (port_DikHeld(DIK_RIGHT) || port_DikHeld(DIK_D)) - (port_DikHeld(DIK_LEFT) || port_DikHeld(DIK_A));
     moveY += (port_DikHeld(DIK_DOWN) || port_DikHeld(DIK_S)) - (port_DikHeld(DIK_UP) || port_DikHeld(DIK_W));
-    moveX = fminf(fmaxf(moveX, -1.0f), 1.0f);
-    moveY = fminf(fmaxf(moveY, -1.0f), 1.0f);
+    moveX = MinF(MaxF(moveX, -1.0f), 1.0f);
+    moveY = MinF(MaxF(moveY, -1.0f), 1.0f);
     sCityX += moveX * sCityAcross * 0.75f * dt;
     sCityY += moveY * sCityAcross * 0.75f * dt;
     if (fabsf(aimY) > 0.2f)
@@ -205,8 +205,8 @@ bool HandleInput(f32 left, f32 top, f32 right, f32 bottom, f32 ui)
     f32 land[4];
     LandBounds(land);
     const f32 halfX = (right - left) / 2 * sCityAcross / height - 4.0f, halfY = sCityAcross / 2 - 4.0f;
-    sCityX = land[2] - land[0] > 2 * halfX ? fminf(fmaxf(sCityX, land[0] + halfX), land[2] - halfX) : (land[0] + land[2]) / 2;
-    sCityY = land[3] - land[1] > 2 * halfY ? fminf(fmaxf(sCityY, land[1] + halfY), land[3] - halfY) : (land[1] + land[3]) / 2;
+    sCityX = land[2] - land[0] > 2 * halfX ? MinF(MaxF(sCityX, land[0] + halfX), land[2] - halfX) : (land[0] + land[2]) / 2;
+    sCityY = land[3] - land[1] > 2 * halfY ? MinF(MaxF(sCityY, land[1] + halfY), land[3] - halfY) : (land[1] + land[3]) / 2;
     sCityNear = 7.0f * ui * sCityAcross / height; // about the waypoint mark's size
     return rightClicks > 0;
 }
@@ -216,7 +216,7 @@ bool HandleInput(f32 left, f32 top, f32 right, f32 bottom, f32 ui)
 void DrawLabels(const View& v, const std::vector<Spot>& spots)
 {
     const u16 font = static_cast<u16>(gStyleTextFont);
-    const f32 scale = v.mUi / 1.5f * fminf(fmaxf(v.mPixelsPerBlock / 8.0f, 0.6f), 1.0f);
+    const f32 scale = v.mUi / 1.5f * MinF(MaxF(v.mPixelsPerBlock / 8.0f, 0.6f), 1.0f);
     const f32 height = GetLineSpacingFromFontType(font) * scale;
     struct Box
     {
@@ -373,7 +373,7 @@ void DrawButtons(f32 ui)
         const Picture& p = sPictures[kKeys[i]][scale];
         const f32 l = b[0] + i * w + gap / 2, r = b[0] + (i + 1) * w - gap / 2;
         const f32 x = (l + r) / 2, y = (b[1] + b[3]) / 2;
-        const f32 k = fminf((r - l) / p.mWidth, (b[3] - b[1]) / p.mHeight);
+        const f32 k = MinF((r - l) / p.mWidth, (b[3] - b[1]) / p.mHeight);
         DrawTurned(kKeys[i], scale, x, y, k, 0.0f, Rgba(1, 1, 1, 1));
         if (kKeys[i] == kButtonSlot)
         {
@@ -479,7 +479,7 @@ bool DrawCityBase(f32 left, f32 top, f32 right, f32 bottom, f32 ui, const f32* p
     memcpy(sCityButtons, pButtons, sizeof(sCityButtons));
     sCityRect[0] = left, sCityRect[1] = top, sCityRect[2] = right, sCityRect[3] = bottom;
     // The whole city fits in the page at the furthest zoom, whatever its shape.
-    sCityMaxAcross = kMapBlocks * 1.05f * fmaxf(1.0f, height / width);
+    sCityMaxAcross = kMapBlocks * 1.05f * MaxF(1.0f, height / width);
     if (sCityFit)
     {
         sCityFit = false;
@@ -487,7 +487,7 @@ bool DrawCityBase(f32 left, f32 top, f32 right, f32 bottom, f32 ui, const f32* p
         LandBounds(land);
         sCityX = (land[0] + land[2]) / 2;
         sCityY = (land[1] + land[3]) / 2;
-        sCityAcross = fminf(fmaxf(fmaxf(land[3] - land[1], (land[2] - land[0]) * height / width) * 1.06f, kCityMinAcross), sCityMaxAcross);
+        sCityAcross = MinF(MaxF(MaxF(land[3] - land[1], (land[2] - land[0]) * height / width) * 1.06f, kCityMinAcross), sCityMaxAcross);
     }
     const bool back = HandleInput(left, top, right, bottom, ui);
 

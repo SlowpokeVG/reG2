@@ -121,7 +121,26 @@ bool GangColour(s32 arrowColour, f32* pRgb);
 // and keeps its middle there.
 void LandBounds(f32* pRect);
 
-u32 Rgba(f32 r, f32 g, f32 b, f32 a);
+// The larger and smaller of two, and v held to 0 to 1, as fmaxf, fminf and both would give them for numbers (a NaN
+// to 0): inline, where on the Vita those are calls into the C library, met millions of times in building the pictures.
+inline f32 MaxF(f32 a, f32 b)
+{
+    return a > b ? a : b;
+}
+inline f32 MinF(f32 a, f32 b)
+{
+    return a < b ? a : b;
+}
+inline f32 Clamp01(f32 v)
+{
+    v = v > 0.0f ? v : 0.0f;
+    return v < 1.0f ? v : 1.0f;
+}
+inline u32 Rgba(f32 r, f32 g, f32 b, f32 a)
+{
+    const auto byte = [](f32 v) { return static_cast<u32>(Clamp01(v) * 255.0f + 0.5f); };
+    return byte(r) | (byte(g) << 8) | (byte(b) << 16) | (byte(a) << 24);
+}
 inline f32 ToF(Fix16 v)
 {
     return v.ToFloat();
@@ -173,6 +192,10 @@ void DrawScreenOver(const View& v);
 void StepScreen();
 // A lamp of that colour (r, g, b), size HUD pixels across, as the HUD's lamps; a glow added round a point, premultiplied.
 void DrawBead(const View& v, f32 x, f32 y, f32 size, const f32* pRgb, f32 alpha);
+// One layer of a lamp (DrawBead's three: the rim, the body in its colour, the shine): many lamps a layer at a time draw
+// in a few draws, where each lamp whole is three.
+const s32 kBeadLayers = 3;
+void DrawBeadLayer(const View& v, s32 layer, f32 x, f32 y, f32 size, const f32* pRgb, f32 alpha);
 void DrawGlow(const View& v, f32 x, f32 y, f32 size, f32 r, f32 g, f32 b);
 
 // The peds attacking the player, the gangs that hate them, and the law (minimap_threats.cpp).

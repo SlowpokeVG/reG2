@@ -94,8 +94,51 @@ std::vector<Trail> sTrails;
 u32 sFrame;
 bool sSample; // this frame takes a new sample
 
+// A frame's lamps, drawn in layers once all are known (DrawThreats): the glows, the trails, then each of the beads'
+// layers, every layer one draw where each lamp whole was several (another texture each part).
+struct Lamp
+{
+    f32 mX, mY, mSize, mRgb[3], mAlpha;
+};
+struct Glow
+{
+    f32 mX, mY, mSize, mR, mG, mB;
+};
+std::vector<Lamp> sLamps;
+std::vector<Glow> sGlows;
+std::vector<f32> sTrailXyuv;
+std::vector<u32> sTrailColours;
+
+void AddGlow(f32 x, f32 y, f32 size, f32 r, f32 g, f32 b)
+{
+    sGlows.push_back(Glow{x, y, size, r, g, b});
+}
+
+void DrawLayers(const View& v)
+{
+    for (const Glow& g : sGlows)
+    {
+        DrawGlow(v, g.mX, g.mY, g.mSize, g.mR, g.mG, g.mB);
+    }
+    if (!sTrailColours.empty())
+    {
+        port_DrawMinimap(-1, 0, 0, NULL, 0, sTrailXyuv.data(), sTrailColours.data(), static_cast<s32>(sTrailColours.size()));
+    }
+    for (s32 layer = 0; layer < kBeadLayers; layer++)
+    {
+        for (const Lamp& lamp : sLamps)
+        {
+            DrawBeadLayer(v, layer, lamp.mX, lamp.mY, lamp.mSize, lamp.mRgb, lamp.mAlpha);
+        }
+    }
+    sGlows.clear();
+    sTrailXyuv.clear();
+    sTrailColours.clear();
+    sLamps.clear();
+}
+
 // The lamp of key at (wx, wy), after its trail, faint and smaller further back.
-void DrawLamp(const View& v, const void* key, f32 wx, f32 wy, f32 x, f32 y, f32 size, const f32* pRgb, f32 alpha)
+void AddLamp(const View& v, const void* key, f32 wx, f32 wy, f32 x, f32 y, f32 size, const f32* pRgb, f32 alpha)
 {
     Trail* pTrail = NULL;
     for (Trail& t : sTrails)
@@ -119,7 +162,7 @@ void DrawLamp(const View& v, const void* key, f32 wx, f32 wy, f32 x, f32 y, f32 
     // A streak of its colour through the places it was, as wide as half the lamp at the lamp, thinning and fading back
     // over at most a few lamps' length.
     const f32 longest = kTrailLamps * size * v.mUi;
-    const f32 high = fmaxf(pRgb[0], fmaxf(pRgb[1], pRgb[2]));
+    const f32 high = MaxF(pRgb[0], MaxF(pRgb[1], pRgb[2]));
     const f32 lit[3] = {pRgb[0] / high, pRgb[1] / high, pRgb[2] / high}; // as bright as the lamp's lit side
     f32 px = x, py = y, done = 0.0f;
     for (s32 k = 1; k < pTrail->mCount && done < longest; k++)
@@ -147,10 +190,11 @@ void DrawLamp(const View& v, const void* key, f32 wx, f32 wy, f32 x, f32 y, f32 
                               px + nx * pw / 2, py + ny * pw / 2, 0, 0, qx - nx * qw / 2, qy - ny * qw / 2, 0, 0, qx + nx * qw / 2, qy + ny * qw / 2, 0, 0};
         const u32 headColour = Rgba(lit[0], lit[1], lit[2], 0.7f * alpha * t0 * t0), tailColour = Rgba(lit[0], lit[1], lit[2], 0.7f * alpha * t1 * t1);
         const u32 colours[6] = {headColour, headColour, tailColour, headColour, tailColour, tailColour};
-        port_DrawMinimap(-1, 0, 0, NULL, 0, xyuv, colours, 6);
+        sTrailXyuv.insert(sTrailXyuv.end(), xyuv, xyuv + 24);
+        sTrailColours.insert(sTrailColours.end(), colours, colours + 6);
         px = qx, py = qy, done += len;
     }
-    DrawBead(v, x, y, size, pRgb, alpha);
+    sLamps.push_back(Lamp{x, y, size, {pRgb[0], pRgb[1], pRgb[2]}, alpha});
 }
 
 // A law lamp's colour by its kind.
@@ -199,11 +243,11 @@ void DrawThreats(const View& v)
         const f32 alpha = EdgeAlpha(out) * v.mAlpha;
         if (wanted)
         {
-            DrawGlow(v, x, y, 12.0f, flash ? 0.65f * alpha : 0.0f, 0.04f * alpha, flash ? 0.0f : 0.75f * alpha);
+            AddGlow(x, y, 12.0f, flash ? 0.65f * alpha : 0.0f, 0.04f * alpha, flash ? 0.0f : 0.75f * alpha);
         }
         f32 rgb[3];
         LawColour(law, rgb);
-        DrawLamp(v, pCar, ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), x, y, law == kArmy ? 10.0f : 9.0f, rgb, alpha);
+        AddLamp(v, pCar, ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), x, y, law == kArmy ? 10.0f : 9.0f, rgb, alpha);
     }
 
     // Peds: the law on foot while wanted, the attackers and the hostile gangs' members.
@@ -229,21 +273,22 @@ void DrawThreats(const View& v)
         if (law)
         {
             const f32 blue[3] = {0.4f, 0.55f, 0.9f};
-            DrawLamp(v, pPed, ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), x, y, 7.0f, blue, alpha);
+            AddLamp(v, pPed, ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), x, y, 7.0f, blue, alpha);
             continue;
         }
         const f32 red[3] = {0.95f, 0.2f, 0.12f};
         if (attacking)
         {
-            DrawGlow(v, x, y, 10.0f + 3.0f * pulse, 0.6f * alpha * pulse, 0.05f * alpha * pulse, 0.0f);
-            DrawLamp(v, pPed, ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), x, y, 8.0f, red, alpha);
+            AddGlow(x, y, 10.0f + 3.0f * pulse, 0.6f * alpha * pulse, 0.05f * alpha * pulse, 0.0f);
+            AddLamp(v, pPed, ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), x, y, 8.0f, red, alpha);
         }
         else
         {
             const f32 dull[3] = {0.8f, 0.22f, 0.15f};
-            DrawLamp(v, pPed, ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), x, y, 7.0f, dull, alpha);
+            AddLamp(v, pPed, ToF(pSprite->mXy.x), ToF(pSprite->mXy.y), x, y, 7.0f, dull, alpha);
         }
     }
+    DrawLayers(v);
     // Those not drawn this frame are gone, or out of view: their trails with them.
     for (size_t i = sTrails.size(); i-- > 0;)
     {

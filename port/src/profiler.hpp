@@ -44,6 +44,7 @@ enum Zone
     kFire,
     kHaze,
     kHud,
+    kMinimap, // the port's minimap on the HUD (PortMinimap::Draw)
     kEndScene, // the renderer's end of the scene: the last batch, the post effects
     kFlip, // the frame shown: the wait for the GPU and the screen in it
     kGl, // a call into vitaGL (vgl_renderer.cpp): the other parts' own times are without it

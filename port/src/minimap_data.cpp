@@ -388,10 +388,10 @@ void BuildMap()
             f32 cast = 0.0f;
             for (s32 k = 1; k <= 2; k++)
             {
-                cast = fmaxf(cast, fminf(fmaxf(heightAt(x - k, y - k) - h, 0.0f), 3.0f) / (3.0f * k));
+                cast = MaxF(cast, MinF(MaxF(heightAt(x - k, y - k) - h, 0.0f), 3.0f) / (3.0f * k));
             }
             // Brighter than the lids' own colours, which are dark at this size.
-            const f32 shade = 1.25f * (0.85f + 0.045f * fminf(fmaxf(h - 2.0f, 0.0f), 6.0f)) * (1.0f - 0.35f * fminf(cast, 1.0f));
+            const f32 shade = 1.25f * (0.85f + 0.045f * MinF(MaxF(h - 2.0f, 0.0f), 6.0f)) * (1.0f - 0.35f * MinF(cast, 1.0f));
             const u16 lid = sLid[y][x];
             const s32 tile = lid & block_face::tile_idx_mask;
             const bool flip = (lid & block_face::flip) != 0;
@@ -676,10 +676,10 @@ void ReadGangColour(s32 arrowColour)
     {
         rgb[k] = sum[k] / count;
     }
-    const f32 high = fmaxf(rgb[0], fmaxf(rgb[1], rgb[2]));
+    const f32 high = MaxF(rgb[0], MaxF(rgb[1], rgb[2]));
     if (high > 0.0f)
     {
-        const f32 value = fmaxf(high, kMinValue);
+        const f32 value = MaxF(high, kMinValue);
         for (s32 k = 0; k < 3; k++)
         {
             rgb[k] *= value / high;
@@ -697,12 +697,6 @@ std::vector<Gang*> sGangs;
 std::vector<District> sDistricts;
 bool sWaypoint;
 f32 sWaypointX, sWaypointY;
-
-u32 Rgba(f32 r, f32 g, f32 b, f32 a)
-{
-    const auto byte = [](f32 v) { return static_cast<u32>(fminf(fmaxf(v, 0.0f), 1.0f) * 255.0f + 0.5f); };
-    return byte(r) | (byte(g) << 8) | (byte(b) << 16) | (byte(a) << 24);
-}
 
 bool Load()
 {
@@ -765,8 +759,8 @@ void ToggleWaypoint(f32 x, f32 y, f32 radius)
         return;
     }
     sWaypoint = true;
-    sWaypointX = fminf(fmaxf(x, 0.0f), static_cast<f32>(kMapBlocks));
-    sWaypointY = fminf(fmaxf(y, 0.0f), static_cast<f32>(kMapBlocks));
+    sWaypointX = MinF(MaxF(x, 0.0f), static_cast<f32>(kMapBlocks));
+    sWaypointY = MinF(MaxF(y, 0.0f), static_cast<f32>(kMapBlocks));
 }
 
 // The map's own colours, each gang's territory tinted with the gang's colour and edged with it, as San Andreas shows
@@ -781,8 +775,8 @@ void BuildStyled()
         if (GangColour(pGang->mArrowColour, rgb.data()))
         {
             // How pale it is, from 0 for a strong colour to 1 for grey: a pale one lightens its territory.
-            const f32 high = fmaxf(rgb[0], fmaxf(rgb[1], rgb[2])), low = fminf(rgb[0], fminf(rgb[1], rgb[2]));
-            rgb[3] = fminf(fmaxf((0.6f - (high - low) / high) / 0.3f, 0.0f), 1.0f);
+            const f32 high = MaxF(rgb[0], MaxF(rgb[1], rgb[2])), low = MinF(rgb[0], MinF(rgb[1], rgb[2]));
+            rgb[3] = MinF(MaxF((0.6f - (high - low) / high) / 0.3f, 0.0f), 1.0f);
         }
         colours.push_back(rgb);
     }

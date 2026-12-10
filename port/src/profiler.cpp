@@ -38,12 +38,12 @@ const s32 kMaxDepth = 32;
 const char* const kNames[kZones] = {"step", "update", "players", "peds", "peds update", "peds spawn", "transport", "cars", "cars update",
                                     "traffic", "objects", "scripts", "police", "particles", "hud update", "sound", "after step", "draw",
                                     "interp", "game draw", "collect", "map", "ambient occlusion", "lights submit", "blocks and tiles", "sprites",
-                                    "shadows", "quads", "lamps", "fire", "haze", "hud", "end scene", "flip", "gl"};
+                                    "shadows", "quads", "lamps", "fire", "haze", "hud", "minimap", "end scene", "flip", "gl"};
 // Where a part is listed: under this one (kZones for none), as it is usually met.
 const Zone kParents[kZones] = {kZones,   kStep,     kUpdate,   kUpdate, kPeds,     kPeds,    kUpdate, kUpdate,  kCars,
                                kCars,    kUpdate,   kUpdate,   kUpdate, kUpdate,   kUpdate,  kStep,   kZones,   kZones,
                                kDraw,    kDraw,     kGameDraw, kGameDraw, kMap,    kMap,     kMap,    kMap,     kSprites,
-                               kSprites, kGameDraw, kGameDraw, kGameDraw, kGameDraw, kGameDraw, kDraw, kZones};
+                               kSprites, kGameDraw, kGameDraw, kGameDraw, kGameDraw, kHud,     kGameDraw, kDraw, kZones};
 static_assert(sizeof(kNames) / sizeof(kNames[0]) == kZones && sizeof(kParents) / sizeof(kParents[0]) == kZones, "a name and a place for each part");
 
 struct Open

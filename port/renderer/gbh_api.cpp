@@ -1635,7 +1635,7 @@ static void DrawXyuv(RTexture* pTex, u32 state, const f32* pXyuv, const u32* pCo
     for (s32 start = 0; start < count; start += kBatch)
     {
         const s32 n = count - start < kBatch ? count - start : kBatch;
-        memset(v, 0, sizeof(v));
+        memset(v, 0, sizeof(v[0]) * n);
         for (s32 i = 0; i < n; i++)
         {
             const f32* p = &pXyuv[(start + i) * 4];

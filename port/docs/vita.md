@@ -76,6 +76,13 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   16 MB here. A tile freed waits 8 frames before its cell is taken again; with the atlas full a tile gets a texture of
   its own as before. A tile is one by `RenderVerts`' draw kind at its first upload (`SetDrawKind` before `Resolve`).
   PROFILER's textures line counts the tiles in it.
+- **Minimap.** `fmaxf` and `fminf` are calls into newlib on the Cortex-A9 (no single instruction for them without
+  finite math), and the minimap's pictures met them millions of times: the scanner's lit map (`BuildScreen`, a
+  million texels) took 7.8 s of every level's load. `minimap_internal.hpp` has `MaxF`, `MinF`, `Clamp01` and `Rgba`
+  inline; `BuildScreen` raises to the 28th by squaring and shades its rows on three threads, each texel the same as
+  on one. Each frame the lens's mesh is kept while the hole and the lens stay, the pulse and the scanlines are one
+  draw each, the threats' lamps draw a layer at a time (glows, trails, then the beads' rims, bodies and shines) and
+  `DrawXyuv` clears only the vertices it fills. PROFILER's `minimap` part is under `hud`.
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - **Loading.** newlib's stdio buffers 1 KB and reads a large `fread` through it, a call to the memory card for each
   1 KB: the files the game opens get 64 KB (`port_fopen`, `compat/src/crt.cpp`). RETRY and the pause menu's LOAD
