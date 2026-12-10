@@ -109,6 +109,8 @@ else()
     file(GLOB renderer_src ${CMAKE_CURRENT_LIST_DIR}/renderer/*.cpp)
     add_library(gta2gl STATIC ${renderer_src})
     target_link_libraries(gta2gl PRIVATE SDL3::SDL3)
+    # The PROFILER, MULTICORE and the draw queue's workers (port/src) take the game's types.hpp from Source/
+    target_include_directories(gta2gl PRIVATE ${ROOT}/Source)
 
     # First-start setup (setup/): finds the game folder, or copies the game's data into the per-user
     # one. libarchive reads disc images and archives, unshield InstallShield cabinets: from the system,
