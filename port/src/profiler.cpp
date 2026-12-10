@@ -64,6 +64,7 @@ struct Open
     u32 scale; // 1 timed each time; a sampled part's kSampleEvery when timed this time, 0 when not
     unsigned long long start;
     long long children; // the time of the parts met inside it
+    u32 probes; // sProbes when it began
 };
 
 Open sStack[kMaxDepth];
@@ -73,6 +74,8 @@ s32 sDepth;
 long long sTotal[kZones], sSelf[kZones], sGlIn[kZones];
 u32 sCalls[kZones];
 u32 sProbes;
+// The clock reads inside the map's blocks and tiles (kTiles): the renderer's sampled ones and vitaGL's, in its own time
+u32 sTilesProbes;
 // A sampled part's turn: timed when it comes round to kSampleEvery
 u32 sTurn[kZones];
 // Each part's time in the frame being drawn, and in the slowest frame of the period, with its steps
@@ -116,6 +119,7 @@ void Reset(unsigned long long now)
     sFrameSteps = 0;
     sWorstSteps = 0;
     sProbes = 0;
+    sTilesProbes = 0;
     sPeriodStart = now;
     sFrameMax = 0;
     sFrames = 0;
@@ -241,7 +245,12 @@ void Report(unsigned long long now)
                      sampledUs[kSampledQueueSetup], sampledUs[kSampledQueueHandOver], sampledUs[kSampledQueueSubmit]);
             tiles += line;
         }
-        tiles += "; the rest of blocks and tiles' own is the game's";
+        // The game's: blocks and tiles' own less the renderer's side and the clock reads in it (the renderer's 1 in 8 and
+        // vitaGL's), which its own holds
+        const f64 tilesOwnMs = Ms(sSelf[kTiles]) / frames, probesMs = sTilesProbes * probeUs / 1e3 / frames;
+        snprintf(line, sizeof(line), "; the game's own %.2f ms a frame (blocks and tiles' own %.2f less the renderer's and %.0f clock reads, %.2f ms)",
+                 tilesOwnMs - sampledMs[kSampledTiles] - probesMs, tilesOwnMs, sTilesProbes / frames, probesMs);
+        tiles += line;
         Line(tiles.c_str());
     }
     {
@@ -378,6 +387,7 @@ void Push(Zone zone, u32 scale)
         open.scale = scale;
         open.start = now;
         open.children = 0;
+        open.probes = sProbes;
     }
     sDepth++;
 }
@@ -431,6 +441,10 @@ void End(Zone zone)
         return;
     }
     const long long time = static_cast<long long>(Now() - open.start);
+    if (zone == kTiles)
+    {
+        sTilesProbes += sProbes - open.probes;
+    }
     sProbes++;
     const long long self = (time - open.children) * open.scale;
     Add(zone, open.scale == 1 ? time : open.children + self, self);

@@ -3466,10 +3466,96 @@ void MapRenderer::RenderFlatBlock()
     }
 }
 
+#if defined(GTA2_PORT)
+// Port: the view's map columns, read once a frame for its 7 layers. Each place of each layer took GetBlockClamped's three
+// dependent reads (the base, the column, the block): 6320 to 6396 places a frame at CAMERA ZOOM -12, a block in at most
+// 1907 of them (the Vita's 1.3 log). The layers share the columns, and a place with no block at a layer has nothing to
+// draw, so Draw no longer puts it in the draw list: RenderBlockAt did nothing for it but set spBlock, which only the block
+// being drawn reads. The blocks left keep their order.
+namespace PortColumns
+{
+struct Column
+{
+    const s32* mBlocks; // gmp_col_info::mBlockd, the block at height mOffset first
+    u8 mHeight; // above the column's top block
+    u8 mOffset; // its lowest block's height
+};
+// The widest layer's places (the lowest), with room for a view zoomed out further than -12 (~1300 places at -12)
+const s32 kMax = 160 * 120;
+Column sColumns[kMax];
+s32 sX0, sY0, sW, sH; // the places read for this frame; sW 0 when none
+
+// The places from (minX, minY) to (maxX, maxY), as GetBlockClamped reads them: off the map, its edge's columns
+void Read(s32 minX, s32 minY, s32 maxX, s32 maxY)
+{
+    sW = 0;
+    const s32 w = maxX - minX + 1, h = maxY - minY + 1;
+    if (w <= 0 || h <= 0 || w > kMax / h)
+    {
+        return; // GetBlockClamped then, place by place
+    }
+    gmp_compressed_map_32* pDmap = gMap_0x370->mpDmap;
+    Column* pOut = sColumns;
+    for (s32 y = minY; y <= maxY; y++)
+    {
+        for (s32 x = minX; x <= maxX; x++, pOut++)
+        {
+            const gmp_col_info* pCol = reinterpret_cast<const gmp_col_info*>(&pDmap->mpColumn[*pDmap->get_base(y, x)]);
+            pOut->mBlocks = pCol->mBlockd;
+            pOut->mHeight = pCol->mHeight;
+            pOut->mOffset = pCol->mOffset;
+        }
+    }
+    sX0 = minX;
+    sY0 = minY;
+    sW = w;
+    sH = h;
+}
+
+// Read for this frame only: the map changes between frames (doors, explosions)
+void Forget()
+{
+    sW = 0;
+}
+
+inline const Column* Find(s32 x, s32 y)
+{
+    const u32 cx = static_cast<u32>(x - sX0), cy = static_cast<u32>(y - sY0);
+    return cx < static_cast<u32>(sW) && cy < static_cast<u32>(sH) ? &sColumns[cy * sW + cx] : NULL;
+}
+
+// GetBlockClamped's answer
+inline gmp_block_info* Block(s32 x, s32 y, s32 z)
+{
+    const Column* pColumn = Find(x, y);
+    if (!pColumn)
+    {
+        return gMap_0x370->GetBlockClamped(x, y, z);
+    }
+    return z < pColumn->mHeight && z >= pColumn->mOffset ? &gMap_0x370->mpDmap->mBlock[pColumn->mBlocks[z - pColumn->mOffset]] : NULL;
+}
+
+// Whether it is a block, without reading it
+inline bool Has(s32 x, s32 y, s32 z)
+{
+    const Column* pColumn = Find(x, y);
+    if (!pColumn)
+    {
+        return gMap_0x370->GetBlockClamped(x, y, z) != NULL;
+    }
+    return z < pColumn->mHeight && z >= pColumn->mOffset;
+}
+} // namespace PortColumns
+#endif
+
 MATCH_FUNC(0x4f6880)
 void MapRenderer::RenderBlockAt(s32& xpos, s32& ypos)
 {
+#if defined(GTA2_PORT)
+    gmp_block_info* pBlock = PortColumns::Block(xpos, ypos, gZCoord);
+#else
     gmp_block_info* pBlock = gMap_0x370->GetBlockClamped(xpos, ypos, gZCoord);
+#endif
     spBlock = pBlock;
 #if defined(GTA2_PORT)
     PortProfile::Count(PortProfile::kBlocksFilled, pBlock ? 1 : 0);
@@ -3738,6 +3824,11 @@ void MapRenderer::Draw()
 #if defined(GTA2_PORT)
             // Port: the order starts at the camera's block, not at the middle of the block range, so that two neighbouring
             // blocks keep their order while the camera moves inside a block and their overlapping faces don't flicker.
+            // Only the places with a block at this layer (PortColumns), the columns read at the lowest layer, the widest.
+            if (zLayer == 0)
+            {
+                PortColumns::Read(min_x, min_y, max_x, max_y);
+            }
             const s32 cam_x = gViewCamera->mCurPos.mX.ToInt();
             const s32 cam_y = gViewCamera->mCurPos.mY.ToInt();
             const s32 x_rel_max = cam_x - min_x > max_x - cam_x ? cam_x - min_x : max_x - cam_x;
@@ -3754,7 +3845,10 @@ void MapRenderer::Draw()
                         const s32 y = ys[i >> 1];
                         if (x >= min_x && x <= max_x && y >= min_y && y <= max_y)
                         {
-                            AddToDrawListByVal(this, x, y);
+                            if (PortColumns::Has(x, y, zLayer))
+                            {
+                                AddToDrawListByVal(this, x, y);
+                            }
                         }
                     }
                 }
@@ -3776,7 +3870,8 @@ void MapRenderer::Draw()
             s32 j = mCurrDrawLayerSize - 1;
             DrawListBlock* pIter = &mDrawList[mCurrDrawLayerSize - 1];
 #if defined(GTA2_PORT)
-            PortProfile::Count(PortProfile::kBlocks, mCurrDrawLayerSize);
+            // The places looked at, each once: the empty ones are no longer in the list
+            PortProfile::Count(PortProfile::kBlocks, max_x >= min_x && max_y >= min_y ? (max_x - min_x + 1) * (max_y - min_y + 1) : 0);
             // The whole layer's blocks: a part a tile cost more in the profiler's clock than in the tile (port/src/profiler.hpp)
             PORT_PROFILE(kTiles);
 #endif
@@ -3790,6 +3885,7 @@ void MapRenderer::Draw()
     }
     gSpriteRenderer->Draw(7);    // draw all sprites on the highest layer
 #if defined(GTA2_PORT)
+    PortColumns::Forget();
     PortFireSmoke::DrawLayer(7);
     PortLights::DrawLamps(7);
 #endif

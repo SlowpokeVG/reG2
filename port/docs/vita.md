@@ -160,6 +160,16 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   `PortInterp` keeps the sprites in use as bits, each set as a sprite is taken from the pool
   (`gPortSpriteAllocatedHook` in `Sprite::PoolAllocate`), cleared once it is seen free; after the network's rollback
   and every 128 steps it looks at them all again. Only the slots it marked are cleared.
+- **Map columns.** The map is drawn in 7 layers, and each looked at every place of its range: 6320 to 6396 places a
+  frame at CAMERA ZOOM -12, a block in at most 1907 of them (1.3's log), each through `GetBlockClamped`'s three
+  dependent reads (the base, the column, the block). `MapRenderer::Draw` now reads the view's columns once a frame, at
+  the lowest layer, the widest (`PortColumns` in `MapRenderer.cpp`), and puts only the places with a block at a layer
+  in its draw list: `RenderBlockAt` did nothing for the others but set `spBlock`, which only the block being drawn
+  reads, and the blocks left keep their order. Checked against the old walk in the Linux build (every layer of every
+  frame, the blocks in order and their pointers) over 14 thousand layers at zooms -12, 0 and 5: no difference. On x86
+  the walk took 18% fewer samples a frame (perf, 0.58 to 0.47); the Vita's own gain is for its log to say. PROFILER's
+  tiles line ends with the game's own time in them: blocks and tiles' own less the renderer's side and the clock reads
+  made inside them (the renderer's 1 in 8 and vitaGL's), which the figure taken by subtraction before held.
 - **Fire and smoke.** Each wisp looked at every fire for the glow from below, a square root and a division each: now
   only those within reach and brighter than what it has. The wisps' four `powf` calls are a polynomial `Pow01` (a few
   parts in a hundred thousand), the noise's `floorf` a cast.
