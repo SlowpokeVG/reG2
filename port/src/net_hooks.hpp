@@ -23,6 +23,9 @@ extern void (*gPortCrashHook)();
 extern void (*gPortSpriteMovedHook)(Sprite*);
 // Before a sprite goes back to its pool (Sprite::PoolDeallocate); NULL but for a check (GTA2_NET_CHECKSTALE)
 extern void (*gPortSpriteFreedHook)(Sprite*);
+// After a sprite is taken from its pool (Sprite::PoolAllocate): not the network's, set by port/src/interpolation.cpp for
+// its list of the sprites in use
+extern void (*gPortSpriteAllocatedHook)(Sprite*);
 // While the game waits for its next step: the netcode's polling, so a ping is answered at once and neither a step nor
 // a frame wait adds to the round trip
 extern void (*gPortIdleHook)();

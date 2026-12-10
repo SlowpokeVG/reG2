@@ -41,7 +41,7 @@ bool Draw(Sprite* pSprite, STexture* pTexture)
     {
         return false;
     }
-    PORT_PROFILE(kShadows);
+    PORT_PROFILE_SAMPLED(kShadows);
     PortProfile::Count(PortProfile::kShadowsDrawn);
     const Fix16 ground = gMap_0x370->GetGroundZBelowCoord(pSprite->mXy.x, pSprite->mXy.y, pSprite->mZpos + kProbe);
     f32 height = (pSprite->mZpos - ground).ToFloat() - kContact;

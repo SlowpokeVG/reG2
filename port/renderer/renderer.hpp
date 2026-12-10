@@ -95,6 +95,18 @@ class IRenderer
 
     // Triangles (count multiple of 3).
     virtual void DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state) = 0;
+    // A triangle or a quad (count 3 or 4), the quad as the triangles 0 1 2 and 0 2 3: as DrawTriangles; a backend may take
+    // it without the triangles' copy.
+    virtual void DrawPolygon(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state)
+    {
+        RVertex tris[6];
+        tris[0] = pVerts[0], tris[1] = pVerts[1], tris[2] = pVerts[2];
+        if (count == 4)
+        {
+            tris[3] = pVerts[0], tris[4] = pVerts[2], tris[5] = pVerts[3];
+        }
+        DrawTriangles(tris, count == 4 ? 6 : 3, pTex, state);
+    }
 
     // Later draws only inside that rectangle (screen pixels, right and bottom excluded); none for one covering the frame.
     virtual void SetClipRect(f32 left, f32 top, f32 right, f32 bottom) = 0;

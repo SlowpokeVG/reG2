@@ -25,6 +25,13 @@ You need your own copy of GTA2 for PC (the free 2004 release works) and a Vita t
 
 Get `reg2.vpk` from [Releases](../../releases).
 
+## Versions
+
+- **1.0**: the first performance pass, on the main core: the lights' sums cached at the tiles' corners, the map's
+  tiles in one batch state, soft shadows in their sprites' batches, smoother interpolation work, lighter fire and
+  smoke, and a profiler that costs far less. The details are in [port/docs/vita.md](port/docs/vita.md).
+- Next: the renderer's work spread over the Vita's other two cores, with a new version number.
+
 ## What's in it
 
 - **The whole game**, at the Vita's 960x544. The game logic is the original's code, at its original 30 steps a

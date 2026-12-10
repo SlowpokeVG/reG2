@@ -9,6 +9,7 @@
 #include "Player.hpp"
 #include "sprite.hpp"
 #include "minimap.hpp"
+#include "net_hooks.hpp"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -134,8 +135,9 @@ std::vector<SavedPed> sSavedPeds;
 u32 sMoved;
 u32 sJumped;
 u32 sSnapped;
-s32 sSavedAt[kNumSprites]; // each sprite's index in sSaved, -1: none
-bool sOnOwner[kNumSprites]; // drawn on the car or ped it is on (ApplyAttached)
+s32 sSavedAt[kNumSprites]; // each sprite's index in sSaved, -1: none (ClearSaved puts back those it set)
+bool sOnOwner[kNumSprites]; // drawn on the car or ped it is on (ApplyAttached), each of them in sSaved
+const bool sSavedAtReady = (memset(sSavedAt, 0xFF, sizeof(sSavedAt)), true);
 bool sMeasure = getenv("GTA2_LOOP_TRACE") != NULL;
 u32 sObjOff;
 f32 sObjWorst;
@@ -296,6 +298,82 @@ s32 Round(f32 v)
 s32 TurnBetween(s32 prev, s32 cur)
 {
     return ((cur - prev) % kTurn + kTurn + kTurn / 2) % kTurn - kTurn / 2;
+}
+
+// The sprites in use as bits, so that the loops over them walk the 1500 or so in use and not the pool's 6144: each sprite's
+// set as it is taken from the pool (gPortSpriteAllocatedHook), cleared once it is seen free (id 0). One in use without its
+// bit (the network's rollback writes the pool's memory back) is found by a look at them all after a rollback
+// (SnapshotResim) and every kResyncSteps steps.
+const s32 kLiveWords = (kNumSprites + 31) / 32;
+const u32 kResyncSteps = 128;
+u32 sLive[kLiveWords];
+
+void SpriteAllocated(Sprite* pSprite)
+{
+    if (gSpritePool)
+    {
+        const s32 i = static_cast<s32>(pSprite - gSpritePool->mPool.mPool);
+        if (i >= 0 && i < kNumSprites)
+        {
+            sLive[i >> 5] |= 1u << (i & 31);
+        }
+    }
+}
+const bool sHooked = (gPortSpriteAllocatedHook = SpriteAllocated, true);
+
+// Every sprite in use looked at: their bits as they are
+void Resync()
+{
+    for (s32 w = 0; w < kLiveWords; w++)
+    {
+        u32 bits = 0;
+        for (s32 b = 0; b < 32 && w * 32 + b < kNumSprites; b++)
+        {
+            bits |= gSpritePool->mPool.mPool[w * 32 + b].mInstanceId ? 1u << b : 0u;
+        }
+        sLive[w] = bits;
+    }
+}
+
+// f(sprite, index) for each sprite in use, in the pool's order
+template <typename F>
+void ForLive(F f)
+{
+    Sprite* pPool = gSpritePool->mPool.mPool;
+    for (s32 w = 0; w < kLiveWords; w++)
+    {
+        for (u32 m = sLive[w]; m; m &= m - 1)
+        {
+            const s32 i = w * 32 + __builtin_ctz(m);
+            if (!pPool[i].mInstanceId)
+            {
+                sLive[w] &= ~(1u << (i & 31)); // freed since
+                continue;
+            }
+            f(pPool[i], i);
+        }
+    }
+}
+
+// sSaved emptied, the marks it set put back
+void ClearSaved()
+{
+    for (size_t k = 0; k < sSaved.size(); k++)
+    {
+        const s32 i = gSpritePool ? static_cast<s32>(sSaved[k].mpSprite - gSpritePool->mPool.mPool) : -1;
+        if (i >= 0 && i < kNumSprites)
+        {
+            sSavedAt[i] = -1;
+            sOnOwner[i] = false;
+        }
+        else
+        {
+            // Of a pool gone (a new level): all of them put back
+            memset(sSavedAt, 0xFF, sizeof(sSavedAt));
+            memset(sOnOwner, 0, sizeof(sOnOwner));
+        }
+    }
+    sSaved.clear();
 }
 
 Camera* ViewCamera()
@@ -631,10 +709,15 @@ void Snapshot()
     {
         return;
     }
-    for (s32 i = 0; i < kNumSprites; i++)
+    // A new pool (a level loaded) may have had its first sprites taken before gSpritePool pointed to it
+    static const SpritePool* spLivePool;
+    if (sSteps % kResyncSteps == 0 || spLivePool != gSpritePool)
     {
-        sPoses[i] = PoseOf(gSpritePool->mPool.mPool[i]);
+        spLivePool = gSpritePool;
+        Resync();
     }
+    // A sprite not in use keeps its last pose: its id was that sprite's, not the next one's in its slot
+    ForLive([](Sprite& sprite, s32 i) { sPoses[i] = PoseOf(sprite); });
     sResimValid = false;
     spCamera = ViewCamera();
     sCameraPos = spCamera->mCurPos;
@@ -647,9 +730,12 @@ void Snapshot()
 void SnapshotResim()
 {
     sResimValid = sValid && gSpritePool;
-    for (s32 i = 0; sResimValid && i < kNumSprites; i++)
+    if (sResimValid)
     {
-        sResimPoses[i] = PoseOf(gSpritePool->mPool.mPool[i]);
+        // The pool's memory as the rollback wrote it back: each in use found again
+        Resync();
+        memcpy(sResimPoses, sPoses, sizeof(sResimPoses));
+        ForLive([](Sprite& sprite, s32 i) { sResimPoses[i] = PoseOf(sprite); });
     }
 }
 
@@ -804,9 +890,7 @@ void LaidMoving(Sprite* pSprite, s32 dx, s32 dy)
 
 void Apply(f32 alpha)
 {
-    sSaved.clear();
-    memset(sSavedAt, 0xFF, sizeof(sSavedAt));
-    memset(sOnOwner, 0, sizeof(sOnOwner));
+    ClearSaved();
     spAppliedCamera = NULL;
     sDrawTime = sSteps + static_cast<f64>(alpha);
     if (!sValid || !gSpritePool || ViewCamera() != spCamera)
@@ -843,30 +927,27 @@ void Apply(f32 alpha)
             owners.push_back(owner);
         }
     }
-    for (s32 i = 0; i < kNumSprites; i++)
-    {
-        Sprite& sprite = gSpritePool->mPool.mPool[i];
-        Char* pChar = sprite.mInstanceId ? sprite.AsCharB4() : NULL;
-        if (pChar && pChar->mObj2c.mP18)
-        {
-            Owner owner = {&sprite, &pChar->mObj2c, PoseOf(sprite)};
-            owners.push_back(owner);
-        }
-    }
     // A gliding sprite is drawn from its glide alone: its place before the correction is in it
     static bool sGliding[kNumSprites];
     for (size_t g = 0; g < sGlides.size(); g++)
     {
         sGliding[sGlides[g].mpSprite - gSpritePool->mPool.mPool] = true;
     }
-    for (s32 i = 0; i < kNumSprites; i++)
-    {
-        Sprite& sprite = gSpritePool->mPool.mPool[i];
+    ForLive([&owners, alpha](Sprite& sprite, s32 i) {
+        Char* pChar = sprite.AsCharB4();
+        if (pChar && pChar->mObj2c.mP18)
+        {
+            Owner owner = {&sprite, &pChar->mObj2c, PoseOf(sprite)};
+            owners.push_back(owner);
+        }
         if (!sGliding[i])
         {
             ApplySprite(sprite, FromPose(sprite, i), alpha);
         }
-        sGliding[i] = false;
+    });
+    for (size_t g = 0; g < sGlides.size(); g++)
+    {
+        sGliding[sGlides[g].mpSprite - gSpritePool->mPool.mPool] = false;
     }
     ApplyOffsets(alpha);
     ApplyGlides();
@@ -938,8 +1019,7 @@ void Apply(f32 alpha)
 
 void ApplySlidesOnly(f32 alpha)
 {
-    sSaved.clear();
-    memset(sSavedAt, 0xFF, sizeof(sSavedAt));
+    ClearSaved();
     spAppliedCamera = NULL;
     sArrowsApplied = false;
     sDrawTime = sSteps + static_cast<f64>(alpha);
@@ -976,7 +1056,7 @@ void Restore()
     {
         RestoreSprite(sSaved[i]);
     }
-    sSaved.clear();
+    ClearSaved();
     for (size_t i = 0; i < sSavedPeds.size(); i++)
     {
         sSavedPeds[i].mpPed->mCam = sSavedPeds[i].mCam;

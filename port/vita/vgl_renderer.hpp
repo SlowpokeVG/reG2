@@ -78,6 +78,7 @@ class VGLRenderer : public IRenderer
     void BeginScene();
     void EndScene();
     void DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state);
+    void DrawPolygon(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state);
     void SetClipRect(f32 left, f32 top, f32 right, f32 bottom);
     void ApplyClip();
     u32 GetDrawCallCount() const { return mDrawCalls; }
@@ -125,6 +126,8 @@ class VGLRenderer : public IRenderer
         f32 u, v;
     };
     void SetAttributes(const BatchVertex* pVerts);
+    BatchVertex* Reserve(RTexture* pTex, u32 state, s32 count, bool* pAtlas, f32* pAtlasU, f32* pAtlasV, bool* pShadow);
+    bool mBatchShadows; // a soft shadow among the batch's (Reserve)
     // The tile atlas: the game's tiles (64 texels square, mDrawKind kDrawTile at their first upload) in one texture, so
     // that a layer's tiles are a few draw calls instead of one each. Each in a cell with its edge texels repeated around it
     // (as CLAMP_TO_EDGE does), its mip levels made here and written into the texture's memory directly: vitaGL's

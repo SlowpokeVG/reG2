@@ -355,6 +355,16 @@ void EvictTextures()
     PortProfile::Count(PortProfile::kTexturesFreed, (u32)count);
 }
 
+// ONE STATE FOR THE TILES (the Vita's): an opaque tile drawn alpha blended as the see-through ones, its texture's alpha
+// (the opaque palettes' index 0 included) and its corners' all 1. The same colours (the texel times 1, what was under
+// times 0) and the bloom's mask taken away where it covers, as before; with the tile atlas the map's tiles then go in one
+// batch across the opaque and see-through ones it mixes, where each change of blending was a draw call.
+#if defined(__vita__)
+const bool kOneTileState = true;
+#else
+const bool kOneTileState = false;
+#endif
+
 void ConvertPalette(PalEntry* pPal)
 {
     for (s32 i = 0; i < 256; i++)
@@ -362,13 +372,15 @@ void ConvertPalette(PalEntry* pPal)
         const u32 c = pPal->mRaw[i];
         const u32 r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
         const u32 a = i == 0 ? 0 : 0xFF000000u;
+        const u32 opaqueA = kOneTileState ? 0xFF000000u : a;
         if (gTrueColour)
         {
-            pPal->mRgba[kOpaque][i] = pPal->mRgba[kAlpha][i] = r | (g << 8) | (b << 16) | a;
+            pPal->mRgba[kOpaque][i] = r | (g << 8) | (b << 16) | opaqueA;
+            pPal->mRgba[kAlpha][i] = r | (g << 8) | (b << 16) | a;
             continue;
         }
         // 16-bit textures: bits truncated, expanded by replication when sampled.
-        pPal->mRgba[kOpaque][i] = ((r & 0xF8) | (r >> 5)) | (((g & 0xFC) | (g >> 6)) << 8) | (((b & 0xF8) | (b >> 5)) << 16) | a;
+        pPal->mRgba[kOpaque][i] = ((r & 0xF8) | (r >> 5)) | (((g & 0xFC) | (g >> 6)) << 8) | (((b & 0xF8) | (b >> 5)) << 16) | opaqueA;
         pPal->mRgba[kAlpha][i] = ((r >> 4) * 17) | (((g >> 4) * 17) << 8) | (((b >> 4) * 17) << 16) | a;
     }
 }
@@ -467,17 +479,41 @@ f32 SmoothStep(f32 t)
     return t * t * (3.0f - 2.0f * t);
 }
 
+// e^x for x at or under 0, within a few parts in a million of expf (a colour step is one in 255), without its call: 2^x
+// split into a power of 2, put in the exponent's bits, and a polynomial for the rest.
+f32 ExpNeg(f32 x)
+{
+    if (x < -80.0f)
+    {
+        return 0.0f;
+    }
+    const f32 t = x * 1.44269504f; // x / ln 2
+    const s32 i = (s32)t;           // toward 0: f in (-1, 0]
+    const f32 f = t - (f32)i;
+    const f32 p = 0.99999994f + f * (0.69314218f + f * (0.24017160f + f * (0.055278141f + f * (0.0091868788f + f * 0.00093811681f))));
+    union { f32 f; u32 u; } v;
+    v.f = p;
+    v.u += (u32)i << 23;
+    return v.f;
+}
+
 // A beam's light at (dx, dy) from its lamp, 0 to 2: a glow on the lamp and a wide soft cone, gaussian
 // across (sigma the light's width, opening about 60 degrees), fading fast along. Nothing behind the lamp.
 f32 Beam(const LightInternal& light, f32 dx, f32 dy)
 {
     const f32 r = light.mRadius;
     const f32 along = dx * light.mDx + dy * light.mDy;
+    if (along <= -0.02f)
+    {
+        return 0.0f; // behind: the first SmoothStep's 0
+    }
     const f32 ahead = along > 0.0f ? along : 0.0f;
-    const f32 across2 = dx * dx + dy * dy - along * along;
+    const f32 d2 = dx * dx + dy * dy;
+    const f32 across2 = d2 - along * along;
     const f32 sigma = light.mWidth + 0.58f * ahead;
-    const f32 cone = expf(-ahead / (0.33f * r)) * expf(-across2 / (2.0f * sigma * sigma));
-    const f32 glow = expf(-(dx * dx + dy * dy) / (2.0f * 0.12f * 0.12f));
+    // The cone's two gaussians in one exponential
+    const f32 cone = ExpNeg(-(ahead / (0.33f * r) + across2 / (2.0f * sigma * sigma)));
+    const f32 glow = ExpNeg(-d2 * (1.0f / (2.0f * 0.12f * 0.12f)));
     return SmoothStep((along + 0.02f) / 0.1f) * (1.0f - SmoothStep((along - 0.7f * r) / (0.3f * r))) * (cone + glow);
 }
 
@@ -744,9 +780,9 @@ f32 AoShare(f32 ambient, f32 total)
     return total > 1.0f ? (ambient + kAoOfLights * (total - ambient)) / total : 1.0f;
 }
 
-// numNear: the primitive's NearLights. pAoShare, when given: AoShare of the result. smoke: a particle (FLAG_TINTED),
-// which floats above the lights' ceilings and gets the smoke's own lights.
-u32 LightVertex(const Vert& vert, u8 shade, u32 colour, u32 numNear, f32* pAoShare = NULL, bool smoke = false)
+// The lights' sum at a vertex, red, green and blue, the beams' capped: of the primitive's NearLights (numNear of them),
+// each light that reaches it in their order.
+void LightSum(const Vert& vert, u32 numNear, bool smoke, f32* pSum)
 {
     f32 lr = 0.0f, lg = 0.0f, lb = 0.0f;
     f32 sr = 0.0f, sg = 0.0f, sb = 0.0f;
@@ -776,9 +812,76 @@ u32 LightVertex(const Vert& vert, u8 shade, u32 colour, u32 numNear, f32* pAoSha
             (spot ? sb : lb) += light.mB * k;
         }
     }
-    lr += Cap(sr);
-    lg += Cap(sg);
-    lb += Cap(sb);
+    pSum[0] = lr + Cap(sr);
+    pSum[1] = lg + Cap(sg);
+    pSum[2] = lb + Cap(sb);
+}
+
+// LIGHT CACHE: LightSum at a tile's corner kept by its world position for the other tiles that share it (up to four on
+// the ground, the walls and roofs along their edges). Exact: the lights NearLights leaves out of a primitive reach none
+// of its corners, so a corner's sum is of the same lights in the same order whichever tile it is of, to the bit. Each
+// entry of the lights' list it was summed with (gLightsGen); two places a position may take.
+struct LightCacheEntry
+{
+    u32 mX, mY, mZ; // the position's bits
+    u32 mGen;
+    f32 mSum[3];
+    u32 mPad;
+};
+const u32 kLightCacheSize = 4096;
+LightCacheEntry gLightCache[kLightCacheSize];
+
+u32 Bits(f32 v)
+{
+    union { f32 f; u32 u; } b;
+    b.f = v;
+    return b.u;
+}
+
+void CachedLightSum(const Vert& vert, u32 numNear, f32* pSum)
+{
+    const u32 x = Bits(vert.x), y = Bits(vert.y), z = Bits(vert.z);
+    u32 h = x * 0x9E3779B1u ^ y * 0x85EBCA77u ^ z * 0xC2B2AE3Du;
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 13;
+    LightCacheEntry* pFirst = &gLightCache[h & (kLightCacheSize - 1)];
+    LightCacheEntry* pOther = &gLightCache[(h & (kLightCacheSize - 1)) ^ 1];
+    for (LightCacheEntry* pEntry : {pFirst, pOther})
+    {
+        if (pEntry->mGen == gLightsGen && pEntry->mX == x && pEntry->mY == y && pEntry->mZ == z)
+        {
+            PortProfile::Count(PortProfile::kCornersCached);
+            pSum[0] = pEntry->mSum[0], pSum[1] = pEntry->mSum[1], pSum[2] = pEntry->mSum[2];
+            return;
+        }
+    }
+    LightSum(vert, numNear, false, pSum);
+    // The first place unless it holds a sum of these lights and the other doesn't
+    LightCacheEntry* pEntry = pFirst->mGen == gLightsGen && pOther->mGen != gLightsGen ? pOther : pFirst;
+    pEntry->mX = x, pEntry->mY = y, pEntry->mZ = z;
+    pEntry->mGen = gLightsGen;
+    pEntry->mSum[0] = pSum[0], pEntry->mSum[1] = pSum[1], pEntry->mSum[2] = pSum[2];
+}
+
+// numNear: the primitive's NearLights. pAoShare, when given: AoShare of the result. smoke: a particle (FLAG_TINTED),
+// which floats above the lights' ceilings and gets the smoke's own lights. cache: a tile's corner (LIGHT CACHE).
+u32 LightVertex(const Vert& vert, u8 shade, u32 colour, u32 numNear, f32* pAoShare = NULL, bool smoke = false, bool cache = false)
+{
+    f32 sum[3] = {0.0f, 0.0f, 0.0f};
+    if (numNear)
+    {
+        PortProfile::Count(PortProfile::kCornersLit);
+        if (cache && !smoke)
+        {
+            CachedLightSum(vert, numNear, sum);
+        }
+        else
+        {
+            LightSum(vert, numNear, smoke, sum);
+        }
+    }
+    const f32 lr = sum[0], lg = sum[1], lb = sum[2];
     if (gAmbientTabGen != gAmbientGen)
     {
         UpdateAmbientTab();
@@ -992,7 +1095,8 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
             }
             else
             {
-                pVerts[i].diff = LightVertex(pVerts[i + 4], shade, pVerts[i].diff, numNear, occluded ? &aoShare[i] : NULL);
+                pVerts[i].diff = LightVertex(pVerts[i + 4], shade, pVerts[i].diff, numNear, occluded ? &aoShare[i] : NULL, false,
+                                             gDrawKind == PortProfile::kDrawTile);
             }
         }
     }
@@ -1042,6 +1146,14 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     {
         state |= RS_SHADOW;
     }
+    // ONE STATE FOR THE TILES
+    const bool blendOpaque = kOneTileState && gDrawKind == PortProfile::kDrawTile && !pOwn && !softShadow &&
+                             !(flags & (FLAG_BLEND_ADD | FLAG_BLEND_ALPHA | FLAG_COLOUR_KEY | FLAG_INTERNAL_BLIT));
+    const u32 alphaOne = blendOpaque ? 0xFF000000u : 0u;
+    if (blendOpaque)
+    {
+        state |= RS_BLEND_ALPHA;
+    }
 
     LogPrim(pVerts, count, state, pTexture, (flags & FLAG_INTERNAL_BLIT) != 0);
 
@@ -1051,7 +1163,7 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
         rv[i].x = pVerts[i].x;
         rv[i].y = pVerts[i].y;
         rv[i].rhw = pVerts[i].z;
-        rv[i].rgba = ArgbToRgba(pVerts[i].diff);
+        rv[i].rgba = ArgbToRgba(pVerts[i].diff) | alphaOne;
         rv[i].u = pVerts[i].u * scaleU;
         rv[i].v = pVerts[i].v * scaleV;
         if (perPixel)
@@ -1078,27 +1190,21 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
         }
         rv[i].ao = occluded ? aoShare[i] : 0.0f;
     }
-    RVertex tris[6] PORT_UNINITIALIZED;
-    s32 n = 3;
-    tris[0] = rv[0];
-    tris[1] = rv[1];
-    tris[2] = rv[2];
-    if (count == 4)
-    {
-        tris[3] = rv[0];
-        tris[4] = rv[2];
-        tris[5] = rv[3];
-        n = 6;
-    }
     if (gTraceScene && gSceneCount == gTraceScene)
     {
         fprintf(stderr, "  -> amb=%.1f lights=%u state=%x diff=%08x %08x %08x %08x\n", gAmbient[0], gNumLights, state, pVerts[0].diff,
                 pVerts[1].diff, pVerts[2].diff, count > 3 ? pVerts[3].diff : 0);
     }
-    gRenderer->DrawTriangles(tris, n, pTex, state);
+    gRenderer->DrawPolygon(rv, count, pTex, state);
     if (gHeatLevel > 0.0f)
     {
-        gRenderer->AddHeat(tris, n, pTex, gHeatLevel);
+        RVertex tris[6] PORT_UNINITIALIZED;
+        tris[0] = rv[0], tris[1] = rv[1], tris[2] = rv[2];
+        if (count == 4)
+        {
+            tris[3] = rv[0], tris[4] = rv[2], tris[5] = rv[3];
+        }
+        gRenderer->AddHeat(tris, count == 4 ? 6 : 3, pTex, gHeatLevel);
     }
     // The port's own draws and uploads after it (pictures, the minimap, the lamps) are none of the game's kinds.
     gRenderer->SetDrawKind(PortProfile::kDrawOther);
@@ -1476,6 +1582,7 @@ void port_LampLight(f32 dx, f32 dy, f32 width)
         {
             l.mDx = dx, l.mDy = dy, l.mWidth = width, l.mBeam = 1.0f;
         }
+        gLightsGen++; // the light changed
     }
 }
 
@@ -1542,6 +1649,7 @@ void port_AddSmokeLight(SLight* pLight)
         LightInternal& l = gLights[gNumLights - 1];
         l.mBrightness = (pLight->field_0 & 0xFF) / 255.0f;
         l.mCeiling = kSmokeOnly;
+        gLightsGen++; // the light changed
     }
 }
 
@@ -1911,7 +2019,7 @@ void port_LampPoolCorners(f32 x, f32 y, f32 dx, f32 dy, f32 range, f32* pCorners
 GBH_EXPORT void GTA2_CC gbh_DrawQuad(s32 flags, STexture* pTexture, Vert* pVerts, s32 baseColour)
 {
     LogCall("DrawQuad", flags, pTexture, baseColour);
-    PORT_PROFILE(kQuads);
+    PORT_PROFILE_SAMPLED(kQuads);
     DrawKindScope kind(PortProfile::kDrawQuad);
     RenderVerts((u32)flags, pTexture, pVerts, 4, (u32)baseColour & 0xFF);
 }
@@ -1919,7 +2027,7 @@ GBH_EXPORT void GTA2_CC gbh_DrawQuad(s32 flags, STexture* pTexture, Vert* pVerts
 GBH_EXPORT void GTA2_CC gbh_DrawTriangle(s32 flags, STexture* pTexture, Vert* pVerts, s32 diffuseColour)
 {
     LogCall("DrawTriangle", flags, pTexture, diffuseColour);
-    PORT_PROFILE(kQuads);
+    PORT_PROFILE_SAMPLED(kQuads);
     DrawKindScope kind(PortProfile::kDrawQuad);
     RenderVerts((u32)flags, pTexture, pVerts, 3, (u32)diffuseColour & 0xFF);
 }

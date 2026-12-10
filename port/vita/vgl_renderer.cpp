@@ -59,8 +59,10 @@ const char* kGlowFS =
     "    gl_FragColor = o;\n"
     "}\n";
 
-// A soft shadow (RS_SHADOW) with kSceneVS: the texture's alpha averaged over 3 x 3 bilinear taps 3/4 of the blur radius
-// apart, the radius the vertex red (texels * 32), times the vertex alpha. uTexSize: the texture's size in texels.
+// A soft shadow (RS_SHADOW) with kSceneVS, and in the same batch the alpha blended sprite it is the shadow of, both with its
+// texture: the shadow's UVs moved kShadowU along (Reserve), its texture's alpha averaged over 3 x 3 bilinear taps
+// 3/4 of the blur radius apart, the radius the vertex red (texels * 32), times the vertex alpha; the sprite as kSceneFS.
+// uTexSize: the texture's size in texels.
 const char* kShadowFS =
     "precision highp float;\n"
     "uniform sampler2D uTex;\n"
@@ -69,19 +71,29 @@ const char* kShadowFS =
     "varying vec2 vUV;\n"
     "void main()\n"
     "{\n"
-    "    vec2 stepUV = vec2(vCol.r * (255.0 * 0.75 / 32.0)) / uTexSize.xy;\n"
-    "    float sum = 0.0;\n"
-    "    for (int y = -1; y <= 1; y++)\n"
+    "    if (vUV.x < 2.0)\n"
     "    {\n"
-    "        for (int x = -1; x <= 1; x++)\n"
-    "        {\n"
-    "            vec2 p = vUV + vec2(float(x), float(y)) * stepUV;\n"
-    "            vec2 inside = step(vec2(0.0), p) * step(p, vec2(1.0));\n"
-    "            sum += texture2D(uTex, p).a * inside.x * inside.y;\n"
-    "        }\n"
+    "        gl_FragColor = texture2D(uTex, vUV) * vCol;\n"
     "    }\n"
-    "    gl_FragColor = vec4(0.0, 0.0, 0.0, sum / 9.0 * vCol.a);\n"
+    "    else\n"
+    "    {\n"
+    "        vec2 uv = vUV - vec2(4.0, 0.0);\n"
+    "        vec2 stepUV = vec2(vCol.r * (255.0 * 0.75 / 32.0)) / uTexSize.xy;\n"
+    "        float sum = 0.0;\n"
+    "        for (int y = -1; y <= 1; y++)\n"
+    "        {\n"
+    "            for (int x = -1; x <= 1; x++)\n"
+    "            {\n"
+    "                vec2 p = uv + vec2(float(x), float(y)) * stepUV;\n"
+    "                vec2 inside = step(vec2(0.0), p) * step(p, vec2(1.0));\n"
+    "                sum += texture2D(uTex, p).a * inside.x * inside.y;\n"
+    "            }\n"
+    "        }\n"
+    "        gl_FragColor = vec4(0.0, 0.0, 0.0, sum / 9.0 * vCol.a);\n"
+    "    }\n"
     "}\n";
+// How far a soft shadow's UVs are moved for kShadowFS to know it (the sprites' are 0 to 1)
+const float kShadowU = 4.0f;
 
 // A texture over the viewport: the frame on the screen with the gamma, the CPU surface over the frame.
 const char* kBlitVS =
@@ -427,15 +439,10 @@ SceUInt64 sKindUs[kGlKinds];
 class GLTime
 {
   public:
-    explicit GLTime(int kind = kGlOther) : mStart(0), mKind(kind), mZone(false)
+    explicit GLTime(int kind = kGlOther) : mStart(0), mKind(kind)
     {
         if (sTimingDepth++ == 0)
         {
-            if (PortProfile::gOn)
-            {
-                mZone = true;
-                PortProfile::Begin(PortProfile::kGl);
-            }
             mStart = sTiming ? sceKernelGetProcessTimeWide() : 0;
         }
     }
@@ -455,17 +462,17 @@ class GLTime
             {
                 sGlMaxUs = us;
             }
-        }
-        if (mZone)
-        {
-            PortProfile::End(PortProfile::kGl);
+            // The same two clock reads for PROFILER's part
+            if (PortProfile::gOn)
+            {
+                PortProfile::AddGl(us * 1000);
+            }
         }
     }
 
   private:
     SceUInt64 mStart;
     int mKind;
-    bool mZone;
 };
 
 // The forecasts' key for the game's sprites and tiles: all in one texture.
@@ -525,6 +532,7 @@ VGLRenderer::VGLRenderer()
 {
     memset(&mAtlas, 0, sizeof(mAtlas));
     mAtlas.mCell = -1;
+    mBatchShadows = false;
     memset(&mStats, 0, sizeof(mStats));
     memset(mForecast, 0, sizeof(mForecast));
     memset(mClip, 0, sizeof(mClip));
@@ -1258,16 +1266,22 @@ void VGLRenderer::ApplyState(u32 state, const SceneProgram* pProgram)
     mStateValid = true;
 }
 
-void VGLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state)
+// Room for count more vertices in the batch, a draw call first where the texture or the state is another (DrawTriangles,
+// DrawPolygon). pTex and state as drawn: a tile in the atlas the atlas, with its cell's place in *pAtlasU and *pAtlasV and
+// true returned in *pAtlas; none (or none uploaded) RS_NO_TEXTURE; a soft shadow true in *pShadow, its UVs then to be moved
+// kShadowU along. NULL when nothing is drawn.
+VGLRenderer::BatchVertex* VGLRenderer::Reserve(RTexture* pTex, u32 state, s32 count, bool* pAtlas, f32* pAtlasU, f32* pAtlasV,
+                                               bool* pShadow)
 {
     if (!mReady || count <= 0)
     {
-        return;
+        return NULL;
     }
     // A tile in the atlas: drawn with it, its UVs moved to its cell.
     const bool atlas = pTex && pTex->mCell >= 0;
-    const f32 atlasU = atlas ? pTex->mAtlasU : 0.0f;
-    const f32 atlasV = atlas ? pTex->mAtlasV : 0.0f;
+    *pAtlas = atlas;
+    *pAtlasU = atlas ? pTex->mAtlasU : 0.0f;
+    *pAtlasV = atlas ? pTex->mAtlasV : 0.0f;
     if (atlas)
     {
         pTex = &mAtlas;
@@ -1278,6 +1292,12 @@ void VGLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex
         pTex = 0;
     }
     CountForecast(pTex, state);
+    // A soft shadow in the batch of the alpha blended sprites with its texture (kShadowFS): its UVs moved kShadowU along
+    *pShadow = (state & RS_SHADOW) && pTex && mShadow.mId;
+    if (*pShadow)
+    {
+        state = (state & ~RS_SHADOW) | RS_BLEND_ALPHA;
+    }
     if (mBatchCount && (pTex != mBatchTex || state != mBatchState || mBatchCount + count > kMaxBatchVerts))
     {
         mFlushReason = mBatchCount + count > kMaxBatchVerts ? PortProfile::kFlushFull
@@ -1289,14 +1309,32 @@ void VGLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex
     if (!mBatchCount)
     {
         mBatchKind = mDrawKind;
+        mBatchShadows = false;
     }
     mBatchTex = pTex;
     mBatchState = state;
+    mBatchShadows = mBatchShadows || *pShadow;
     if ((size_t)(mBatchCount + count) > mBatch.size())
     {
         mBatch.resize((size_t)(mBatchCount + count));
     }
     BatchVertex* pOut = &mBatch[(size_t)mBatchCount];
+    mBatchCount += count;
+    return pOut;
+}
+
+void VGLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state)
+{
+    bool atlas, shadow;
+    f32 atlasU, atlasV;
+    BatchVertex* pOut = Reserve(pTex, state, count, &atlas, &atlasU, &atlasV, &shadow);
+    if (!pOut)
+    {
+        return;
+    }
+    const f32 scale = atlas ? (f32)kTileTexels / kAtlasSize : 1.0f;
+    atlasU += shadow ? kShadowU : 0.0f;
+    atlas = atlas || shadow;
     for (s32 i = 0; i < count; i++)
     {
         const RVertex& v = pVerts[i];
@@ -1304,19 +1342,50 @@ void VGLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex
         pOut[i].y = v.y;
         pOut[i].rhw = v.rhw;
         pOut[i].rgba = v.rgba;
-        pOut[i].u = v.u;
-        pOut[i].v = v.v;
+        pOut[i].u = atlas ? atlasU + v.u * scale : v.u;
+        pOut[i].v = atlas ? atlasV + v.v * scale : v.v;
     }
-    if (atlas)
+}
+
+// The game's tiles and quads: their three or four corners straight into the batch.
+void VGLRenderer::DrawPolygon(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state)
+{
+    if (count != 3 && count != 4)
     {
-        const f32 scale = (f32)kTileTexels / kAtlasSize;
-        for (s32 i = 0; i < count; i++)
-        {
-            pOut[i].u = atlasU + pOut[i].u * scale;
-            pOut[i].v = atlasV + pOut[i].v * scale;
-        }
+        return;
     }
-    mBatchCount += count;
+    bool atlas, shadow;
+    f32 atlasU, atlasV;
+    BatchVertex* pOut = Reserve(pTex, state, count == 4 ? 6 : 3, &atlas, &atlasU, &atlasV, &shadow);
+    if (!pOut)
+    {
+        return;
+    }
+    const f32 scale = atlas ? (f32)kTileTexels / kAtlasSize : 1.0f;
+    atlasU += shadow ? kShadowU : 0.0f;
+    atlas = atlas || shadow;
+    // Written before they're read: not zeroed first (-ftrivial-auto-var-init)
+    BatchVertex corners[4] __attribute__((uninitialized));
+    for (s32 i = 0; i < count; i++)
+    {
+        const RVertex& v = pVerts[i];
+        BatchVertex& c = corners[i];
+        c.x = v.x;
+        c.y = v.y;
+        c.rhw = v.rhw;
+        c.rgba = v.rgba;
+        c.u = atlas ? atlasU + v.u * scale : v.u;
+        c.v = atlas ? atlasV + v.v * scale : v.v;
+    }
+    pOut[0] = corners[0];
+    pOut[1] = corners[1];
+    pOut[2] = corners[2];
+    if (count == 4)
+    {
+        pOut[3] = corners[0];
+        pOut[4] = corners[2];
+        pOut[5] = corners[3];
+    }
 }
 
 void VGLRenderer::SetAttributes(const BatchVertex* p)
@@ -1391,8 +1460,8 @@ void VGLRenderer::Flush()
     {
         state |= kStateMipmap;
     }
-    // Each draw with the lightest program for it.
-    const bool shadow = (state & RS_SHADOW) && mShadow.mId && mBatchTex;
+    // Each draw with the lightest program for it: the shadows' where the batch has a soft shadow (with sprites or not).
+    const bool shadow = (mBatchShadows || (state & RS_SHADOW)) && mShadow.mId && mBatchTex;
     const SceneProgram* pProgram = shadow ? &mShadow : (mOptions.mBloom > 0.0f && mGlow.mId ? &mGlow : &mFaithful);
     ApplyState(state, pProgram);
     if (shadow)

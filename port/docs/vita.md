@@ -57,7 +57,13 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   memory left. The report is one write to the log (a line each was ~1 s of the game's every 5 seconds, below). The
   renderer's side of a tile is timed in one tile of 8 (`SampleScope`: a probe costs 1.5 microseconds, a tile's work a
   few), which splits the map's blocks and tiles into the game's walk (~1 ms zoomed out) and the renderer's work (~10
-  microseconds a tile); another tile of 8 is timed in parts (`SampleSplit`): set up, lights, batched.
+  microseconds a tile); another tile of 8 is timed in parts (`SampleSplit`): set up, lights, batched. Its own cost was
+  2 to 6 ms a frame (1300 to 3500 probes of 1.6 microseconds): the probe reads the Vita's clock directly
+  (`sceKernelGetProcessTimeWide`, without SDL's 64-bit division and the double's scaling), the quads and the soft
+  shadows (hundreds a frame) count their calls and what is inside them each time but read the clock once in 8
+  (`PORT_PROFILE_SAMPLED`, scaled up), and vitaGL's part comes from the two clock reads the renderer makes for SHOW
+  FPS's GL anyway (`PortProfile::AddGl`). The report's own time (13 to 25 ms, its write to the memory card) is left
+  out of the next frame and period, and a line gives the slowest frame's parts of a millisecond or more.
 - **Uploads.** A texture with mips first has its transparent texels filled from their visible neighbours (`Dilate`),
   which skips the ones with none near (most of a sprite's slot): the cars' sprites with their damage or lights are
   uploaded each time one is made again. The original keeps 48 of them, 16 for sprites taller than 64 texels (the
@@ -79,10 +85,44 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
 - **Minimap.** `fmaxf` and `fminf` are calls into newlib on the Cortex-A9 (no single instruction for them without
   finite math), and the minimap's pictures met them millions of times: the scanner's lit map (`BuildScreen`, a
   million texels) took 7.8 s of every level's load. `minimap_internal.hpp` has `MaxF`, `MinF`, `Clamp01` and `Rgba`
-  inline; `BuildScreen` raises to the 28th by squaring and shades its rows on three threads, each texel the same as
-  on one. Each frame the lens's mesh is kept while the hole and the lens stay, the pulse and the scanlines are one
+  inline; `BuildScreen` raises to the 28th by squaring and shades its rows on the three cores (`PortWorkers`,
+  below), each texel the same as on one. Each frame the lens's mesh is kept while the hole and the lens stay, the pulse and the scanlines are one
   draw each, the threats' lamps draw a layer at a time (glows, trails, then the beads' rims, bodies and shines) and
   `DrawXyuv` clears only the vertices it fills. PROFILER's `minimap` part is under `hud`.
+- **Light cache.** Lit on the CPU, each tile's corner summed the lights near it: a corner of the ground is that of four
+  tiles, the walls and roofs share their edges, so most sums were made several times. `CachedLightSum`
+  (`gbh_api.cpp`) keeps them by the corner's world position for the lights' list they were made with (`gLightsGen`),
+  4096 entries, two places for each position. Exact: the lights `NearLights` leaves out of a tile reach none of its
+  corners, so a corner's sum is of the same lights in the same order whichever tile asks, to the bit (a host test of
+  half a million corners: none differ). PROFILER's lights line counts the corners lit and those from the cache. The
+  headlights' `Beam` had three `expf` calls: the cone's two are one, and `ExpNeg` is a polynomial with the power of
+  2 put in the exponent's bits (within a part in a hundred thousand), none behind the lamp.
+- **One state for the tiles.** The map mixes opaque tiles (no blending) and see-through ones (alpha blended), and
+  each change of blending ended the atlas's batch: 250 draw calls a frame zoomed out. On the Vita an opaque tile is
+  drawn alpha blended with its texture's alpha and its corners' all 1 (`kOneTileState`: the opaque palettes' index 0
+  gets alpha 255 too): the texel times 1 plus what was under times 0, the same colours, and the bloom's mask taken away
+  where it covers as an opaque draw does.
+- **The quads into the batch.** `IRenderer::DrawPolygon` takes a tile's or a quad's three or four corners; the Vita's
+  writes them into the batch as two triangles, where `RenderVerts` made six 52-byte vertices for `DrawTriangles` to
+  copy again. `AddHeat` still gets the triangles, when a flame is hot.
+- **Shadows with their sprites.** A soft shadow is drawn from its sprite's texture right before it, with the shadow's
+  program: two batch breaks for each. The shadow's program (`kShadowFS`) now also draws the sprite as `kSceneFS` does,
+  telling the two apart by the shadow's UVs moved 4 along (`kShadowU`), so a shadow joins the batch of its alpha
+  blended sprite: one draw call where there were three. The same order, the same pixels.
+- **Interpolation.** Each frame moved the sprites to their drawn places by a walk of the sprite pool's 6144 slots
+  (twice, and once a step for their places), of which 1500 or so are in use, and cleared two tables of the slots.
+  `PortInterp` keeps the sprites in use as bits, each set as a sprite is taken from the pool
+  (`gPortSpriteAllocatedHook` in `Sprite::PoolAllocate`), cleared once it is seen free; after the network's rollback
+  and every 128 steps it looks at them all again. Only the slots it marked are cleared.
+- **Fire and smoke.** Each wisp looked at every fire for the glow from below, a square root and a division each: now
+  only those within reach and brighter than what it has. The wisps' four `powf` calls are a polynomial `Pow01` (a few
+  parts in a hundred thousand), the noise's `floorf` a cast.
+- **Cores.** `PortWorkers` (`port/src/workers.cpp`) is the work split over the Vita's three cores for the game: two
+  worker threads kept for the whole run, each pinned to its core (1 and 2) with
+  `sceKernelChangeThreadCpuAffinityMask`, waiting on a semaphore between jobs; the caller does the first part. SDL's
+  threads start with the creating thread's cores (affinity 0), which may well be one. The log says what the workers
+  got (`workers:` with each one's cores and the main thread's), and the minimap's lit map (`BuildScreen`, its first
+  user) logs each part's time and the core it ran on (`minimap screen:`).
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - **Loading.** newlib's stdio buffers 1 KB and reads a large `fread` through it, a call to the memory card for each
   1 KB: the files the game opens get 64 KB (`port_fopen`, `compat/src/crt.cpp`). RETRY and the pause menu's LOAD

@@ -2,7 +2,7 @@
 // start with PROFILE: the game's steps and the frame's drawing split into their parts (each part's whole time, its own
 // without its parts', the calls into vitaGL inside it), how many of each thing there were, the pools' use and, on the
 // Vita, the renderer's draw calls (why each batch ended, how many one texture for all would leave), its textures and
-// the memory left. Off, a part costs a test of a flag.
+// the memory left; and the slowest frame's parts. Off, a part costs a test of a flag.
 #pragma once
 #include "types.hpp"
 
@@ -65,6 +65,8 @@ enum Counter
     kLightGrids, // the lights binned by the map's cells (NearLights' grid), built again when the list changed
     kLightTests, // the lights looked at for those (NearLights): those of their cells
     kNearLights, // and found near
+    kCornersLit, // the corners of those with lights near (LightVertex)
+    kCornersCached, // of them, a tile's whose sum another tile had found (gbh_api.cpp's LIGHT CACHE)
     kCounters
 };
 
@@ -113,8 +115,18 @@ struct RenderStats
 
 extern bool gOn;
 
+// Parts too short for two probes of their own each time (a tile's work is a few microseconds, a probe about one): timed
+// once in kSampleEvery and scaled up
+const u32 kSampleEvery = 8;
+
 void Begin(Zone zone);
+// A part met hundreds of times a frame (a quad, a shadow): its calls and the parts and vitaGL's calls inside it counted
+// each time, its own time read once in kSampleEvery and scaled up
+void BeginSampled(Zone zone);
 void End(Zone zone);
+// The time of a call into vitaGL, in nanoseconds, timed by the renderer (vgl_renderer.cpp's GLTime): the part kGl inside
+// the part open
+void AddGl(unsigned long long ns);
 
 inline void Count(Counter counter, u32 n = 1)
 {
@@ -148,9 +160,30 @@ class Scope
     bool mOn;
 };
 
-// Parts too short for two probes of their own each time (a tile's work is a few microseconds, a probe 1.5): timed once
-// in kSampleEvery, less vitaGL's time inside, and scaled up
-const u32 kSampleEvery = 8;
+class SampledScope
+{
+  public:
+    explicit SampledScope(Zone zone) : mZone(zone), mOn(gOn)
+    {
+        if (mOn)
+        {
+            BeginSampled(zone);
+        }
+    }
+    ~SampledScope()
+    {
+        if (mOn)
+        {
+            End(mZone);
+        }
+    }
+
+  private:
+    Zone mZone;
+    bool mOn;
+};
+
+// The renderer's side of a tile, timed in parts once in kSampleEvery, less vitaGL's time inside, and scaled up
 enum Sampled
 {
     kSampledTiles,      // the renderer's side of a tile (gbh_DrawTile): its lighting and batching
@@ -214,6 +247,8 @@ void FrameDrawn();
 #define PORT_PROFILE_CAT(a, b) PORT_PROFILE_CAT2(a, b)
 // The rest of the block as that part
 #define PORT_PROFILE(zone) PortProfile::Scope PORT_PROFILE_CAT(portProfile, __LINE__)(PortProfile::zone)
+// The same for a part met hundreds of times a frame (BeginSampled)
+#define PORT_PROFILE_SAMPLED(zone) PortProfile::SampledScope PORT_PROFILE_CAT(portProfile, __LINE__)(PortProfile::zone)
 // A statement as that part
 #define PORT_PROFILED(zone, statement)                                                                                      \
     {                                                                                                                       \
@@ -222,5 +257,6 @@ void FrameDrawn();
     }
 #else
 #define PORT_PROFILE(zone)
+#define PORT_PROFILE_SAMPLED(zone)
 #define PORT_PROFILED(zone, statement) statement
 #endif

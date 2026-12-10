@@ -5,8 +5,10 @@
 #if defined(GTA2_PORT_SDL)
 #include "settings.hpp"
 #include "map_0x370.hpp"
+#include "workers.hpp"
 #include <SDL3/SDL.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace PortMinimap
@@ -444,18 +446,22 @@ void ShadeRows(const ScreenRows& rows)
     }
 }
 
-int SDLCALL ShadeRowsThread(void* pRows)
+// Part `part` of `parts` of the screen's rows (PortWorkers::Job)
+void ShadeRowsPart(void* pRows, s32 part, s32 parts)
 {
-    ShadeRows(*static_cast<const ScreenRows*>(pRows));
-    return 0;
+    ScreenRows rows = *static_cast<const ScreenRows*>(pRows);
+    rows.mTop = kMapTexels * part / parts;
+    rows.mBottom = kMapTexels * (part + 1) / parts;
+    ShadeRows(rows);
 }
 
 // The map as a lit model: each block flat in its colour (FlatColours), roof edges bevelled and lit from the top left
 // with an outline on their higher side, shadows cast to the bottom right, darker where walls meet the ground; a little
 // faded, blacks lifted, as an old monitor shows it. Built while the level loads: its million texels in bands of rows
-// on threads of their own, each texel's sum the same as on one.
+// on the three cores (PortWorkers), each texel's sum the same as on one; the times logged.
 void BuildScreen()
 {
+    const Uint64 start = SDL_GetTicksNS();
     const Picture& map = sPictures[kMapSlot][0];
     Picture& out = sPictures[kScreenSlot][0];
     const std::vector<f32> flat = FlatColours();
@@ -465,31 +471,20 @@ void BuildScreen()
     const s32 n = kMapTexels;
     out.mWidth = out.mHeight = n;
     out.mPixels.resize(map.mPixels.size());
-    // The Vita's three cores for the game.
-    const s32 kParts = 3;
-    ScreenRows parts[kParts];
-    SDL_Thread* threads[kParts] = {};
-    for (s32 p = 0; p < kParts; p++)
-    {
-        parts[p] = ScreenRows{flat.data(), h.data(), bevel.data(), wide.data(), out.mPixels.data(), n * p / kParts, n * (p + 1) / kParts};
-        // The first on this thread; any other without one of its own also.
-        threads[p] = p ? SDL_CreateThread(ShadeRowsThread, "minimap screen", &parts[p]) : NULL;
-    }
-    for (s32 p = 0; p < kParts; p++)
-    {
-        if (!threads[p])
-        {
-            ShadeRows(parts[p]);
-        }
-    }
-    for (s32 p = 0; p < kParts; p++)
-    {
-        if (threads[p])
-        {
-            SDL_WaitThread(threads[p], NULL);
-        }
-    }
+    const Uint64 prepared = SDL_GetTicksNS();
+    ScreenRows rows{flat.data(), h.data(), bevel.data(), wide.data(), out.mPixels.data(), 0, n};
+    PortWorkers::Run(ShadeRowsPart, &rows, PortWorkers::kMaxParts);
     out.mVersion++;
+    PortWorkers::Part parts[PortWorkers::kMaxParts];
+    const s32 count = PortWorkers::LastParts(parts);
+    char text[200];
+    s32 at = snprintf(text, sizeof(text), "minimap screen: made ready in %.0f ms, shaded in %.0f ms; its parts", (prepared - start) / 1e6,
+                      (SDL_GetTicksNS() - prepared) / 1e6);
+    for (s32 p = 0; p < count && at > 0 && static_cast<size_t>(at) < sizeof(text); p++)
+    {
+        at += snprintf(text + at, sizeof(text) - at, "%s %.0f ms on core %d", p ? "," : "", parts[p].mUs / 1e3, static_cast<int>(parts[p].mCpu));
+    }
+    SDL_Log("%s", text);
 }
 
 // Glass over the map, in the HUD's manner: a soft highlight to the top left with a bright spot, a dark rim inside the

@@ -21,11 +21,13 @@ u32 gCounts[kCounters];
 EXTERN_GLOBAL(GridSpriteLink_Pool*, gGridSpriteLink_Pool);
 EXTERN_GLOBAL(dummy_count_type, gNumDummyChars);
 
-unsigned long long port_NowNs();
 #if defined(__vita__)
+#include <psp2/kernel/processmgr.h>
 // compat/src/video_port.cpp: the renderer's counts so far, and the memory vitaGL has left.
 void port_RenderStats(PortProfile::RenderStats* pStats);
 void port_VitaMemory(char* pOut, size_t size);
+#else
+unsigned long long port_NowNs();
 #endif
 
 namespace PortProfile
@@ -34,6 +36,16 @@ namespace
 {
 const unsigned long long kPeriodNs = 5000000000ull;
 const s32 kMaxDepth = 32;
+
+// The probe: the clock read straight on the Vita (SDL's ticks add a 64-bit division and a double's scaling to it)
+inline unsigned long long Now()
+{
+#if defined(__vita__)
+    return sceKernelGetProcessTimeWide() * 1000ull;
+#else
+    return port_NowNs();
+#endif
+}
 
 const char* const kNames[kZones] = {"step", "update", "players", "peds", "peds update", "peds spawn", "transport", "cars", "cars update",
                                     "traffic", "objects", "scripts", "police", "particles", "hud update", "sound", "after step", "draw",
@@ -49,17 +61,23 @@ static_assert(sizeof(kNames) / sizeof(kNames[0]) == kZones && sizeof(kParents) /
 struct Open
 {
     Zone zone;
+    u32 scale; // 1 timed each time; a sampled part's kSampleEvery when timed this time, 0 when not
     unsigned long long start;
-    unsigned long long children; // the time of the parts met inside it
+    long long children; // the time of the parts met inside it
 };
 
 Open sStack[kMaxDepth];
 s32 sDepth;
 // Per zone over the period: all of its time, its own (less its parts'), the calls into vitaGL's inside it, and how
-// many times it was met.
-unsigned long long sTotal[kZones], sSelf[kZones], sGlIn[kZones];
+// many times it was met. Signed: a sampled part's estimate can come out above the time it is inside.
+long long sTotal[kZones], sSelf[kZones], sGlIn[kZones];
 u32 sCalls[kZones];
 u32 sProbes;
+// A sampled part's turn: timed when it comes round to kSampleEvery
+u32 sTurn[kZones];
+// Each part's time in the frame being drawn, and in the slowest frame of the period, with its steps
+long long sFrameTotal[kZones], sWorst[kZones];
+u32 sFrameSteps, sWorstSteps;
 // vitaGL's time so far (kGl), for the sampled parts; and theirs, scaled up, with their calls
 unsigned long long sGlAll;
 unsigned long long sSampledNs[kSampledParts];
@@ -83,11 +101,20 @@ void Reset(unsigned long long now)
     memset(gCounts, 0, sizeof(gCounts));
     memset(sSampledNs, 0, sizeof(sSampledNs));
     memset(sSampledCalls, 0, sizeof(sSampledCalls));
+    memset(sFrameTotal, 0, sizeof(sFrameTotal));
+    memset(sWorst, 0, sizeof(sWorst));
+    sFrameSteps = 0;
+    sWorstSteps = 0;
     sProbes = 0;
     sPeriodStart = now;
     sFrameMax = 0;
     sFrames = 0;
     sSteps = 0;
+}
+
+f64 Ms(long long ns)
+{
+    return ns > 0 ? ns / 1e6 : 0.0;
 }
 
 s32 Depth(Zone zone)
@@ -116,12 +143,12 @@ void Line(const char* pText)
 f64 ProbeUs()
 {
     const s32 kReads = 256;
-    const unsigned long long start = port_NowNs();
+    const unsigned long long start = Now();
     for (s32 i = 0; i < kReads; i++)
     {
-        port_NowNs();
+        Now();
     }
-    return (port_NowNs() - start) / 1e3 / (kReads + 1);
+    return (Now() - start) / 1e3 / (kReads + 1);
 }
 
 u32 InUse(s32 size, s32 free)
@@ -148,9 +175,25 @@ void Report(unsigned long long now)
         }
         char name[40];
         snprintf(name, sizeof(name), "%*s%s", Depth(zone) * 2, "", kNames[zone]);
-        snprintf(line, sizeof(line), "%-26s %9.2f %8.2f %10.2f %15.1f", name, sTotal[zone] / 1e6 / frames, sSelf[zone] / 1e6 / frames,
-                 sGlIn[zone] / 1e6 / frames, sCalls[zone] / frames);
+        snprintf(line, sizeof(line), "%-26s %9.2f %8.2f %10.2f %15.1f", name, Ms(sTotal[zone]) / frames, Ms(sSelf[zone]) / frames,
+                 Ms(sGlIn[zone]) / frames, sCalls[zone] / frames);
         Line(line);
+    }
+    // The slowest frame's parts of a millisecond or more, as in the table
+    {
+        std::string worst;
+        char part[64];
+        snprintf(part, sizeof(part), "the slowest frame: %.1f ms, %u steps in it;", sFrameMax / 1e6, sWorstSteps);
+        worst = part;
+        for (s32 zone = 0; zone < kZones; zone++)
+        {
+            if (sWorst[zone] >= 1000000)
+            {
+                snprintf(part, sizeof(part), " %s %.1f", kNames[zone], sWorst[zone] / 1e6);
+                worst += part;
+            }
+        }
+        Line(worst.c_str());
     }
     snprintf(line, sizeof(line),
              "a frame: %.0f sprites drawn, %.0f soft shadows, %.0f tiles of %.0f places looked at (%.0f with a block), %.1f car masks "
@@ -173,12 +216,16 @@ void Report(unsigned long long now)
              kSampleEvery, sampledMs[kSampledTiles], sampledUs[kSampledTiles], sampledUs[kSampledTileSetup], sampledUs[kSampledTileLights],
              sampledUs[kSampledTileSubmit]);
     Line(line);
-    snprintf(line, sizeof(line), "a frame: %.0f lights in %.1f grids, %.0f tiles and quads lit on the CPU, %.0f lights looked at for them, %.0f near",
+    snprintf(line, sizeof(line),
+             "a frame: %.0f lights in %.1f grids, %.0f tiles and quads lit on the CPU, %.0f lights looked at for them, %.0f near; %.0f "
+             "corners with lights near, %.0f of them from the light cache",
              gCounts[kLights] / frames, gCounts[kLightGrids] / frames, gCounts[kLitDraws] / frames, gCounts[kLightTests] / frames,
-             gCounts[kNearLights] / frames);
+             gCounts[kNearLights] / frames, gCounts[kCornersLit] / frames, gCounts[kCornersCached] / frames);
     Line(line);
-    snprintf(line, sizeof(line), "the profiler: %.0f probes a frame at %.2f microseconds each, in the times above; its last report %.1f ms",
-             sProbes / frames, probeUs, sReportNs / 1e6);
+    snprintf(line, sizeof(line),
+             "the profiler: %.0f probes a frame at %.2f microseconds each, in the times above (quads and shadows timed 1 in %u); its last "
+             "report %.1f ms, left out of the frames",
+             sProbes / frames, probeUs, kSampleEvery, sReportNs / 1e6);
     Line(line);
     snprintf(line, sizeof(line), "in use: peds %u/%d, chars %u/%d, cars %u/%d, sprites %u/%d, grid links %u/%d; walkers and drivers %u",
              InUse(kPortPedPoolSize, gPedPool ? gPedPool->mPool.PortFree() : kPortPedPoolSize), kPortPedPoolSize,
@@ -233,29 +280,64 @@ void Report(unsigned long long now)
     sReport.pop_back(); // the last line's end
     SDL_Log("%s", sReport.c_str());
     sReport.clear();
-    sReportNs = port_NowNs() - now;
-    Reset(now);
+    // The report's own time (its log write mostly) left out of the next period and its first frame
+    const unsigned long long end = Now();
+    sReportNs = end - now;
+    Reset(end);
+    sLastFrame = end;
 }
-} // namespace
 
-void Begin(Zone zone)
+void Push(Zone zone, u32 scale)
 {
-    const unsigned long long now = port_NowNs();
-    sProbes++;
+    unsigned long long now = 0;
+    if (scale)
+    {
+        now = Now();
+        sProbes++;
+    }
     if (sDepth < kMaxDepth)
     {
         Open& open = sStack[sDepth];
         open.zone = zone;
+        open.scale = scale;
         open.start = now;
         open.children = 0;
     }
     sDepth++;
 }
 
+// A part's time counted in it, the frame and the part it is inside
+void Add(Zone zone, long long total, long long self)
+{
+    sTotal[zone] += total;
+    sSelf[zone] += self;
+    sCalls[zone]++;
+    sFrameTotal[zone] += total;
+    if (sDepth > 0 && sDepth <= kMaxDepth)
+    {
+        sStack[sDepth - 1].children += total;
+    }
+}
+} // namespace
+
+void Begin(Zone zone)
+{
+    Push(zone, 1);
+}
+
+void BeginSampled(Zone zone)
+{
+    u32 scale = 0;
+    if (++sTurn[zone] >= kSampleEvery)
+    {
+        sTurn[zone] = 0;
+        scale = kSampleEvery;
+    }
+    Push(zone, scale);
+}
+
 void End(Zone zone)
 {
-    const unsigned long long now = port_NowNs();
-    sProbes++;
     if (sDepth <= 0)
     {
         return;
@@ -266,23 +348,28 @@ void End(Zone zone)
         return; // not the part that was begun: left uncounted
     }
     const Open& open = sStack[sDepth];
-    const unsigned long long time = now - open.start;
-    sTotal[zone] += time;
-    sSelf[zone] += time > open.children ? time - open.children : 0;
-    sCalls[zone]++;
+    if (!open.scale)
+    {
+        // A sampled part not timed this time: only what was counted inside it
+        Add(zone, open.children, 0);
+        return;
+    }
+    const long long time = static_cast<long long>(Now() - open.start);
+    sProbes++;
+    const long long self = (time - open.children) * open.scale;
+    Add(zone, open.scale == 1 ? time : open.children + self, self);
+}
+
+void AddGl(unsigned long long ns)
+{
+    const long long time = static_cast<long long>(ns);
+    sProbes += 2; // the renderer's
+    sGlAll += ns;
     if (sDepth > 0 && sDepth <= kMaxDepth)
     {
-        Open& parent = sStack[sDepth - 1];
-        parent.children += time;
-        if (zone == kGl)
-        {
-            sGlIn[parent.zone] += time;
-        }
+        sGlIn[sStack[sDepth - 1].zone] += time;
     }
-    if (zone == kGl)
-    {
-        sGlAll += time;
-    }
+    Add(kGl, time, time);
 }
 
 // A sampled part's time, less vitaGL's inside it, scaled up
@@ -298,7 +385,7 @@ SampleScope::SampleScope(Sampled part, bool due) : mPart(part), mOn(gOn && due),
     {
         sProbes++;
         mGlStart = sGlAll;
-        mStart = port_NowNs();
+        mStart = Now();
     }
 }
 
@@ -306,7 +393,7 @@ SampleScope::~SampleScope()
 {
     if (mOn)
     {
-        const unsigned long long time = port_NowNs() - mStart;
+        const unsigned long long time = Now() - mStart;
         sProbes++;
         AddSampled(mPart, time, sGlAll - mGlStart);
     }
@@ -314,7 +401,7 @@ SampleScope::~SampleScope()
 
 void SampleSplit::NextOn(Sampled part)
 {
-    const unsigned long long now = port_NowNs();
+    const unsigned long long now = Now();
     sProbes++;
     if (mPart != kSampledParts)
     {
@@ -328,12 +415,13 @@ void SampleSplit::NextOn(Sampled part)
 void StepDone()
 {
     sSteps++;
+    sFrameSteps++;
 }
 
 void FrameDrawn()
 {
     const bool on = PortSettings::Profiler();
-    const unsigned long long now = port_NowNs();
+    const unsigned long long now = Now();
     if (on != gOn)
     {
         gOn = on;
@@ -356,7 +444,11 @@ void FrameDrawn()
     if (sLastFrame && now - sLastFrame > sFrameMax)
     {
         sFrameMax = now - sLastFrame;
+        memcpy(sWorst, sFrameTotal, sizeof(sWorst));
+        sWorstSteps = sFrameSteps;
     }
+    memset(sFrameTotal, 0, sizeof(sFrameTotal));
+    sFrameSteps = 0;
     sLastFrame = now;
     sFrames++;
     if (now - sPeriodStart >= kPeriodNs)
@@ -373,7 +465,15 @@ void Begin(Zone)
 {
 }
 
+void BeginSampled(Zone)
+{
+}
+
 void End(Zone)
+{
+}
+
+void AddGl(unsigned long long)
 {
 }
 

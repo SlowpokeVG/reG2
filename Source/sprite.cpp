@@ -2476,6 +2476,12 @@ void Sprite::PoolAllocate()
     {
         gSpriteManager->mIdBase = 1;
     }
+#if defined(GTA2_PORT)
+    if (gPortSpriteAllocatedHook)
+    {
+        gPortSpriteAllocatedHook(this);
+    }
+#endif
 }
 
 MATCH_FUNC(0x5a3030)

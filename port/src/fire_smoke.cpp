@@ -64,10 +64,48 @@ const f32 kWispShare = 0.5f;
 const f32 kWispShare = 1.0f;
 #endif
 
+// 2^t for t at or under 0, to a part in a million: its whole power of 2 put in the exponent's bits, a polynomial for the rest
+f32 Exp2Neg(f32 t)
+{
+    if (t < -126.0f)
+    {
+        return 0.0f;
+    }
+    const s32 i = static_cast<s32>(t); // toward 0: f in (-1, 0]
+    const f32 f = t - static_cast<f32>(i);
+    const f32 p = 0.99999994f + f * (0.69314218f + f * (0.24017160f + f * (0.055278141f + f * (0.0091868788f + f * 0.00093811681f))));
+    union { f32 f; u32 u; } v;
+    v.f = p;
+    v.u += static_cast<u32>(i) << 23;
+    return v.f;
+}
+
+// x^y for x in 0 to 1 and y above 0, to a few parts in a hundred thousand (the wisps' heights, sizes and alphas), without
+// powf's call: 2^(y log2 x), log2 of the mantissa a polynomial. Four a wisp a frame.
+f32 Pow01(f32 x, f32 y)
+{
+    if (x <= 0.0f)
+    {
+        return 0.0f;
+    }
+    if (x >= 1.0f)
+    {
+        return 1.0f;
+    }
+    union { f32 f; u32 u; } v;
+    v.f = x;
+    const f32 e = static_cast<f32>(static_cast<s32>((v.u >> 23) & 0xFF) - 127);
+    v.u = (v.u & 0x007FFFFFu) | 0x3F800000u; // the mantissa, 1 to 2
+    const f32 m = v.f - 1.0f;
+    const f32 l = e + m * (1.4418799f + m * (-0.70886457f + m * (0.41524327f + m * (-0.19351345f + m * 0.045266896f))));
+    return Exp2Neg(y * l);
+}
+
 // A wisp's opacity for kWispShare: n wisps of alpha a cover as n * share of alpha 1 - (1 - a)^(1 / share).
 f32 Opacity(f32 alpha)
 {
-    return kWispShare < 1.0f ? 1.0f - powf(1.0f - alpha, 1.0f / kWispShare) : alpha;
+    const f32 b = 1.0f - alpha;
+    return kWispShare == 0.5f ? 1.0f - b * b : (kWispShare < 1.0f ? 1.0f - Pow01(b, 1.0f / kWispShare) : alpha);
 }
 
 const s32 kMaxEmitters = 48;
@@ -136,9 +174,16 @@ f32 Smooth(f32 e0, f32 e1, f32 v)
 }
 
 // Smooth value noise in [0, 1] over x, y and t, a lattice cell apart.
+// floorf without its call
+f32 Floor(f32 v)
+{
+    const f32 i = static_cast<f32>(static_cast<s32>(v));
+    return i > v ? i - 1.0f : i;
+}
+
 f32 Noise3(u32 seed, f32 x, f32 y, f32 t)
 {
-    const f32 fx = floorf(x), fy = floorf(y), ft = floorf(t);
+    const f32 fx = Floor(x), fy = Floor(y), ft = Floor(t);
     const s32 ix = static_cast<s32>(fx), iy = static_cast<s32>(fy), it = static_cast<s32>(ft);
     const f32 sx = (x - fx) * (x - fx) * (3.0f - 2.0f * (x - fx)), sy = (y - fy) * (y - fy) * (3.0f - 2.0f * (y - fy));
     const f32 st = (t - ft) * (t - ft) * (3.0f - 2.0f * (t - ft));
@@ -489,7 +534,7 @@ void BuildPuffs(f64 now, bool trim)
     {
         const Puff& p = sPuffs[i];
         const f32 u = Clamp01(static_cast<f32>(now - p.mBorn) / p.mLife);
-        sZ[i] = p.mZ + p.mRise * p.mLife / 1.7f * (1.0f - powf(1.0f - u, 1.7f));
+        sZ[i] = p.mZ + p.mRise * p.mLife / 1.7f * (1.0f - Pow01(1.0f - u, 1.7f));
         s32 j = n++;
         while (j > 0 && sZ[sOrder[j - 1]] > sZ[i])
         {
@@ -499,6 +544,22 @@ void BuildPuffs(f64 now, bool trim)
         sOrder[j] = i;
     }
     const f32 t = static_cast<f32>(fmod(now, 4096.0));
+    // The flames that light the wisps from below (each wisp looks at them all): where, how far, how bright
+    struct Warmth
+    {
+        f32 mX, mY, mInner, mReach, mReach2, mLevel;
+    };
+    Warmth warmth[kMaxEmitters];
+    s32 numWarmth = 0;
+    for (s32 i = 0; i < sNumEmitters; i++)
+    {
+        const Emitter& e = sEmitters[i];
+        if (e.mSeen && e.mTarget > 0.0f && e.mpKind != &kBlast)
+        {
+            const f32 reach = 0.15f + 1.4f * e.mpKind->mSpread;
+            warmth[numWarmth++] = Warmth{e.mX, e.mY - 0.5f * FlameTip(*e.mpKind), 0.5f * reach, reach, reach * reach, e.mLevel};
+        }
+    }
     s32 count = 0;
     for (s32 o = 0; o < n; o++)
     {
@@ -506,7 +567,7 @@ void BuildPuffs(f64 now, bool trim)
         const f32 age = static_cast<f32>(now - p.mBorn);
         const f32 u = Clamp01(age / p.mLife);
         const f32 ease = 1.0f - (1.0f - u) * (1.0f - u);
-        f32 alpha = p.mAlpha * Smooth(0.0f, 0.05f, u) * powf(1.0f - u, 0.85f);
+        f32 alpha = p.mAlpha * Smooth(0.0f, 0.05f, u) * Pow01(1.0f - u, 0.85f);
         if (alpha < 0.004f)
         {
             continue;
@@ -515,19 +576,21 @@ void BuildPuffs(f64 now, bool trim)
         // so that the plume curls and breaks up.
         const f32 wind = age * (0.6f + 0.4f * u) * (0.8f + 0.4f * Hash(p.mSeed, 1));
         f32 x = p.mX + kWindX * wind, y = p.mY + kWindY * wind;
-        const f32 push = kTurbulence * powf(u, 0.7f);
+        const f32 push = kTurbulence * Pow01(u, 0.7f);
         x += push * (2.0f * Noise3(0x7E1Au, x * 1.6f, y * 1.6f, t * 0.5f) - 1.0f);
         y += push * (2.0f * Noise3(0x3C5Fu, x * 1.6f, y * 1.6f, t * 0.5f) - 1.0f);
         // Lit from below by the flames while it is still over them, or over any other: a deep orange there and
         // thinner, as a grey over the yellow flames would turn them olive.
         f32 warm = p.mGlow * (1.0f - Smooth(0.0f, 0.25f, u));
-        for (s32 i = 0; i < sNumEmitters; i++)
+        for (s32 i = 0; i < numWarmth; i++)
         {
-            const Emitter& e = sEmitters[i];
-            if (e.mSeen && e.mTarget > 0.0f && e.mpKind != &kBlast)
+            // None from one out of its reach, or not brighter than what it has
+            const Warmth& w = warmth[i];
+            const f32 dx = x - w.mX, dy = y - w.mY, d2 = dx * dx + dy * dy;
+            if (d2 < w.mReach2 && w.mLevel > warm)
             {
-                const f32 dx = x - e.mX, dy = y - e.mY + 0.5f * FlameTip(*e.mpKind), reach = 0.15f + 1.4f * e.mpKind->mSpread;
-                warm = fmaxf(warm, e.mLevel * (1.0f - Smooth(0.5f * reach, reach, sqrtf(dx * dx + dy * dy))));
+                const f32 lit = w.mLevel * (1.0f - Smooth(w.mInner, w.mReach, sqrtf(d2)));
+                warm = lit > warm ? lit : warm;
             }
         }
         alpha *= 1.0f - 0.55f * warm;
@@ -551,7 +614,8 @@ void BuildPuffs(f64 now, bool trim)
         }
         // A little darker where it leaves the fire.
         const f32 shade = 0.78f + 0.22f * u;
-        const u32 r = static_cast<u32>(255.0f * fminf(shade + 0.25f * warm, 1.0f));
+        const f32 red = shade + 0.25f * warm;
+        const u32 r = static_cast<u32>(255.0f * (red < 1.0f ? red : 1.0f));
         const u32 g = static_cast<u32>(255.0f * shade * (1.0f - 0.45f * warm));
         const u32 b = static_cast<u32>(255.0f * shade * (1.0f - 0.75f * warm));
         const u32 a = static_cast<u32>(Opacity(alpha) * 255.0f);

@@ -5,6 +5,7 @@
 void (*gPortCrashHook)();
 void (*gPortSpriteMovedHook)(Sprite*);
 void (*gPortSpriteFreedHook)(Sprite*);
+void (*gPortSpriteAllocatedHook)(Sprite*);
 void (*gPortIdleHook)();
 bool gPortNetFrameLoop;
 void (*gPortNetAfterTickHook)();
