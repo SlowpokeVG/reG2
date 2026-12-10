@@ -63,7 +63,8 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   shadows (hundreds a frame) count their calls and what is inside them each time but read the clock once in 8
   (`PORT_PROFILE_SAMPLED`, scaled up), and vitaGL's part comes from the two clock reads the renderer makes for SHOW
   FPS's GL anyway (`PortProfile::AddGl`). The report's own time (13 to 25 ms, its write to the memory card) is left
-  out of the next frame and period, and a line gives the slowest frame's parts of a millisecond or more.
+  out of the next frame and period, and a line gives the slowest frame's parts of a millisecond or more (but the quads
+  and the shadows: timed 1 in 8, one slow call would count 8 times in a single frame).
 - **Uploads.** A texture with mips first has its transparent texels filled from their visible neighbours (`Dilate`),
   which skips the ones with none near (most of a sprite's slot): the cars' sprites with their damage or lights are
   uploaded each time one is made again. The original keeps 48 of them, 16 for sprites taller than 64 texels (the
@@ -119,10 +120,30 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   parts in a hundred thousand), the noise's `floorf` a cast.
 - **Cores.** `PortWorkers` (`port/src/workers.cpp`) is the work split over the Vita's three cores for the game: two
   worker threads kept for the whole run, each pinned to its core (1 and 2) with
-  `sceKernelChangeThreadCpuAffinityMask`, waiting on a semaphore between jobs; the caller does the first part. SDL's
-  threads start with the creating thread's cores (affinity 0), which may well be one. The log says what the workers
-  got (`workers:` with each one's cores and the main thread's), and the minimap's lit map (`BuildScreen`, its first
-  user) logs each part's time and the core it ran on (`minimap screen:`).
+  `sceKernelChangeThreadCpuAffinityMask`, and the main thread pinned to core 0 as they start, so that it never shares
+  a worker's core. A job (`Run`) is split in parts, the caller doing the first. Or the workers pull
+  (`StartPulling`): each takes what there is in a loop, spins on for 1 ms once there is none, then sleeps on its
+  semaphore until `Wake`. SDL's threads start with the creating thread's cores (affinity 0), which may well be one.
+  The log says what the workers got (`workers:` with each one's cores and the main thread's), and the minimap's lit
+  map (`BuildScreen`, its first user) logs each part's time and the core it ran on (`minimap screen:`).
+- **Draw queue (MULTICORE).** Lighting the tiles' and sprites' corners on the CPU was most of the map's draw at night
+  and zoomed out, all of it on core 0. Between `port_DrawQueueOpen` and `port_DrawQueueClose`
+  (`port/src/draw_queue.hpp`, around `MapRenderer::Draw`'s layers) `RenderVerts` splits a tile, a quad or a soft
+  shadow in three: its setup on the main thread as before (the culling, the texture's upload, the state, the tables
+  the lighting reads), its lighting and the renderer's corners (`LightCorners`, `MakeCorners`) on any of the three
+  cores, and its draw (`SubmitPrim`) back on the main thread, in the game's order. A ring of 1024: the main thread
+  fills a place and goes on with the game's next draw, the workers take the waiting ones in turn (and the main thread
+  too when the ring is full or it would wait), and the lit ones go to the renderer as they come. The queue is emptied
+  (`SyncDeferred`) before anything the waiting ones would come after or that changes what they read: a draw that
+  isn't queued (the port's own, the blits, per pixel lighting), an upload, a texture freed, the lights' list, the
+  ambient light, the occlusion, the scene's end. Each core lights with its own copy of what the lighting writes
+  (`LightCtx`: the near lights, a LIGHT CACHE of its own, the counts); the lit colours stay in the queue's copy of the
+  corners (the game reads none back). The same colours, order and draw calls as on one core: a host test drew scenes
+  of thousands of tiles, sprites, shadows and lights both ways and compared every call into the renderer to the byte,
+  under ThreadSanitizer and AddressSanitizer as well. CHEATS' MULTICORE (on by default) turns it off from the next
+  frame, to compare. PROFILER's `the draw queue` line gives the primitives lit a frame, each core's share, their time
+  each (timed 1 in 8) and the main thread's wait for the cores; the tiles' line then has no parts (their lighting is
+  in the queue).
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - **Loading.** newlib's stdio buffers 1 KB and reads a large `fread` through it, a call to the memory card for each
   1 KB: the files the game opens get 64 KB (`port_fopen`, `compat/src/crt.cpp`). RETRY and the pause menu's LOAD

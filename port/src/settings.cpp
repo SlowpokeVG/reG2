@@ -104,7 +104,7 @@ const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, k3dSound};
 #endif
 const s32 kNumSoundSettings = sizeof(kSoundSettings) / sizeof(kSoundSettings[0]);
 // Their own page, with the view's settings that make a test of the frame rate: what is drawn, and how fast.
-const Id kCheatsSettings[] = {kGodMode, kAllWeapons, kPedDensity, kTrafficDensity, kViewGroup, kZoom, kShowFps, kProfiler};
+const Id kCheatsSettings[] = {kGodMode, kAllWeapons, kPedDensity, kTrafficDensity, kViewGroup, kZoom, kShowFps, kProfiler, kMulticore};
 const s32 kNumCheatsSettings = sizeof(kCheatsSettings) / sizeof(kCheatsSettings[0]);
 
 namespace
@@ -112,7 +112,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC", L"PROFILER"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC", L"PROFILER", L"MULTICORE"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -576,6 +576,12 @@ const Translation kTranslations[] = {
     {L"PEDESTRIANS", NULL, {L"PIETONS", L"FUSSGÄNGER", L"PEDONI", L"PEATONES"}},
     {L"TRAFFIC", NULL, {L"CIRCULATION", L"VERKEHR", L"TRAFFICO", L"TRÁFICO"}},
     {L"PROFILER", NULL, {L"PROFILEUR", L"PROFILER", L"PROFILER", L"PERFILADOR"}},
+    {L"MULTICORE", NULL, {L"MULTICOEUR", L"MEHRKERN", L"MULTICORE", L"MULTINÚCLEO"}},
+    {L"THE MAP'S LIGHTING ON ALL THREE CORES. OFF: ON ONE, AS BEFORE", NULL,
+     {L"L'ECLAIRAGE DE LA CARTE SUR LES TROIS COEURS. NON : SUR UN SEUL, COMME AVANT",
+      L"DIE BELEUCHTUNG DER KARTE AUF ALLEN DREI KERNEN. AUS: AUF EINEM, WIE ZUVOR",
+      L"L'ILLUMINAZIONE DELLA MAPPA SU TUTTI E TRE I CORE. NO: SU UNO, COME PRIMA",
+      L"LA ILUMINACIÓN DEL MAPA EN LOS TRES NÚCLEOS. NO: EN UNO, COMO ANTES"}},
     {L"WHERE THE FRAME'S TIME GOES, IN THE LOG EVERY 5 SECONDS", NULL,
      {L"OU VA LE TEMPS DE L'IMAGE, DANS LE JOURNAL TOUTES LES 5 SECONDES", L"WOHIN DIE ZEIT DES BILDES GEHT, ALLE 5 SEKUNDEN IM LOG",
       L"DOVE VA IL TEMPO DEL FOTOGRAMMA, NEL LOG OGNI 5 SECONDI", L"A DÓNDE VA EL TIEMPO DEL FOTOGRAMA, EN EL REGISTRO CADA 5 SEGUNDOS"}},
@@ -750,6 +756,8 @@ const char* ScreenName(Id id)
             return "port_traffic_density";
         case kProfiler:
             return "port_profiler";
+        case kMulticore:
+            return "port_multicore";
         default:
             return "car_headlights";
     }
@@ -803,6 +811,12 @@ s32 ScreenDefault(Id id)
     {
         return 1;
     }
+#if defined(__vita__)
+    if (id == kMulticore)
+    {
+        return 1;
+    }
+#endif
     return id == kLighting || id == kExplodingScores || id == kVsync || id == kClock || id == kAimCamera || id == kStrafeAnimation || id == kCrosshair || id == kBlood || id == kUpdateCheck ? 1 : 0;
 }
 
@@ -1342,6 +1356,11 @@ bool Profiler()
     return Screen(kProfiler) != 0;
 }
 
+bool Multicore()
+{
+    return Screen(kMulticore) != 0;
+}
+
 s32 PedDensity()
 {
     return Clamp(Screen(kPedDensity), 1, kMaxDensity);
@@ -1468,6 +1487,8 @@ const wchar_t* Help(Id id)
             return L"CARS ON THE ROADS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME";
         case kProfiler:
             return L"WHERE THE FRAME'S TIME GOES, IN THE LOG EVERY 5 SECONDS";
+        case kMulticore:
+            return L"THE MAP'S LIGHTING ON ALL THREE CORES. OFF: ON ONE, AS BEFORE";
         default:
             return NULL;
     }
@@ -1912,6 +1933,7 @@ void Change(Id id, s32 delta)
         case kGodMode:
         case kAllWeapons:
         case kProfiler:
+        case kMulticore:
             gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);
             break;
         case kInfiniteLives:

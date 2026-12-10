@@ -10,7 +10,7 @@ project(gta2_vita C CXX)
 set(PORT ${CMAKE_CURRENT_LIST_DIR}/..)
 set(ROOT ${PORT}/..)
 
-set(GTA2_VERSION "1.0.0" CACHE STRING "reG2's version")
+set(GTA2_VERSION "1.1.0" CACHE STRING "reG2's version")
 if(NOT GTA2_VERSION MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)")
     message(FATAL_ERROR "GTA2_VERSION ${GTA2_VERSION} does not start with x.y.z")
 endif()

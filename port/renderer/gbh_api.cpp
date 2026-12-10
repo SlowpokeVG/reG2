@@ -4,7 +4,10 @@
 #include "cmdlog.hpp"
 #include "renderer.hpp"
 #include "../src/profiler.hpp" // PROFILER: what a draw is
+#include "../src/settings.hpp" // MULTICORE
+#include "../src/workers.hpp"  // the DRAW QUEUE's cores
 #include <algorithm>
+#include <atomic>
 #include <float.h>
 // A local the code writes before it reads, left out of -ftrivial-auto-var-init's zeroing
 #if defined(__clang__)
@@ -13,6 +16,8 @@
 #define PORT_UNINITIALIZED
 #endif
 #include <math.h>
+#include <new>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -576,12 +581,50 @@ void UpdateAmbientTab()
     }
 }
 
-// The lights that can reach a primitive, in their order: those LightVertex skips at every corner are left out.
-u16 gNearLights[256];
+// LIGHT CACHE: LightSum at a tile's corner kept by its world position for the other tiles that share it (up to four on
+// the ground, the walls and roofs along their edges). Exact: the lights NearLights leaves out of a primitive reach none
+// of its corners, so a corner's sum is of the same lights in the same order whichever tile it is of, to the bit. Each
+// entry of the lights' list it was summed with (gLightsGen); two places a position may take. One per core (LightCtx).
+struct LightCacheEntry
+{
+    u32 mX, mY, mZ; // the position's bits
+    u32 mGen;
+    f32 mSum[3];
+    u32 mPad;
+};
+const u32 kLightCacheSize = 4096;
+LightCacheEntry gLightCache[kLightCacheSize]; // the main thread's
+
+// What a core lights primitives with: the main thread's, and with the DRAW QUEUE each worker's, which light at the same
+// time. Its counts only go up, each written by its core alone; the main thread adds what they gained to PROFILER's when
+// the queue is empty (MergeLightCounts).
+enum LightCount
+{
+    kCtxLitDraws,
+    kCtxNearLights,
+    kCtxLightTests,
+    kCtxCornersLit,
+    kCtxCornersCached,
+    kCtxPrims, // the queue's primitives lit
+    kCtxTimed, // of them, those timed for PROFILER
+    kCtxCounts
+};
+struct alignas(64) LightCtx
+{
+    u16 mNear[256]; // NearLights: the lights that can reach the primitive being lit, in their order
+    LightCacheEntry* mpCache;
+    u32 mCounts[kCtxCounts];
+    unsigned long long mTimedNs;
+};
+LightCtx gLightCtx[PortWorkers::kMaxParts]; // 0 the main thread's, 1 and 2 the workers'
+// The main thread's: each core's counts at the last merge
+u32 gMergedCounts[PortWorkers::kMaxParts][kCtxCounts];
+unsigned long long gMergedNs[PortWorkers::kMaxParts];
 
 // The lights binned by the cells of the map they can reach (a block, or more where they spread wider than 128), so that
 // a primitive looks at those of its cells and not at all of them: a hundred lights at night, a thousand and more tiles a
-// frame. Built again when the list changes (gLightsGen: reset, a light added or taken out), at the next primitive lit.
+// frame. Built again when the list changes (gLightsGen: reset, a light added or taken out), before the next primitive lit
+// (PrepareLightTables).
 // A light is in every cell its square of its radius (and NearLights' margin) touches, so it is among a primitive's if it
 // can reach it at all; NearLights tests those as before and in the same order: the same lights, the same colours.
 u32 gLightsGen = 1;
@@ -696,7 +739,23 @@ void BuildNearGrid()
     fill[0] = 0;
 }
 
-u32 NearLights(const Vert* pWorld, s32 count)
+// The tables the lighting reads, brought up to date on the main thread before a primitive is lit there or handed to the
+// queue: the queue's cores only read them, and nothing changes them while primitives wait (SyncDeferred first).
+void PrepareLightTables()
+{
+    if (gNumLights > kFewLights && gNearGrid.mGen != gLightsGen)
+    {
+        BuildNearGrid();
+    }
+    if (gAmbientTabGen != gAmbientGen)
+    {
+        UpdateAmbientTab();
+    }
+}
+
+// The lights that can reach a primitive, in their order, into ctx.mNear: those LightVertex skips at every corner are
+// left out.
+u32 NearLights(LightCtx& ctx, const Vert* pWorld, s32 count)
 {
     f32 x0 = pWorld[0].x, x1 = x0, y0 = pWorld[0].y, y1 = y0, z0 = pWorld[0].z, z1 = z0;
     for (s32 i = 1; i < count; i++)
@@ -720,11 +779,7 @@ u32 NearLights(const Vert* pWorld, s32 count)
     }
     else
     {
-        if (gNearGrid.mGen != gLightsGen)
-        {
-            BuildNearGrid();
-        }
-        const NearGrid& g = gNearGrid;
+        const NearGrid& g = gNearGrid; // up to date (PrepareLightTables)
         for (u32 w = 0; w < words; w++)
         {
             bits[w] = 0;
@@ -765,10 +820,10 @@ u32 NearLights(const Vert* pWorld, s32 count)
             {
                 continue;
             }
-            gNearLights[n++] = (u16)j;
+            ctx.mNear[n++] = (u16)j;
         }
     }
-    PortProfile::Count(PortProfile::kLightTests, tests);
+    ctx.mCounts[kCtxLightTests] += tests;
     return n;
 }
 
@@ -782,13 +837,13 @@ f32 AoShare(f32 ambient, f32 total)
 
 // The lights' sum at a vertex, red, green and blue, the beams' capped: of the primitive's NearLights (numNear of them),
 // each light that reaches it in their order.
-void LightSum(const Vert& vert, u32 numNear, bool smoke, f32* pSum)
+void LightSum(const LightCtx& ctx, const Vert& vert, u32 numNear, bool smoke, f32* pSum)
 {
     f32 lr = 0.0f, lg = 0.0f, lb = 0.0f;
     f32 sr = 0.0f, sg = 0.0f, sb = 0.0f;
     for (u32 k = 0; k < numNear; k++)
     {
-        const LightInternal& light = gLights[gNearLights[k]];
+        const LightInternal& light = gLights[ctx.mNear[k]];
         if ((light.mFlags & 0x30000) != 0x10000)
         {
             continue;
@@ -817,20 +872,6 @@ void LightSum(const Vert& vert, u32 numNear, bool smoke, f32* pSum)
     pSum[2] = lb + Cap(sb);
 }
 
-// LIGHT CACHE: LightSum at a tile's corner kept by its world position for the other tiles that share it (up to four on
-// the ground, the walls and roofs along their edges). Exact: the lights NearLights leaves out of a primitive reach none
-// of its corners, so a corner's sum is of the same lights in the same order whichever tile it is of, to the bit. Each
-// entry of the lights' list it was summed with (gLightsGen); two places a position may take.
-struct LightCacheEntry
-{
-    u32 mX, mY, mZ; // the position's bits
-    u32 mGen;
-    f32 mSum[3];
-    u32 mPad;
-};
-const u32 kLightCacheSize = 4096;
-LightCacheEntry gLightCache[kLightCacheSize];
-
 u32 Bits(f32 v)
 {
     union { f32 f; u32 u; } b;
@@ -838,25 +879,25 @@ u32 Bits(f32 v)
     return b.u;
 }
 
-void CachedLightSum(const Vert& vert, u32 numNear, f32* pSum)
+void CachedLightSum(LightCtx& ctx, const Vert& vert, u32 numNear, f32* pSum)
 {
     const u32 x = Bits(vert.x), y = Bits(vert.y), z = Bits(vert.z);
     u32 h = x * 0x9E3779B1u ^ y * 0x85EBCA77u ^ z * 0xC2B2AE3Du;
     h ^= h >> 15;
     h *= 0x2C1B3C6Du;
     h ^= h >> 13;
-    LightCacheEntry* pFirst = &gLightCache[h & (kLightCacheSize - 1)];
-    LightCacheEntry* pOther = &gLightCache[(h & (kLightCacheSize - 1)) ^ 1];
+    LightCacheEntry* pFirst = &ctx.mpCache[h & (kLightCacheSize - 1)];
+    LightCacheEntry* pOther = &ctx.mpCache[(h & (kLightCacheSize - 1)) ^ 1];
     for (LightCacheEntry* pEntry : {pFirst, pOther})
     {
         if (pEntry->mGen == gLightsGen && pEntry->mX == x && pEntry->mY == y && pEntry->mZ == z)
         {
-            PortProfile::Count(PortProfile::kCornersCached);
+            ctx.mCounts[kCtxCornersCached]++;
             pSum[0] = pEntry->mSum[0], pSum[1] = pEntry->mSum[1], pSum[2] = pEntry->mSum[2];
             return;
         }
     }
-    LightSum(vert, numNear, false, pSum);
+    LightSum(ctx, vert, numNear, false, pSum);
     // The first place unless it holds a sum of these lights and the other doesn't
     LightCacheEntry* pEntry = pFirst->mGen == gLightsGen && pOther->mGen != gLightsGen ? pOther : pFirst;
     pEntry->mX = x, pEntry->mY = y, pEntry->mZ = z;
@@ -866,26 +907,23 @@ void CachedLightSum(const Vert& vert, u32 numNear, f32* pSum)
 
 // numNear: the primitive's NearLights. pAoShare, when given: AoShare of the result. smoke: a particle (FLAG_TINTED),
 // which floats above the lights' ceilings and gets the smoke's own lights. cache: a tile's corner (LIGHT CACHE).
-u32 LightVertex(const Vert& vert, u8 shade, u32 colour, u32 numNear, f32* pAoShare = NULL, bool smoke = false, bool cache = false)
+u32 LightVertex(LightCtx& ctx, const Vert& vert, u8 shade, u32 colour, u32 numNear, f32* pAoShare = NULL, bool smoke = false,
+                bool cache = false)
 {
     f32 sum[3] = {0.0f, 0.0f, 0.0f};
     if (numNear)
     {
-        PortProfile::Count(PortProfile::kCornersLit);
+        ctx.mCounts[kCtxCornersLit]++;
         if (cache && !smoke)
         {
-            CachedLightSum(vert, numNear, sum);
+            CachedLightSum(ctx, vert, numNear, sum);
         }
         else
         {
-            LightSum(vert, numNear, smoke, sum);
+            LightSum(ctx, vert, numNear, smoke, sum);
         }
     }
     const f32 lr = sum[0], lg = sum[1], lb = sum[2];
-    if (gAmbientTabGen != gAmbientGen)
-    {
-        UpdateAmbientTab();
-    }
     const f32 n = gShadeNorm[shade];
     const u32 cr = (colour >> 16) & 0xFF, cg = (colour >> 8) & 0xFF, cb = colour & 0xFF;
     // Rounded while the lights fade, so that it meets the unlit colour.
@@ -972,12 +1010,416 @@ struct DrawKindScope
 // PROFILER: this tile's parts timed (DrawTileImpl)
 bool gTileParts;
 
+// A primitive between RenderVerts' parts: what its lighting (LightCorners) and its corners for the renderer (MakeCorners)
+// need, and those corners. Drawn at once on the main thread, or handed to the DRAW QUEUE.
+struct Prim
+{
+    Vert* mpVerts; // its corners as RenderVerts leaves them, from 4 their world positions: pVerts, or mVerts in the queue
+    RTexture* mpTex;
+    u32 mFlags;
+    u32 mState;
+    u32 mAlphaOne;
+    f32 mScaleU, mScaleV;
+    f32 mHeat; // gHeatLevel when it was given
+    s32 mKind; // what it is, for the renderer
+    s32 mCount;
+    u8 mShade;
+    bool mLit, mShadowLit, mPerPixel, mOccluded;
+    bool mCache; // a tile's: its corners' sums from the LIGHT CACHE
+    bool mTimed; // the queue's: timed for PROFILER
+    RVertex mOut[4];
+    Vert mVerts[8]; // the queue's copy of the corners
+};
+
+// What LightCorners finds that MakeCorners needs
+struct CornerLight
+{
+    u32 mUnlit[4]; // the colours before the lights (per pixel lighting)
+    f32 mAo[4];    // the occlusion's shares
+};
+
+// The lights' colours at a primitive's corners (or a shadow's alpha by them), into their diffuse colours: most of a lit
+// tile's time, the work the queue's cores share. Reads the lights and their tables, which nothing changes while the queue
+// holds primitives, and writes to ctx and the primitive alone.
+void LightCorners(Prim& p, LightCtx& ctx, CornerLight& out)
+{
+    Vert* pVerts = p.mpVerts;
+    const s32 count = p.mCount;
+    const u8 shade = p.mShade;
+    for (s32 i = 0; i < 4; i++)
+    {
+        out.mAo[i] = 1.0f;
+    }
+    const bool near = p.mLit || (p.mShadowLit && !p.mPerPixel);
+    const u32 numNear = near ? NearLights(ctx, pVerts + 4, count) : 0;
+    if (near)
+    {
+        ctx.mCounts[kCtxLitDraws]++;
+        ctx.mCounts[kCtxNearLights] += numNear;
+    }
+    if (p.mLit)
+    {
+        for (s32 i = 0; i < count; i++)
+        {
+            out.mUnlit[i] = pVerts[i].diff;
+            if (p.mFlags & FLAG_TINTED)
+            {
+                const u32 light = LightVertex(ctx, pVerts[i + 4], shade, 0xFFFFFFu, numNear, p.mOccluded ? &out.mAo[i] : NULL, true);
+                u32 tinted = out.mUnlit[i] & 0xFF000000u;
+                for (s32 k = 0; k < 24; k += 8)
+                {
+                    tinted |= (((out.mUnlit[i] >> k) & 0xFF) * ((light >> k) & 0xFF) / 255) << k;
+                }
+                pVerts[i].diff = tinted;
+            }
+            else
+            {
+                pVerts[i].diff =
+                    LightVertex(ctx, pVerts[i + 4], shade, pVerts[i].diff, numNear, p.mOccluded ? &out.mAo[i] : NULL, false, p.mCache);
+            }
+        }
+    }
+    else if (p.mShadowLit)
+    {
+        // A shadow takes away the ambient light and half of the lights', so it fades in a lit pool but not in
+        // the dark (per pixel in the shader).
+        for (s32 i = 0; i < count; i++)
+        {
+            out.mUnlit[i] = 0xFFFFFFFFu;
+            if (!p.mPerPixel)
+            {
+                const u32 l = LightVertex(ctx, pVerts[i + 4], 255, 0xFFFFFFu, numNear);
+                const f32 sum = (f32)(((l >> 16) & 0xFF) + ((l >> 8) & 0xFF) + (l & 0xFF));
+                const f32 ratio = (gAmbient[0] + gAmbient[1] + gAmbient[2]) / (sum > 1.0f ? sum : 1.0f);
+                const u32 a = (u32)((pVerts[i].diff >> 24) * (0.5f + 0.5f * (ratio < 1.0f ? ratio : 1.0f)));
+                pVerts[i].diff = (pVerts[i].diff & 0xFFFFFFu) | (a << 24);
+            }
+        }
+    }
+}
+
+// The renderer's corners of a primitive LightCorners lit
+void MakeCorners(Prim& p, const CornerLight& light)
+{
+    const Vert* pVerts = p.mpVerts;
+    for (s32 i = 0; i < p.mCount; i++)
+    {
+        RVertex& rv = p.mOut[i];
+        rv.x = pVerts[i].x;
+        rv.y = pVerts[i].y;
+        rv.rhw = pVerts[i].z;
+        rv.rgba = ArgbToRgba(pVerts[i].diff) | p.mAlphaOne;
+        rv.u = pVerts[i].u * p.mScaleU;
+        rv.v = pVerts[i].v * p.mScaleV;
+        if (p.mPerPixel)
+        {
+            rv.unlit = ArgbToRgba(light.mUnlit[i]);
+            rv.shade = p.mShade / 255.0f;
+            rv.lit = (p.mFlags & FLAG_TINTED) ? 2.0f : 1.0f;
+        }
+        else
+        {
+            rv.unlit = 0;
+            rv.shade = 0.0f;
+            rv.lit = 0.0f;
+        }
+        if (p.mPerPixel || p.mOccluded)
+        {
+            rv.wx = pVerts[i + 4].x;
+            rv.wy = pVerts[i + 4].y;
+            rv.wz = pVerts[i + 4].z;
+        }
+        else
+        {
+            rv.wx = rv.wy = rv.wz = 0.0f;
+        }
+        rv.ao = p.mOccluded ? light.mAo[i] : 0.0f;
+    }
+}
+
+// A primitive to the renderer: on the main thread, in the game's order.
+void SubmitPrim(const Prim& p)
+{
+    gRenderer->SetDrawKind(p.mKind);
+    gRenderer->DrawPolygon(p.mOut, p.mCount, p.mpTex, p.mState);
+    if (p.mHeat > 0.0f)
+    {
+        RVertex tris[6] PORT_UNINITIALIZED;
+        tris[0] = p.mOut[0], tris[1] = p.mOut[1], tris[2] = p.mOut[2];
+        if (p.mCount == 4)
+        {
+            tris[3] = p.mOut[0], tris[4] = p.mOut[2], tris[5] = p.mOut[3];
+        }
+        gRenderer->AddHeat(tris, p.mCount == 4 ? 6 : 3, p.mpTex, p.mHeat);
+    }
+    // The port's own draws and uploads after it (pictures, the minimap, the lamps) are none of the game's kinds.
+    gRenderer->SetDrawKind(PortProfile::kDrawOther);
+    gGlobals.mNumPolysDrawn += p.mCount - 2;
+}
+
+inline void CpuRelax()
+{
+#if defined(__arm__) || defined(__aarch64__)
+    __asm__ __volatile__("yield");
+#elif defined(__i386__) || defined(__x86_64__)
+    __builtin_ia32_pause();
+#endif
+}
+
+// DRAW QUEUE (MULTICORE): the map's tiles, sprites and shadows lit on three cores while the game goes on. A primitive is
+// set up on the main thread as before, its texture uploaded if it has to be, and handed to the queue; the workers (and the
+// main thread when it would wait) take the waiting ones in turn and light them (LightCorners and MakeCorners, most of a
+// lit tile's time), and the main thread hands the lit ones to the renderer in the game's order as they come. Only between
+// port_DrawQueueOpen and port_DrawQueueClose (the map's draw, port/src/draw_queue.hpp), and never past what reads or
+// changes what the waiting ones need: before a draw of another kind, an upload, a texture freed, a change of the lights,
+// the ambient or the occlusion, the queue is emptied (SyncDeferred). The game's vertices get what RenderVerts always left
+// in them but the lit colours, which it doesn't read back. The same colours, order and draw calls as drawn at once.
+const u32 kQueueSize = 1024; // a power of 2; a layer of the far camera's tiles is ~600
+
+struct alignas(64) QueueSlot
+{
+    Prim mPrim;
+    std::atomic<u32> mDone; // its sequence number + 1 once lit
+};
+
+struct DrawQueue
+{
+    alignas(64) std::atomic<u32> mRecorded; // primitives handed to the queue, sequence numbers from 0 (wrapping)
+    alignas(64) std::atomic<u32> mClaimed;  // of them, taken by a core to light
+    alignas(64) QueueSlot* mpRing;          // kQueueSize, sequence number n in n % kQueueSize
+    u32 mRecordedLocal; // the main thread's own copy of mRecorded
+    u32 mSubmitted;     // handed to the renderer
+    s32 mDepth;         // windows open
+    bool mOn;           // MULTICORE, at the scene's start
+    bool mTried, mReady;
+    u32 mTimeTurn;
+    unsigned long long mWaitUs; // the main thread's wait for the cores since the last merge
+
+    bool Ready();
+    Prim& BeginRecord();
+    void Publish();
+    void SubmitReady();
+    bool PullOne(LightCtx& ctx);
+    void Sync();
+};
+DrawQueue gQueue;
+
+bool Deferring()
+{
+    return gQueue.mDepth > 0 && gQueue.mOn;
+}
+
+// The ring and the workers' light caches, made at the first scene with MULTICORE on, and the workers started
+bool DrawQueue::Ready()
+{
+    if (mReady || mTried)
+    {
+        return mReady;
+    }
+    mTried = true;
+    if (PortWorkers::Count() < 1)
+    {
+        return false;
+    }
+    void* pRaw = malloc(sizeof(QueueSlot) * kQueueSize + 63);
+    LightCacheEntry* pCaches = (LightCacheEntry*)calloc((size_t)kLightCacheSize * (PortWorkers::kMaxParts - 1), sizeof(LightCacheEntry));
+    if (!pRaw || !pCaches)
+    {
+        free(pRaw);
+        free(pCaches);
+        return false;
+    }
+    mpRing = (QueueSlot*)(((uintptr_t)pRaw + 63) & ~(uintptr_t)63);
+    for (u32 i = 0; i < kQueueSize; i++)
+    {
+        new (&mpRing[i]) QueueSlot();
+        mpRing[i].mDone.store(0, std::memory_order_relaxed);
+    }
+    for (s32 c = 1; c < PortWorkers::kMaxParts; c++)
+    {
+        gLightCtx[c].mpCache = pCaches + (size_t)(c - 1) * kLightCacheSize;
+    }
+    mReady = true;
+    return true;
+}
+
+// The place of the next primitive to hand over. The queue full (the cores behind, or one held up): what is lit goes to
+// the renderer, the main thread lighting or waiting until a place frees.
+Prim& DrawQueue::BeginRecord()
+{
+    if (mRecordedLocal - mSubmitted >= kQueueSize)
+    {
+        unsigned long long start = 0;
+        for (;;)
+        {
+            SubmitReady();
+            if (mRecordedLocal - mSubmitted < kQueueSize)
+            {
+                break;
+            }
+            if (!PullOne(gLightCtx[0]))
+            {
+                start = start ? start : PortWorkers::NowUs();
+                CpuRelax();
+            }
+        }
+        if (start)
+        {
+            mWaitUs += PortWorkers::NowUs() - start;
+        }
+    }
+    return mpRing[mRecordedLocal & (kQueueSize - 1)].mPrim;
+}
+
+// The primitive filled at BeginRecord's place handed to the cores, and what is lit by now to the renderer
+void DrawQueue::Publish()
+{
+    mRecordedLocal++;
+    mRecorded.store(mRecordedLocal, std::memory_order_release);
+    PortWorkers::Wake();
+    SubmitReady();
+}
+
+void DrawQueue::SubmitReady()
+{
+    while (mSubmitted != mRecordedLocal)
+    {
+        QueueSlot& slot = mpRing[mSubmitted & (kQueueSize - 1)];
+        if (slot.mDone.load(std::memory_order_acquire) != mSubmitted + 1)
+        {
+            return;
+        }
+        SubmitPrim(slot.mPrim);
+        mSubmitted++;
+    }
+}
+
+void LightQueued(Prim& p, LightCtx& ctx)
+{
+    const unsigned long long start = p.mTimed ? PortWorkers::NowUs() : 0;
+    CornerLight light PORT_UNINITIALIZED;
+    LightCorners(p, ctx, light);
+    MakeCorners(p, light);
+    ctx.mCounts[kCtxPrims]++;
+    if (p.mTimed)
+    {
+        ctx.mTimedNs += (PortWorkers::NowUs() - start) * 1000;
+        ctx.mCounts[kCtxTimed]++;
+    }
+}
+
+// The next primitive no core has taken lit with ctx, by any core: whether there was one. The main thread's stores of it
+// are seen once mRecorded is read past it; the renderer's thread sees the core's at mDone.
+bool DrawQueue::PullOne(LightCtx& ctx)
+{
+    u32 seq = mClaimed.load(std::memory_order_relaxed);
+    do
+    {
+        if (seq == mRecorded.load(std::memory_order_acquire))
+        {
+            return false;
+        }
+    } while (!mClaimed.compare_exchange_weak(seq, seq + 1, std::memory_order_relaxed, std::memory_order_relaxed));
+    QueueSlot& slot = mpRing[seq & (kQueueSize - 1)];
+    LightQueued(slot.mPrim, ctx);
+    slot.mDone.store(seq + 1, std::memory_order_release);
+    return true;
+}
+
+// Every primitive waiting lit and handed to the renderer: the main thread lights those no core has taken, then waits for
+// the cores' last ones.
+void DrawQueue::Sync()
+{
+    while (PullOne(gLightCtx[0]))
+    {
+        SubmitReady();
+    }
+    SubmitReady();
+    if (mSubmitted == mRecordedLocal)
+    {
+        return;
+    }
+    const unsigned long long start = PortWorkers::NowUs();
+    do
+    {
+        CpuRelax();
+        SubmitReady();
+    } while (mSubmitted != mRecordedLocal);
+    mWaitUs += PortWorkers::NowUs() - start;
+}
+
+// What waits in the queue drawn now: before anything that would come before it otherwise, or change what it needs.
+inline void SyncDeferred()
+{
+    if (gQueue.mSubmitted != gQueue.mRecordedLocal)
+    {
+        gQueue.Sync();
+    }
+}
+
+// The cores' counts gained since the last merge into PROFILER's, with the queue empty (its cores write none then).
+void MergeLightCounts()
+{
+    for (s32 c = 0; c < PortWorkers::kMaxParts; c++)
+    {
+        const LightCtx& ctx = gLightCtx[c];
+        u32 d[kCtxCounts];
+        for (s32 i = 0; i < kCtxCounts; i++)
+        {
+            d[i] = ctx.mCounts[i] - gMergedCounts[c][i];
+            gMergedCounts[c][i] = ctx.mCounts[i];
+        }
+        const unsigned long long ns = ctx.mTimedNs - gMergedNs[c];
+        gMergedNs[c] = ctx.mTimedNs;
+        PortProfile::Count(PortProfile::kLitDraws, d[kCtxLitDraws]);
+        PortProfile::Count(PortProfile::kNearLights, d[kCtxNearLights]);
+        PortProfile::Count(PortProfile::kLightTests, d[kCtxLightTests]);
+        PortProfile::Count(PortProfile::kCornersLit, d[kCtxCornersLit]);
+        PortProfile::Count(PortProfile::kCornersCached, d[kCtxCornersCached]);
+        if (d[kCtxPrims])
+        {
+            PortProfile::QueueLit(c, d[kCtxPrims], ns, d[kCtxTimed]);
+        }
+    }
+    if (gQueue.mWaitUs)
+    {
+        PortProfile::QueueWait(gQueue.mWaitUs * 1000);
+        gQueue.mWaitUs = 0;
+    }
+}
+
+// The workers' pull (PortWorkers::StartPulling)
+bool QueuePull(void* pQueue, s32 worker)
+{
+    return static_cast<DrawQueue*>(pQueue)->PullOne(gLightCtx[worker]);
+}
+
+// Whether a draw with this texture would upload it (Resolve): the queue is emptied before, so that the upload comes after
+// the draws before it, as drawn at once.
+bool WouldUpload(STexture* pTexture, s32 variant)
+{
+    const TexData* pData = Data(pTexture);
+    if (!pData)
+    {
+        return false;
+    }
+    if (pData->mImage)
+    {
+        variant = kOpaque;
+    }
+    return !pData->mTex[variant] || pData->mEpoch != gTextureEpoch || pData->mDirty[variant];
+}
+
 // pOwn: a texture of the port's own instead of pTexture, its UVs normalised.
 void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 baseColour, RTexture* pOwn = NULL)
 {
-    PortProfile::SampleSplit parts(gTileParts);
+    const bool trace = gTraceScene && gSceneCount == gTraceScene;
+    // DRAW QUEUE: the game's tiles, sprites and shadows; the port's own draws and the blits at once
+    bool queue = Deferring() && !pOwn && !(flags & FLAG_INTERNAL_BLIT) &&
+                 (gDrawKind == PortProfile::kDrawTile || gDrawKind == PortProfile::kDrawQuad) && !trace && !gCmd.Enabled();
+    PortProfile::SampleSplit parts(gTileParts && !queue);
     parts.Next(PortProfile::kSampledTileSetup);
-    if (gTraceScene && gSceneCount == gTraceScene)
+    if (trace)
     {
         Trace("draw", flags, pTexture, pVerts, count, baseColour);
     }
@@ -1007,13 +1449,35 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     {
         flags |= FLAG_NO_FILTER;
     }
+    const bool fullAmbient = gAmbient[0] == 255.0f && gAmbient[1] == 255.0f && gAmbient[2] == 255.0f;
+    // Particles take the lights even at full ambient, where the smoke's own are the only ones (port_AddSmokeLight).
+    const bool lit = (flags & FLAG_LIGHTING) && (!fullAmbient || ((flags & FLAG_TINTED) && gNumLights));
+    const bool shadowLit = softShadow && !fullAmbient;
+    const bool perPixel = (lit || shadowLit) && gRenderer->Options().mPerPixelLighting;
+    // Ambient occlusion needs world positions: those of FLAG_LIGHTING draws, and the game's tiles and sprites at NOON.
+    const bool occluded = gAoStrength > 0.0f && ((flags & FLAG_LIGHTING) || pVerts == gpGameVerts[0] || pVerts == gpGameVerts[1]) &&
+                          !softShadow && !(flags & FLAG_INTERNAL_BLIT);
+    // Per pixel lighting takes the renderer's lights as they are when drawn: at once.
+    queue = queue && !perPixel;
+    if (!queue)
+    {
+        SyncDeferred();
+    }
+    Prim local PORT_UNINITIALIZED;
+    Prim& p = queue ? gQueue.BeginRecord() : local;
+    p.mKind = softShadow ? PortProfile::kDrawShadow : gDrawKind;
+    const s32 variant = (flags & (FLAG_BLEND_ADD | FLAG_BLEND_ALPHA | FLAG_COLOUR_KEY)) ? kAlpha : kOpaque;
+    if (queue && !pOwn && pTexture && WouldUpload(pTexture, variant))
+    {
+        SyncDeferred();
+    }
 
     // What is drawn, before the texture's first upload: the Vita puts the tiles' in its atlas.
-    gRenderer->SetDrawKind(softShadow ? PortProfile::kDrawShadow : gDrawKind);
+    gRenderer->SetDrawKind(p.mKind);
     RTexture* pTex = pOwn;
     if (!pTex && pTexture)
     {
-        pTex = Resolve(pTexture, (flags & (FLAG_BLEND_ADD | FLAG_BLEND_ALPHA | FLAG_COLOUR_KEY)) ? kAlpha : kOpaque);
+        pTex = Resolve(pTexture, variant);
     }
     const f32 texW = pTexture && pTexture->field_E_width ? (f32)pTexture->field_E_width : 1.0f;
     const f32 texH = pTexture && pTexture->field_10_height ? (f32)pTexture->field_10_height : 1.0f;
@@ -1060,64 +1524,10 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
             pVerts[i].diff = diffuse;
         }
     }
-    const bool fullAmbient = gAmbient[0] == 255.0f && gAmbient[1] == 255.0f && gAmbient[2] == 255.0f;
-    // Particles take the lights even at full ambient, where the smoke's own are the only ones (port_AddSmokeLight).
-    const bool lit = (flags & FLAG_LIGHTING) && (!fullAmbient || ((flags & FLAG_TINTED) && gNumLights));
-    const bool shadowLit = softShadow && !fullAmbient;
-    const bool perPixel = (lit || shadowLit) && gRenderer->Options().mPerPixelLighting;
-    // Ambient occlusion needs world positions: those of FLAG_LIGHTING draws, and the game's tiles and sprites at NOON.
-    const bool occluded = gAoStrength > 0.0f && ((flags & FLAG_LIGHTING) || pVerts == gpGameVerts[0] || pVerts == gpGameVerts[1]) &&
-                          !softShadow && !(flags & FLAG_INTERNAL_BLIT);
-    parts.Next(PortProfile::kSampledTileLights);
-    f32 aoShare[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-    // Written before they're read: not zeroed first (-ftrivial-auto-var-init), a few hundred bytes a tile
-    u32 unlit[4] PORT_UNINITIALIZED;
-    const u32 numNear = lit || (shadowLit && !perPixel) ? NearLights(pVerts + 4, count) : 0;
     if (lit || (shadowLit && !perPixel))
     {
-        PortProfile::Count(PortProfile::kLitDraws);
-        PortProfile::Count(PortProfile::kNearLights, numNear);
+        PrepareLightTables();
     }
-    if (lit)
-    {
-        for (s32 i = 0; i < count; i++)
-        {
-            unlit[i] = pVerts[i].diff;
-            if (flags & FLAG_TINTED)
-            {
-                const u32 light = LightVertex(pVerts[i + 4], shade, 0xFFFFFFu, numNear, occluded ? &aoShare[i] : NULL, true);
-                u32 tinted = unlit[i] & 0xFF000000u;
-                for (s32 k = 0; k < 24; k += 8)
-                {
-                    tinted |= (((unlit[i] >> k) & 0xFF) * ((light >> k) & 0xFF) / 255) << k;
-                }
-                pVerts[i].diff = tinted;
-            }
-            else
-            {
-                pVerts[i].diff = LightVertex(pVerts[i + 4], shade, pVerts[i].diff, numNear, occluded ? &aoShare[i] : NULL, false,
-                                             gDrawKind == PortProfile::kDrawTile);
-            }
-        }
-    }
-    else if (shadowLit)
-    {
-        // A shadow takes away the ambient light and half of the lights', so it fades in a lit pool but not in
-        // the dark (per pixel in the shader).
-        for (s32 i = 0; i < count; i++)
-        {
-            unlit[i] = 0xFFFFFFFFu;
-            if (!perPixel)
-            {
-                const u32 l = LightVertex(pVerts[i + 4], 255, 0xFFFFFFu, numNear);
-                const f32 sum = (f32)(((l >> 16) & 0xFF) + ((l >> 8) & 0xFF) + (l & 0xFF));
-                const f32 ratio = (gAmbient[0] + gAmbient[1] + gAmbient[2]) / (sum > 1.0f ? sum : 1.0f);
-                const u32 a = (u32)((pVerts[i].diff >> 24) * (0.5f + 0.5f * (ratio < 1.0f ? ratio : 1.0f)));
-                pVerts[i].diff = (pVerts[i].diff & 0xFFFFFFu) | (a << 24);
-            }
-        }
-    }
-    parts.Next(PortProfile::kSampledTileSubmit);
     if (perPixel && gLightsDirty)
     {
         UploadLights();
@@ -1149,66 +1559,53 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     // ONE STATE FOR THE TILES
     const bool blendOpaque = kOneTileState && gDrawKind == PortProfile::kDrawTile && !pOwn && !softShadow &&
                              !(flags & (FLAG_BLEND_ADD | FLAG_BLEND_ALPHA | FLAG_COLOUR_KEY | FLAG_INTERNAL_BLIT));
-    const u32 alphaOne = blendOpaque ? 0xFF000000u : 0u;
     if (blendOpaque)
     {
         state |= RS_BLEND_ALPHA;
     }
 
-    LogPrim(pVerts, count, state, pTexture, (flags & FLAG_INTERNAL_BLIT) != 0);
-
-    RVertex rv[4] PORT_UNINITIALIZED;
-    for (s32 i = 0; i < count; i++)
+    p.mpVerts = pVerts;
+    p.mpTex = pTex;
+    p.mFlags = flags;
+    p.mState = state;
+    p.mAlphaOne = blendOpaque ? 0xFF000000u : 0u;
+    p.mScaleU = scaleU;
+    p.mScaleV = scaleV;
+    p.mHeat = gHeatLevel;
+    p.mCount = count;
+    p.mShade = shade;
+    p.mLit = lit;
+    p.mShadowLit = shadowLit;
+    p.mPerPixel = perPixel;
+    p.mOccluded = occluded;
+    p.mCache = gDrawKind == PortProfile::kDrawTile;
+    if (queue)
     {
-        rv[i].x = pVerts[i].x;
-        rv[i].y = pVerts[i].y;
-        rv[i].rhw = pVerts[i].z;
-        rv[i].rgba = ArgbToRgba(pVerts[i].diff) | alphaOne;
-        rv[i].u = pVerts[i].u * scaleU;
-        rv[i].v = pVerts[i].v * scaleV;
-        if (perPixel)
+        // The corners copied (the game fills its arrays again for the next draw), and the world positions when read
+        memcpy(p.mVerts, pVerts, sizeof(Vert) * count);
+        if (lit || shadowLit || occluded)
         {
-            rv[i].unlit = ArgbToRgba(unlit[i]);
-            rv[i].shade = shade / 255.0f;
-            rv[i].lit = (flags & FLAG_TINTED) ? 2.0f : 1.0f;
+            memcpy(p.mVerts + 4, pVerts + 4, sizeof(Vert) * count);
         }
-        else
-        {
-            rv[i].unlit = 0;
-            rv[i].shade = 0.0f;
-            rv[i].lit = 0.0f;
-        }
-        if (perPixel || occluded)
-        {
-            rv[i].wx = pVerts[i + 4].x;
-            rv[i].wy = pVerts[i + 4].y;
-            rv[i].wz = pVerts[i + 4].z;
-        }
-        else
-        {
-            rv[i].wx = rv[i].wy = rv[i].wz = 0.0f;
-        }
-        rv[i].ao = occluded ? aoShare[i] : 0.0f;
+        p.mpVerts = p.mVerts;
+        p.mTimed = PortProfile::gOn && ++gQueue.mTimeTurn % PortProfile::kSampleEvery == 0;
+        gRenderer->SetDrawKind(PortProfile::kDrawOther);
+        gQueue.Publish();
+        return;
     }
-    if (gTraceScene && gSceneCount == gTraceScene)
+
+    parts.Next(PortProfile::kSampledTileLights);
+    CornerLight light PORT_UNINITIALIZED;
+    LightCorners(p, gLightCtx[0], light);
+    parts.Next(PortProfile::kSampledTileSubmit);
+    LogPrim(pVerts, count, state, pTexture, (flags & FLAG_INTERNAL_BLIT) != 0);
+    MakeCorners(p, light);
+    if (trace)
     {
         fprintf(stderr, "  -> amb=%.1f lights=%u state=%x diff=%08x %08x %08x %08x\n", gAmbient[0], gNumLights, state, pVerts[0].diff,
                 pVerts[1].diff, pVerts[2].diff, count > 3 ? pVerts[3].diff : 0);
     }
-    gRenderer->DrawPolygon(rv, count, pTex, state);
-    if (gHeatLevel > 0.0f)
-    {
-        RVertex tris[6] PORT_UNINITIALIZED;
-        tris[0] = rv[0], tris[1] = rv[1], tris[2] = rv[2];
-        if (count == 4)
-        {
-            tris[3] = rv[0], tris[4] = rv[2], tris[5] = rv[3];
-        }
-        gRenderer->AddHeat(tris, count == 4 ? 6 : 3, pTex, gHeatLevel);
-    }
-    // The port's own draws and uploads after it (pictures, the minimap, the lamps) are none of the game's kinds.
-    gRenderer->SetDrawKind(PortProfile::kDrawOther);
-    gGlobals.mNumPolysDrawn += count - 2;
+    SubmitPrim(p);
 }
 
 void DrawColouredQuad(f32 l, f32 t, f32 r, f32 b, u32 argb)
@@ -1217,6 +1614,7 @@ void DrawColouredQuad(f32 l, f32 t, f32 r, f32 b, u32 argb)
     {
         return;
     }
+    SyncDeferred();
     RVertex v[6];
     const f32 xs[6] = {l, r, r, l, r, l};
     const f32 ys[6] = {t, t, b, t, b, b};
@@ -1270,6 +1668,7 @@ GBH_EXPORT u32 GTA2_CC gbh_InitDLL(SVideo* pVideo)
     InitGlobals();
     InitSqrtTable();
     InitShadeTable();
+    gLightCtx[0].mpCache = gLightCache;
 #if defined(__i386__) || defined(_M_IX86)
     // As DMA's d3ddll: x87 single precision, rounding down, for the whole process (game code included).
     const char* pFpu = getenv("GTA2GL_KEEP_FPU");
@@ -1329,9 +1728,13 @@ GBH_EXPORT void GTA2_CC gbh_SetBeginSceneCB(void*)
 
 GBH_EXPORT void GTA2_CC gbh_BeginScene()
 {
+    SyncDeferred();
     gGlobals.mNumPolysDrawn = 0;
     gSceneCount++;
     SyncOptions();
+    // MULTICORE, for the whole scene. Not with per pixel lighting, whose lit draws are drawn at once (the renderer's lights
+    // as they are then): each would empty the queue.
+    gQueue.mOn = PortSettings::Multicore() && !(gRenderer && gRenderer->Options().mPerPixelLighting) && gQueue.Ready();
 #if defined(__i386__)
     if (gTraceScene && gSceneCount == gTraceScene)
     {
@@ -1355,6 +1758,7 @@ void (*gPortSceneOverlay)();
 
 GBH_EXPORT void GTA2_CC gbh_EndScene()
 {
+    SyncDeferred();
     if (gRenderer)
     {
         if (gPortSceneOverlay)
@@ -1365,6 +1769,26 @@ GBH_EXPORT void GTA2_CC gbh_EndScene()
         gGlobals.mNumBatchFlushes = gRenderer->GetDrawCallCount();
         PortProfile::Count(PortProfile::kLights, gNumLights);
         EvictTextures();
+    }
+    MergeLightCounts();
+}
+
+// DRAW QUEUE: from the first Open to the last Close (the map's draw, port/src/draw_queue.hpp) the game's tiles, sprites and
+// shadows may wait in the queue, all drawn by the end.
+void port_DrawQueueOpen()
+{
+    if (gQueue.mDepth++ == 0 && gQueue.mOn)
+    {
+        PortWorkers::StartPulling(QueuePull, &gQueue);
+    }
+}
+
+void port_DrawQueueClose()
+{
+    if (gQueue.mDepth > 0 && --gQueue.mDepth == 0)
+    {
+        SyncDeferred();
+        MergeLightCounts();
     }
 }
 
@@ -1508,6 +1932,7 @@ GBH_EXPORT void GTA2_CC gbh_FreeTexture(STexture* pTexture)
     {
         return;
     }
+    SyncDeferred();
     TexData* pData = Data(pTexture);
     if (pData)
     {
@@ -1526,6 +1951,7 @@ GBH_EXPORT void GTA2_CC gbh_FreeTexture(STexture* pTexture)
 
 GBH_EXPORT void GTA2_CC gbh_ResetLights()
 {
+    SyncDeferred();
     gNumLights = 0;
     gLightsDirty = true;
     gLightsGen++;
@@ -1533,6 +1959,7 @@ GBH_EXPORT void GTA2_CC gbh_ResetLights()
 
 GBH_EXPORT s32 GTA2_CC gbh_AddLight(SLight* pLight)
 {
+    SyncDeferred();
     gLightAdded = gNumLights < 256;
     if (!gLightAdded)
     {
@@ -1574,6 +2001,7 @@ GBH_EXPORT s32 GTA2_CC gbh_AddLight(SLight* pLight)
 // a bridge over a car), and becomes a beam along (dx, dy) when width > 0, its range the light's radius.
 void port_LampLight(f32 dx, f32 dy, f32 width)
 {
+    SyncDeferred();
     if (gLightAdded)
     {
         LightInternal& l = gLights[gNumLights - 1];
@@ -1588,6 +2016,7 @@ void port_LampLight(f32 dx, f32 dy, f32 width)
 
 GBH_EXPORT void GTA2_CC gbh_SetAmbient(f32 ambient)
 {
+    SyncDeferred();
     gAmbient[0] = gAmbient[1] = gAmbient[2] = ambient * 255.0f;
     gLightsDirty = true;
     gAmbientGen++;
@@ -1597,6 +2026,7 @@ GBH_EXPORT void GTA2_CC gbh_SetAmbient(f32 ambient)
 // strength is how much of the ambient light the most occluded surfaces lose. NULL blocks only set the strength.
 void port_SetOcclusion(const u8* pCells, s32 width, s32 height, s32 depth, f32 strength)
 {
+    SyncDeferred();
     gAoStrength = strength;
     if (pCells)
     {
@@ -1619,6 +2049,7 @@ void port_SetGameVerts(const void* pTileVerts, const void* pSpriteVerts)
 // The level's ambient light in colour, and the scale of the lights added after it.
 void port_SetAmbient(f32 r, f32 g, f32 b, f32 lights)
 {
+    SyncDeferred();
     gAmbient[0] = r * 255.0f;
     gAmbient[1] = g * 255.0f;
     gAmbient[2] = b * 255.0f;
@@ -1656,6 +2087,17 @@ void port_AddSmokeLight(SLight* pLight)
 // The last frame's smoke lights out of the list (the game resets its own only when it has LIGHTING).
 void port_ClearSmokeLights()
 {
+    // Most calls find none: the queue goes on
+    bool any = false;
+    for (u32 i = 0; i < gNumLights && !any; i++)
+    {
+        any = gLights[i].mCeiling == kSmokeOnly;
+    }
+    if (!any)
+    {
+        return;
+    }
+    SyncDeferred();
     u32 kept = 0;
     for (u32 i = 0; i < gNumLights; i++)
     {
@@ -1672,6 +2114,7 @@ void port_ClearSmokeLights()
 // HEAT HAZE (port/src/heat_haze.cpp) over the flames drawn so far.
 void port_Haze(f32 texel, f32 worldX, f32 worldY, f32 time, f32 amplitude, f32 ripple, f32 speed, f32 rise)
 {
+    SyncDeferred();
     if (gRenderer)
     {
         const RHazeParams params = {texel, worldX, worldY, time, amplitude, ripple, speed, rise};
@@ -1689,6 +2132,7 @@ void port_DrawReticle(f32 x, f32 y, f32 size, f32 alpha)
     {
         return;
     }
+    SyncDeferred();
     const s32 n = 32;
     if (spOwner != gRenderer)
     {
@@ -1798,6 +2242,7 @@ void port_DrawPicture(s32 slot, s32 width, s32 height, const u32* pRgba, const f
     {
         return;
     }
+    SyncDeferred();
     RTexture* pTex = slot >= 0 ? Picture(slot, width, height, pRgba, 0) : NULL;
     if (slot < 0 || pTex)
     {
@@ -1807,6 +2252,7 @@ void port_DrawPicture(s32 slot, s32 width, s32 height, const u32* pRgba, const f
 
 void port_FreePictures()
 {
+    SyncDeferred();
     for (s32 i = 0; i < kNumPictures && gRenderer == gPicturesOwner && gRenderer; i++)
     {
         if (gPictures[i])
@@ -1826,6 +2272,7 @@ void port_DrawMinimap(s32 slot, s32 width, s32 height, const u32* pRgba, u32 ver
     {
         return;
     }
+    SyncDeferred();
     RTexture* pTex = slot >= 0 ? Picture(kNumPictures + slot, width, height, pRgba, version) : NULL;
     if (slot < 0 || pTex)
     {
@@ -1842,6 +2289,7 @@ void port_AddMinimap(bool add)
 // What the minimap draws next is clipped to that rectangle (left, top, right, bottom), or with NULL not at all.
 void port_ClipMinimap(const f32* pRect)
 {
+    SyncDeferred();
     if (gRenderer)
     {
         if (pRect)
@@ -1875,6 +2323,7 @@ void port_DrawParticles(s32 slot, s32 width, s32 height, const u32* pRgba, u32 v
     {
         return;
     }
+    SyncDeferred();
     if (gParticleTexturesOwner != gRenderer)
     {
         memset(gParticleTextures, 0, sizeof(gParticleTextures));
@@ -1955,6 +2404,7 @@ void port_DrawLampPool(const f32* pXyw, f32 r, f32 g, f32 b)
     {
         return;
     }
+    SyncDeferred();
     if (gLampTextureOwner != gRenderer)
     {
         gLampTexture = gRenderer->CreateTexture();

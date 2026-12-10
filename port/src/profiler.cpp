@@ -82,6 +82,12 @@ u32 sFrameSteps, sWorstSteps;
 unsigned long long sGlAll;
 unsigned long long sSampledNs[kSampledParts];
 u32 sSampledCalls[kSampledParts];
+// The DRAW QUEUE's: primitives lit on each core, the time of those timed and how many, the main thread's wait
+const s32 kQueueCores = 3;
+u32 sQueuePrims[kQueueCores];
+unsigned long long sQueueTimedNs;
+u32 sQueueTimed;
+unsigned long long sQueueWaitNs;
 
 unsigned long long sPeriodStart;
 unsigned long long sLastFrame;
@@ -101,6 +107,10 @@ void Reset(unsigned long long now)
     memset(gCounts, 0, sizeof(gCounts));
     memset(sSampledNs, 0, sizeof(sSampledNs));
     memset(sSampledCalls, 0, sizeof(sSampledCalls));
+    memset(sQueuePrims, 0, sizeof(sQueuePrims));
+    sQueueTimedNs = 0;
+    sQueueTimed = 0;
+    sQueueWaitNs = 0;
     memset(sFrameTotal, 0, sizeof(sFrameTotal));
     memset(sWorst, 0, sizeof(sWorst));
     sFrameSteps = 0;
@@ -179,15 +189,16 @@ void Report(unsigned long long now)
                  Ms(sGlIn[zone]) / frames, sCalls[zone] / frames);
         Line(line);
     }
-    // The slowest frame's parts of a millisecond or more, as in the table
+    // The slowest frame's parts of a millisecond or more, as in the table; the parts timed 1 in kSampleEvery left out, their
+    // time in a single frame too rough (one slow call timed is counted kSampleEvery times)
     {
         std::string worst;
-        char part[64];
-        snprintf(part, sizeof(part), "the slowest frame: %.1f ms, %u steps in it;", sFrameMax / 1e6, sWorstSteps);
+        char part[96];
+        snprintf(part, sizeof(part), "the slowest frame: %.1f ms, %u steps in it (quads and shadows left out);", sFrameMax / 1e6, sWorstSteps);
         worst = part;
         for (s32 zone = 0; zone < kZones; zone++)
         {
-            if (sWorst[zone] >= 1000000)
+            if (sWorst[zone] >= 1000000 && zone != kQuads && zone != kShadows)
             {
                 snprintf(part, sizeof(part), " %s %.1f", kNames[zone], sWorst[zone] / 1e6);
                 worst += part;
@@ -210,12 +221,35 @@ void Report(unsigned long long now)
         sampledMs[i] = (ns > 0 ? ns : 0) / 1e6 / frames;
         sampledUs[i] = sSampledCalls[i] && ns > 0 ? ns / 1e3 / sSampledCalls[i] : 0.0;
     }
-    snprintf(line, sizeof(line),
-             "the renderer's side of the tiles (timed 1 in %u, vitaGL's and the clock's left out): %.2f ms a frame, %.1f microseconds "
-             "a tile; set up %.1f, lights %.1f, batched %.1f; the rest of blocks and tiles' own is the game's",
-             kSampleEvery, sampledMs[kSampledTiles], sampledUs[kSampledTiles], sampledUs[kSampledTileSetup], sampledUs[kSampledTileLights],
-             sampledUs[kSampledTileSubmit]);
+    if (sSampledCalls[kSampledTileSetup])
+    {
+        snprintf(line, sizeof(line),
+                 "the renderer's side of the tiles (timed 1 in %u, vitaGL's and the clock's left out): %.2f ms a frame, %.1f microseconds "
+                 "a tile; set up %.1f, lights %.1f, batched %.1f; the rest of blocks and tiles' own is the game's",
+                 kSampleEvery, sampledMs[kSampledTiles], sampledUs[kSampledTiles], sampledUs[kSampledTileSetup],
+                 sampledUs[kSampledTileLights], sampledUs[kSampledTileSubmit]);
+    }
+    else
+    {
+        snprintf(line, sizeof(line),
+                 "the renderer's side of the tiles on the main thread (timed 1 in %u, vitaGL's and the clock's left out): %.2f ms a "
+                 "frame, %.1f microseconds a tile, their lighting in the draw queue; the rest of blocks and tiles' own is the game's",
+                 kSampleEvery, sampledMs[kSampledTiles], sampledUs[kSampledTiles]);
+    }
     Line(line);
+    {
+        const u32 prims = sQueuePrims[0] + sQueuePrims[1] + sQueuePrims[2];
+        if (prims)
+        {
+            const f64 timedNs = sQueueTimedNs - probeUs * 1e3 * sQueueTimed;
+            snprintf(line, sizeof(line),
+                     "the draw queue: %.0f tiles, sprites and shadows a frame lit on the cores 0, 1 and 2: %.0f%%, %.0f%%, %.0f%%; %.1f "
+                     "microseconds each (timed 1 in %u); the main thread waited %.2f ms a frame for the cores",
+                     prims / frames, sQueuePrims[0] * 100.0 / prims, sQueuePrims[1] * 100.0 / prims, sQueuePrims[2] * 100.0 / prims,
+                     sQueueTimed && timedNs > 0 ? timedNs / 1e3 / sQueueTimed : 0.0, kSampleEvery, Ms(static_cast<long long>(sQueueWaitNs)) / frames);
+            Line(line);
+        }
+    }
     snprintf(line, sizeof(line),
              "a frame: %.0f lights in %.1f grids, %.0f tiles and quads lit on the CPU, %.0f lights looked at for them, %.0f near; %.0f "
              "corners with lights near, %.0f of them from the light cache",
@@ -412,6 +446,25 @@ void SampleSplit::NextOn(Sampled part)
     mGlStart = sGlAll;
 }
 
+void QueueLit(s32 core, u32 prims, unsigned long long timedNs, u32 timed)
+{
+    if (!gOn || core < 0 || core >= kQueueCores)
+    {
+        return;
+    }
+    sQueuePrims[core] += prims;
+    sQueueTimedNs += timedNs;
+    sQueueTimed += timed;
+}
+
+void QueueWait(unsigned long long ns)
+{
+    if (gOn)
+    {
+        sQueueWaitNs += ns;
+    }
+}
+
 void StepDone()
 {
     sSteps++;
@@ -474,6 +527,14 @@ void End(Zone)
 }
 
 void AddGl(unsigned long long)
+{
+}
+
+void QueueLit(s32, u32, unsigned long long, u32)
+{
+}
+
+void QueueWait(unsigned long long)
 {
 }
 

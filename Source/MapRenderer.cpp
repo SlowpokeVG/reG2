@@ -10,6 +10,9 @@
 #include "../port/src/ambient_occlusion.hpp"
 #include "../port/src/profiler.hpp"
 #endif
+#if defined(GTA2_PORT_SDL)
+#include "../port/src/draw_queue.hpp"
+#endif
 #include "winmain.hpp"
 #include "gbh_graphics.hpp"
 #include "Globals.hpp"
@@ -3609,6 +3612,12 @@ void MapRenderer::Draw()
     }
 
     // render all things
+#if defined(GTA2_PORT_SDL)
+    // Port: DRAW QUEUE (MULTICORE): the blocks', sprites' and shadows' lighting on the other cores as well while the map is
+    // walked, all drawn by the end of the function; the port's own draws and the lights' changes in between wait for what
+    // is queued before them.
+    PortDrawQueueScope drawQueue;
+#endif
     for (s32 zLayer = 0; zLayer < 7; zLayer++)
     {
         if (zLayer != 0)

@@ -27,10 +27,12 @@ Get `reg2.vpk` from [Releases](../../releases).
 
 ## Versions
 
+- **1.1**: the map's lighting on all three cores. The tiles, sprites and shadows are lit on the Vita's other two
+  cores while the main one goes on with the game, the same pixels in the same order; the main thread keeps a core of
+  its own. CHEATS, MULTICORE switches it off to compare. The details are in [port/docs/vita.md](port/docs/vita.md).
 - **1.0**: the first performance pass, on the main core: the lights' sums cached at the tiles' corners, the map's
   tiles in one batch state, soft shadows in their sprites' batches, smoother interpolation work, lighter fire and
-  smoke, and a profiler that costs far less. The details are in [port/docs/vita.md](port/docs/vita.md).
-- Next: the renderer's work spread over the Vita's other two cores, with a new version number.
+  smoke, and a profiler that costs far less.
 
 ## What's in it
 
@@ -44,7 +46,8 @@ Get `reg2.vpk` from [Releases](../../releases).
   buttons.
 - **reG2's comforts.** Autosave, job retry, frenzy respawn, infinite lives, a real options menu, HUD scale.
 - **CHEATS page** (OPTIONS, CHEATS): GOD MODE, ALL WEAPONS, CAMERA ZOOM (up to 4 times as wide), PEDESTRIANS and
-  TRAFFIC up to 8 times the original's, SHOW FPS, and PROFILER, which writes where each frame's time goes to the log.
+  TRAFFIC up to 8 times the original's, SHOW FPS, PROFILER, which writes where each frame's time goes to the log, and
+  MULTICORE (on), the map's lighting on all three cores.
 - Not on the Vita: multiplayer, touch controls, per pixel lighting, ambient occlusion, anti-aliasing, heat haze.
 
 ## Install

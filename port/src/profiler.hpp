@@ -236,6 +236,11 @@ class SampleSplit
     unsigned long long mGlStart;
 };
 
+// The DRAW QUEUE's (gbh_api.cpp), from the main thread: the primitives a core lit (0 the main thread, 1 and 2 the
+// workers), the time of those of them timed (one in kSampleEvery) and how many; and the main thread's wait for the cores.
+void QueueLit(s32 core, u32 prims, unsigned long long timedNs, u32 timed);
+void QueueWait(unsigned long long ns);
+
 // After each step of the game
 void StepDone();
 // After each frame drawn, outside every part: the setting followed, the log's lines once 5 seconds are in.

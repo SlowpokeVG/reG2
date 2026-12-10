@@ -64,6 +64,7 @@ enum Id
     kPedDensity,
     kTrafficDensity,
     kProfiler,
+    kMulticore,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -179,6 +180,9 @@ s32 PedDensity();
 s32 TrafficDensity();
 // PROFILER (profiler.hpp): where the frame's time goes, in the log every 5 seconds.
 bool Profiler();
+// MULTICORE: the map's lighting on the other cores as well (the renderer's DRAW QUEUE, gbh_api.cpp); on by default on the
+// Vita, off elsewhere. Off draws as before, on the main thread alone.
+bool Multicore();
 
 // What the setting does, or its value where that is not plain, on two lines at most under the page; NULL if
 // nothing. A setting with help has it for every value.
