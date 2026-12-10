@@ -74,8 +74,9 @@ enum Counter
 enum DrawKind
 {
     kDrawTile,
-    kDrawQuad, // the sprites, the HUD's pictures and text
+    kDrawQuad, // the sprites
     kDrawShadow,
+    kDrawHud, // the HUD's pictures and text (Hud::DrawGui's quads, port/src/draw_queue.hpp's PortHudScope)
     kDrawOther,
     kDrawKinds
 };
@@ -109,8 +110,10 @@ struct RenderStats
     unsigned long long drawUs, uploadUs, postUs, otherUs, swapUs;
     // At the time: textures, their bytes with their mip levels, and those of the game's sprites and tiles
     unsigned long long liveTextures, liveBytes, slotTextures, slotBytes;
-    // At the time: the tiles in the Vita's tile atlas, and the most it holds
+    // At the time: the tiles in the Vita's tile atlas, and the most it holds; the HUD's sprites copied into it, and its
+    // cells they take
     unsigned long long atlasTiles, atlasCapacity;
+    unsigned long long hudSprites, hudCells;
 };
 
 extern bool gOn;
@@ -187,9 +190,12 @@ class SampledScope
 enum Sampled
 {
     kSampledTiles,      // the renderer's side of a tile (gbh_DrawTile): its lighting and batching
-    kSampledTileSetup,  // of another tile: up to its lighting (RenderVerts), the texture found
+    kSampledTileSetup,  // of another tile drawn at once: up to its lighting (RenderVerts), the texture found
     kSampledTileLights, // its lights found and its corners lit
     kSampledTileSubmit, // its vertices made and batched
+    kSampledQueueSetup,    // of a tile through the DRAW QUEUE, on the main thread: up to its handing over
+    kSampledQueueHandOver, // its corners copied into the queue and the cores told
+    kSampledQueueSubmit,   // lit by a core, batched (the renderer's DrawPacked or DrawPolygon)
     kSampledParts
 };
 
@@ -224,6 +230,15 @@ class SampleSplit
         if (mOn)
         {
             NextOn(part);
+        }
+    }
+    // The part running closed, none after it
+    void Stop()
+    {
+        if (mOn)
+        {
+            NextOn(kSampledParts);
+            mOn = false;
         }
     }
 

@@ -4,6 +4,9 @@
 #include "../port/src/net_hooks.hpp" // the network game's hooks (port/docs/netcode.md)
 #include "../port/src/rand/owner.hpp" // PortRand::Scope
 #endif
+#if defined(GTA2_PORT_SDL)
+#include "../port/src/draw_queue.hpp" // PortHudScope
+#endif
 #if defined(GTA2_PORT)
 #include "../port/src/profiler.hpp" // PORT_PROFILE: PROFILER's parts
 #else
@@ -466,7 +469,14 @@ void Game::Draw()
         gExplodingScorePool->DrawExplodingScores();
     }
 
+#if defined(GTA2_PORT_SDL)
+    {
+        PortHudScope hud; // Port: the HUD's quads apart (port/src/draw_queue.hpp)
+        PORT_PROFILED(kHud, gHud_2B00->DrawGui()); // user
+    }
+#else
     PORT_PROFILED(kHud, gHud_2B00->DrawGui()); // user
+#endif
 
     if (bDo_mike)
     {

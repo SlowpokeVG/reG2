@@ -3,6 +3,11 @@
 
 reG2 for PS Vita: the whole of GTA2 running natively on the Vita, with reG2's extras.
 
+## New in 1.2
+
+- The HUD's text and icons drawn in a few draw calls, where each letter was one.
+- The other two cores also make the map's vertices ready for drawing, leaving the main core less to do.
+
 ## New in 1.1
 
 - The map's lighting (tiles, sprites, shadows) spread over all three of the Vita's cores, where it was all on one, for the same picture. OPTIONS, CHEATS, MULTICORE switches it off to compare.

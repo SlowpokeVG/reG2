@@ -221,22 +221,29 @@ void Report(unsigned long long now)
         sampledMs[i] = (ns > 0 ? ns : 0) / 1e6 / frames;
         sampledUs[i] = sSampledCalls[i] && ns > 0 ? ns / 1e3 / sSampledCalls[i] : 0.0;
     }
-    if (sSampledCalls[kSampledTileSetup])
     {
-        snprintf(line, sizeof(line),
-                 "the renderer's side of the tiles (timed 1 in %u, vitaGL's and the clock's left out): %.2f ms a frame, %.1f microseconds "
-                 "a tile; set up %.1f, lights %.1f, batched %.1f; the rest of blocks and tiles' own is the game's",
-                 kSampleEvery, sampledMs[kSampledTiles], sampledUs[kSampledTiles], sampledUs[kSampledTileSetup],
-                 sampledUs[kSampledTileLights], sampledUs[kSampledTileSubmit]);
-    }
-    else
-    {
+        // The tiles timed in parts: those drawn at once (MULTICORE off), those through the draw queue
+        std::string tiles;
         snprintf(line, sizeof(line),
                  "the renderer's side of the tiles on the main thread (timed 1 in %u, vitaGL's and the clock's left out): %.2f ms a "
-                 "frame, %.1f microseconds a tile, their lighting in the draw queue; the rest of blocks and tiles' own is the game's",
+                 "frame, %.1f microseconds a tile",
                  kSampleEvery, sampledMs[kSampledTiles], sampledUs[kSampledTiles]);
+        tiles = line;
+        if (sSampledCalls[kSampledTileSetup])
+        {
+            snprintf(line, sizeof(line), "; drawn at once: set up %.1f, lights %.1f, batched %.1f", sampledUs[kSampledTileSetup],
+                     sampledUs[kSampledTileLights], sampledUs[kSampledTileSubmit]);
+            tiles += line;
+        }
+        if (sSampledCalls[kSampledQueueSetup])
+        {
+            snprintf(line, sizeof(line), "; through the draw queue: set up %.1f, handed to the cores %.1f, batched once lit %.1f",
+                     sampledUs[kSampledQueueSetup], sampledUs[kSampledQueueHandOver], sampledUs[kSampledQueueSubmit]);
+            tiles += line;
+        }
+        tiles += "; the rest of blocks and tiles' own is the game's";
+        Line(tiles.c_str());
     }
-    Line(line);
     {
         const u32 prims = sQueuePrims[0] + sQueuePrims[1] + sQueuePrims[2];
         if (prims)
@@ -287,10 +294,15 @@ void Report(unsigned long long now)
     d.slotBytes = stats.slotBytes;
     d.atlasTiles = stats.atlasTiles;
     d.atlasCapacity = stats.atlasCapacity;
+    d.hudSprites = stats.hudSprites;
+    d.hudCells = stats.hudCells;
     sLastStats = stats;
-    snprintf(line, sizeof(line), "draw calls a frame %.0f: tiles %.0f, quads %.0f, shadows %.0f, other %.0f; %.0f vertices, %.0f textures, %.0f blend changes",
+    snprintf(line, sizeof(line),
+             "draw calls a frame %.0f: tiles %.0f, sprites %.0f, shadows %.0f, the HUD's %.0f, other %.0f; %.0f vertices, %.0f textures, "
+             "%.0f blend changes",
              d.calls / frames, d.callsKind[kDrawTile] / frames, d.callsKind[kDrawQuad] / frames, d.callsKind[kDrawShadow] / frames,
-             d.callsKind[kDrawOther] / frames, d.verts / frames, d.textures / frames, d.blendSwitches / frames);
+             d.callsKind[kDrawHud] / frames, d.callsKind[kDrawOther] / frames, d.verts / frames, d.textures / frames,
+             d.blendSwitches / frames);
     Line(line);
     snprintf(line, sizeof(line), "batches ended by: another texture %.0f, shadow to quad or back %.0f, other state %.0f, full %.0f, upload %.0f, clip and the rest %.0f",
              d.flush[kFlushTexture] / frames, d.flush[kFlushShadow] / frames, d.flush[kFlushState] / frames, d.flush[kFlushFull] / frames,
@@ -303,9 +315,11 @@ void Report(unsigned long long now)
              d.drawUs / 1e3 / frames, d.uploadUs / 1e3 / frames, static_cast<f64>(d.uploads), seconds, d.postUs / 1e3 / frames,
              d.otherUs / 1e3 / frames, d.swapUs / 1e3 / frames);
     Line(line);
-    snprintf(line, sizeof(line), "textures: %llu, %.1f MB; the game's sprites and tiles %llu of them, %.1f MB; tiles in the atlas %llu of %llu",
+    snprintf(line, sizeof(line),
+             "textures: %llu, %.1f MB; the game's sprites and tiles %llu of them, %.1f MB; the atlas's %llu cells: tiles %llu, the "
+             "HUD's sprites %llu in %llu",
              static_cast<unsigned long long>(d.liveTextures), d.liveBytes / 1048576.0, static_cast<unsigned long long>(d.slotTextures),
-             d.slotBytes / 1048576.0, d.atlasTiles, d.atlasCapacity);
+             d.slotBytes / 1048576.0, d.atlasCapacity, d.atlasTiles, d.hudSprites, d.hudCells);
     Line(line);
     char memory[200];
     port_VitaMemory(memory, sizeof(memory));

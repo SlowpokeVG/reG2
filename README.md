@@ -27,6 +27,10 @@ Get `reg2.vpk` from [Releases](../../releases).
 
 ## Versions
 
+- **1.2**: less for the main core. The HUD's text and icons, a draw call a glyph, share the tile atlas's draw calls;
+  the cores that light the map also make its vertices ready for the batch, so the main one copies them in; PROFILER
+  splits the main thread's part of a tile and counts the HUD's draw calls. The details are in
+  [port/docs/vita.md](port/docs/vita.md).
 - **1.1**: the map's lighting on all three cores. The tiles, sprites and shadows are lit on the Vita's other two
   cores while the main one goes on with the game, the same pixels in the same order; the main thread keeps a core of
   its own. CHEATS, MULTICORE switches it off to compare. The details are in [port/docs/vita.md](port/docs/vita.md).

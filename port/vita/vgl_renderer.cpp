@@ -244,6 +244,50 @@ const s32 kCellsAcross = kAtlasSize / kCellSize;
 const s32 kAtlasCells = kCellsAcross * kCellsAcross;
 // Scenes a freed cell waits before it is taken again: past the frames vitaGL may still have in flight.
 const u32 kCellReuseScenes = 8;
+// HUD COPIES (VGLRenderer::UpdateHudCopy): the HUD's sprites, each its own texture, are uploaded while the HUD draws and
+// also copied into the atlas, where its text and icons, drawn without filtering, share draw calls: a glyph was one
+// each. A copy is the texture's level 0 with a texel of its edges around it (as CLAMP_TO_EDGE gives), in a place of
+// its size's class in a cell: 8, 16, 32 and 64 texels, 7, 4, 2 and 1 to a cell's row. Drawn with the nearest texel
+// only, never from the levels below: those draws read what the texture's own would. Texels changed at an upload go to
+// a new place, the old one taken again only after kCellReuseScenes (the score's rolling digits change in a frame).
+const s32 kHudCellsMax = 64; // of the atlas's cells, the rest the tiles'
+const s32 kHudPlaceBits = 6; // a place: its cell << kHudPlaceBits | its index in the cell
+
+s32 HudSize(s32 cls)
+{
+    return 8 << cls;
+}
+
+s32 HudPerRow(s32 cls)
+{
+    return kCellSize / (HudSize(cls) + 2);
+}
+
+// The texels' hash (FNV-1a over 32-bit words), their count in it
+uint64_t HudHash(const u32* pData, s32 count)
+{
+    uint64_t h = 1469598103934665603ull ^ (uint64_t)count;
+    for (s32 i = 0; i < count; i++)
+    {
+        h = (h ^ pData[i]) * 1099511628211ull;
+    }
+    return h;
+}
+
+// A copy is drawn from where its UVs are no further out than half its edge's texel: further, the texture's own clamps.
+bool HudUvsInside(const RVertex* pVerts, s32 count, const RTexture* pTex)
+{
+    const f32 margin = 0.5f / (f32)HudSize(pTex->mHudClass);
+    for (s32 i = 0; i < count; i++)
+    {
+        const RVertex& v = pVerts[i];
+        if (!(v.u >= -margin && v.u <= 1.0f + margin && v.v >= -margin && v.v <= 1.0f + margin))
+        {
+            return false;
+        }
+    }
+    return true;
+}
 
 GLuint Compile(GLenum stage, const char* pSource, const char** ppError)
 {
@@ -521,17 +565,23 @@ bool VGLRenderer::TextureMemoryLow() const
 }
 
 VGLRenderer::VGLRenderer()
-    : mReady(false), mLogicalW(640), mLogicalH(480), mTargetW(640), mTargetH(480), mDrawableW(kScreenW), mDrawableH(kScreenH),
+    : mpAtlasData(0), mNextCell(0), mAtlasNo(0), mReady(false), mLogicalW(640), mLogicalH(480), mTargetW(640), mTargetH(480), mDrawableW(kScreenW), mDrawableH(kScreenH),
       mClipping(false), mScissorOn(false), mFbo(0), mFboTex(0), mDepth(0), mpApplied(0), mBlit(0), mUniGamma(-1), mCopy(0),
       mSamplerNearest(0), mSamplerLinear(0), mSamplerMip(0), mWhiteTex(0), mSurfaceTex(0), mSurfaceW(0), mSurfaceH(0),
       mImageTex(0), mImageW(0), mImageH(0), mDown(0), mBlur(0), mCompose(0), mUniDownTexel(-1), mUniBlurStep(-1),
       mUniComposeGamma(-1), mAdd(0), mUniAddBloom(-1), mBloomW(0), mBloomH(0), mBloomValid(false), mBatchCount(0), mBatchTex(0), mBatchState(0), mAppliedState(0),
       mStateValid(false), mOffsetX(0.5f - 1.0f / 2048.0f), mOffsetY(0.5f - 1.0f / 2048.0f), mSmoothMagnify(false),
       mDrawCalls(0), mUploads(0), mVertices(0), mAppliedBlend(-1), mBlendSwitches(0), mDrawKind(PortProfile::kDrawOther),
-      mBatchKind(PortProfile::kDrawOther), mFlushReason(PortProfile::kFlushOther), mFrameNo(0), mpAtlasData(0), mNextCell(0)
+      mBatchKind(PortProfile::kDrawOther), mFlushReason(PortProfile::kFlushOther), mFrameNo(0)
 {
     memset(&mAtlas, 0, sizeof(mAtlas));
     mAtlas.mCell = -1;
+    mAtlas.mHudPlace = -1;
+    for (s32 i = 0; i < kHudClasses; i++)
+    {
+        mHudCell[i] = -1;
+        mHudNext[i] = 0;
+    }
     mBatchShadows = false;
     memset(&mStats, 0, sizeof(mStats));
     memset(mForecast, 0, sizeof(mForecast));
@@ -902,6 +952,12 @@ RTexture* VGLRenderer::CreateTexture()
     pTex->mSlot = false;
     pTex->mCell = -1;
     pTex->mAtlasU = pTex->mAtlasV = 0.0f;
+    pTex->mHud = false;
+    pTex->mHudPlace = -1;
+    pTex->mHudClass = 0;
+    pTex->mHudU = pTex->mHudV = pTex->mHudScale = 0.0f;
+    pTex->mHudHash = 0;
+    pTex->mHudAtlas = 0;
     return pTex;
 }
 
@@ -937,6 +993,8 @@ void VGLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32
         glGenTextures(1, &pTex->mId);
         glBindTexture(GL_TEXTURE_2D, pTex->mId);
         TextureParameters();
+        // HUD COPIES: the HUD's sprites are those it uploads first
+        pTex->mHud = mDrawKind == PortProfile::kDrawHud;
     }
     mUploads++;
     const bool powers = !(width & (width - 1)) && !(height & (height - 1));
@@ -971,6 +1029,10 @@ void VGLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32
     {
         mStats.slotTextures++;
         mStats.slotBytes += bytes;
+    }
+    if (pTex->mHud)
+    {
+        UpdateHudCopy(pTex, width, height, pData, mipmaps);
     }
     mStateValid = false;
 }
@@ -1010,6 +1072,7 @@ bool VGLRenderer::AtlasReady()
     sceGxmTransferFinish();
     mpAtlasData = static_cast<u8*>(vglGetTexDataPointer(GL_TEXTURE_2D));
     mStateValid = false;
+    mAtlasNo++;
     if (!mpAtlasData)
     {
         SDL_Log("vitaGL renderer: no tile atlas, its texture has no memory");
@@ -1142,12 +1205,130 @@ void VGLRenderer::WriteCell(s32 cell, const u32* pTile, bool mips)
     __sync_synchronize();
 }
 
+// A HUD sprite's copy after an upload (UploadTexture), from the texels of its texture's level 0: kept where they are the
+// same (another colour depth's upload, the options'), else at a new place. None for a sprite of another size or shape,
+// or with the atlas full: its draws are its texture's.
+void VGLRenderer::UpdateHudCopy(RTexture* pTex, s32 width, s32 height, const u32* pData, RMipmaps mipmaps)
+{
+    s32 cls = -1;
+    for (s32 c = 0; c < kHudClasses; c++)
+    {
+        cls = width == HudSize(c) ? c : cls;
+    }
+    if (cls < 0 || height != width || mipmaps == RMIP_NONE)
+    {
+        FreeHudCopy(pTex);
+        return;
+    }
+    const uint64_t hash = HudHash(pData, width * height);
+    if (pTex->mHudPlace >= 0 && pTex->mHudClass == cls && pTex->mHudHash == hash)
+    {
+        if (pTex->mHudAtlas == mAtlasNo && mpAtlasData)
+        {
+            return;
+        }
+        // A new atlas since (Shutdown): written again at its place
+        if (AtlasReady())
+        {
+            WriteHudCopy(pTex->mHudPlace, cls, pData);
+            pTex->mHudAtlas = mAtlasNo;
+            return;
+        }
+        FreeHudCopy(pTex);
+        return;
+    }
+    // The draws batched before and the frames in flight read the old place still.
+    FreeHudCopy(pTex);
+    if (!AtlasReady())
+    {
+        return;
+    }
+    const s32 place = TakeHudPlace(cls);
+    if (place < 0)
+    {
+        return;
+    }
+    WriteHudCopy(place, cls, pData);
+    const s32 cell = place >> kHudPlaceBits, index = place & ((1 << kHudPlaceBits) - 1);
+    const s32 step = HudSize(cls) + 2, perRow = HudPerRow(cls);
+    pTex->mHudPlace = place;
+    pTex->mHudClass = cls;
+    pTex->mHudU = (f32)((cell % kCellsAcross) * kCellSize + (index % perRow) * step + 1) / kAtlasSize;
+    pTex->mHudV = (f32)((cell / kCellsAcross) * kCellSize + (index / perRow) * step + 1) / kAtlasSize;
+    pTex->mHudScale = (f32)HudSize(cls) / kAtlasSize;
+    pTex->mHudHash = hash;
+    pTex->mHudAtlas = mAtlasNo;
+    mStats.hudSprites++;
+}
+
+// The sprite's texels at its place in the atlas's level 0 with its edge texels once around them, as WriteCell writes a
+// tile's.
+void VGLRenderer::WriteHudCopy(s32 place, s32 cls, const u32* pData)
+{
+    const s32 size = HudSize(cls), step = size + 2, perRow = HudPerRow(cls);
+    const s32 cell = place >> kHudPlaceBits, index = place & ((1 << kHudPlaceBits) - 1);
+    const s32 x0 = (cell % kCellsAcross) * kCellSize + (index % perRow) * step;
+    const s32 y0 = (cell / kCellsAcross) * kCellSize + (index / perRow) * step;
+    for (s32 y = 0; y < step; y++)
+    {
+        const s32 sy = std::min(std::max(y - 1, 0), size - 1);
+        const u32* pRow = pData + (size_t)sy * size;
+        u8* pOut = mpAtlasData + ((size_t)(y0 + y) * kAtlasSize + x0) * 4;
+        memcpy(pOut, &pRow[0], 4);
+        memcpy(pOut + 4, pRow, (size_t)size * 4);
+        memcpy(pOut + (size_t)(size + 1) * 4, &pRow[size - 1], 4);
+    }
+    // The texels written before a draw that reads them is queued.
+    __sync_synchronize();
+}
+
+// A place of the class: one freed long enough ago, else the next of its cell, a new cell taken for it when full (up to
+// kHudCellsMax). -1 for none.
+s32 VGLRenderer::TakeHudPlace(s32 cls)
+{
+    std::vector<FreedCell>& freed = mHudFreed[cls];
+    if (!freed.empty() && mFrameNo - freed.front().mFrame > kCellReuseScenes)
+    {
+        const s32 place = freed.front().mCell;
+        freed.erase(freed.begin());
+        return place;
+    }
+    if (mHudCell[cls] < 0 || mHudNext[cls] >= HudPerRow(cls) * HudPerRow(cls))
+    {
+        if (mStats.hudCells >= (unsigned long long)kHudCellsMax)
+        {
+            return -1;
+        }
+        const s32 cell = TakeCell();
+        if (cell < 0)
+        {
+            return -1;
+        }
+        mHudCell[cls] = cell;
+        mHudNext[cls] = 0;
+        mStats.hudCells++;
+    }
+    return mHudCell[cls] << kHudPlaceBits | mHudNext[cls]++;
+}
+
+void VGLRenderer::FreeHudCopy(RTexture* pTex)
+{
+    if (pTex->mHudPlace < 0)
+    {
+        return;
+    }
+    mHudFreed[pTex->mHudClass].push_back({pTex->mHudPlace, mFrameNo});
+    pTex->mHudPlace = -1;
+    mStats.hudSprites--;
+}
+
 void VGLRenderer::FreeTexture(RTexture* pTex)
 {
     if (!pTex)
     {
         return;
     }
+    FreeHudCopy(pTex);
     if (pTex->mCell >= 0)
     {
         mFreedCells.push_back({pTex->mCell, mFrameNo});
@@ -1266,44 +1447,74 @@ void VGLRenderer::ApplyState(u32 state, const SceneProgram* pProgram)
     mStateValid = true;
 }
 
-// Room for count more vertices in the batch, a draw call first where the texture or the state is another (DrawTriangles,
-// DrawPolygon). pTex and state as drawn: a tile in the atlas the atlas, with its cell's place in *pAtlasU and *pAtlasV and
-// true returned in *pAtlas; none (or none uploaded) RS_NO_TEXTURE; a soft shadow true in *pShadow, its UVs then to be moved
-// kShadowU along. NULL when nothing is drawn.
-VGLRenderer::BatchVertex* VGLRenderer::Reserve(RTexture* pTex, u32 state, s32 count, bool* pAtlas, f32* pAtlasU, f32* pAtlasV,
-                                               bool* pShadow)
+// What a draw goes into the batch with. A tile in the atlas: the atlas, its UVs moved to its cell. A HUD sprite drawn
+// without filtering, not as a soft shadow: its HUD COPY in the atlas the same way. None (or none uploaded):
+// RS_NO_TEXTURE. A soft shadow: in the batch of the alpha blended sprites with its texture (kShadowFS), its UVs moved
+// kShadowU along. Runs on the workers' cores too (PackPolygon): reads only the textures' places, the atlas's and the
+// options, which change at an upload, a texture freed or new options, never while the DRAW QUEUE holds primitives.
+VGLRenderer::BatchKey VGLRenderer::KeyOf(RTexture* pTex, u32 state, const RVertex* pVerts, s32 count) const
 {
-    if (!mReady || count <= 0)
+    BatchKey k;
+    k.mMoved = false;
+    k.mOffU = k.mOffV = 0.0f;
+    k.mScale = 1.0f;
+    if (pTex && pTex->mCell >= 0)
     {
-        return NULL;
+        k.mMoved = true;
+        k.mOffU = pTex->mAtlasU;
+        k.mOffV = pTex->mAtlasV;
+        k.mScale = (f32)kTileTexels / kAtlasSize;
+        pTex = const_cast<RTexture*>(&mAtlas);
     }
-    // A tile in the atlas: drawn with it, its UVs moved to its cell.
-    const bool atlas = pTex && pTex->mCell >= 0;
-    *pAtlas = atlas;
-    *pAtlasU = atlas ? pTex->mAtlasU : 0.0f;
-    *pAtlasV = atlas ? pTex->mAtlasV : 0.0f;
-    if (atlas)
+    else if (pTex && pTex->mHudPlace >= 0 && pTex->mHudAtlas == mAtlasNo && mpAtlasData && !(state & RS_SHADOW) && !Linear(state) &&
+             HudUvsInside(pVerts, count, pTex))
     {
-        pTex = &mAtlas;
+        k.mMoved = true;
+        k.mOffU = pTex->mHudU;
+        k.mOffV = pTex->mHudV;
+        k.mScale = pTex->mHudScale;
+        pTex = const_cast<RTexture*>(&mAtlas);
     }
     if (!pTex || !pTex->mId)
     {
         state |= RS_NO_TEXTURE;
         pTex = 0;
     }
-    CountForecast(pTex, state);
-    // A soft shadow in the batch of the alpha blended sprites with its texture (kShadowFS): its UVs moved kShadowU along
-    *pShadow = (state & RS_SHADOW) && pTex && mShadow.mId;
-    if (*pShadow)
+    k.mpTex = pTex;
+    k.mForecastState = state;
+    k.mShadow = (state & RS_SHADOW) && pTex && mShadow.mId;
+    if (k.mShadow)
     {
         state = (state & ~RS_SHADOW) | RS_BLEND_ALPHA;
+        k.mOffU += kShadowU;
+        k.mMoved = true;
     }
-    if (mBatchCount && (pTex != mBatchTex || state != mBatchState || mBatchCount + count > kMaxBatchVerts))
+    k.mState = state;
+    return k;
+}
+
+bool VGLRenderer::Linear(u32 state) const
+{
+    // PIXELATED: blocks of texels, but for the lamps' smooth pools of light and the menus' smooth edges (Flush)
+    const bool pixelated = mOptions.mTextureFilter == 3 && !mSmoothMagnify && !(state & RS_BLEND_LIGHT);
+    return (state & RS_FILTER_LINEAR) && !pixelated;
+}
+
+// Room for count more vertices in the batch, a draw call first where the key's texture or state is another (KeyOf's).
+// NULL when nothing is drawn.
+VGLRenderer::BatchVertex* VGLRenderer::Reserve(const BatchKey& k, s32 count)
+{
+    if (!mReady || count <= 0)
     {
-        mFlushReason = mBatchCount + count > kMaxBatchVerts ? PortProfile::kFlushFull
-                       : state == mBatchState              ? PortProfile::kFlushTexture
-                       : (state ^ mBatchState) == RS_SHADOW ? PortProfile::kFlushShadow
-                                                            : PortProfile::kFlushState;
+        return NULL;
+    }
+    CountForecast(k.mpTex, k.mForecastState);
+    if (mBatchCount && (k.mpTex != mBatchTex || k.mState != mBatchState || mBatchCount + count > kMaxBatchVerts))
+    {
+        mFlushReason = mBatchCount + count > kMaxBatchVerts   ? PortProfile::kFlushFull
+                       : k.mState == mBatchState              ? PortProfile::kFlushTexture
+                       : (k.mState ^ mBatchState) == RS_SHADOW ? PortProfile::kFlushShadow
+                                                              : PortProfile::kFlushState;
         Flush();
     }
     if (!mBatchCount)
@@ -1311,9 +1522,9 @@ VGLRenderer::BatchVertex* VGLRenderer::Reserve(RTexture* pTex, u32 state, s32 co
         mBatchKind = mDrawKind;
         mBatchShadows = false;
     }
-    mBatchTex = pTex;
-    mBatchState = state;
-    mBatchShadows = mBatchShadows || *pShadow;
+    mBatchTex = k.mpTex;
+    mBatchState = k.mState;
+    mBatchShadows = mBatchShadows || k.mShadow;
     if ((size_t)(mBatchCount + count) > mBatch.size())
     {
         mBatch.resize((size_t)(mBatchCount + count));
@@ -1325,16 +1536,12 @@ VGLRenderer::BatchVertex* VGLRenderer::Reserve(RTexture* pTex, u32 state, s32 co
 
 void VGLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state)
 {
-    bool atlas, shadow;
-    f32 atlasU, atlasV;
-    BatchVertex* pOut = Reserve(pTex, state, count, &atlas, &atlasU, &atlasV, &shadow);
+    const BatchKey k = KeyOf(pTex, state, pVerts, count);
+    BatchVertex* pOut = Reserve(k, count);
     if (!pOut)
     {
         return;
     }
-    const f32 scale = atlas ? (f32)kTileTexels / kAtlasSize : 1.0f;
-    atlasU += shadow ? kShadowU : 0.0f;
-    atlas = atlas || shadow;
     for (s32 i = 0; i < count; i++)
     {
         const RVertex& v = pVerts[i];
@@ -1342,28 +1549,14 @@ void VGLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex
         pOut[i].y = v.y;
         pOut[i].rhw = v.rhw;
         pOut[i].rgba = v.rgba;
-        pOut[i].u = atlas ? atlasU + v.u * scale : v.u;
-        pOut[i].v = atlas ? atlasV + v.v * scale : v.v;
+        pOut[i].u = k.mMoved ? k.mOffU + v.u * k.mScale : v.u;
+        pOut[i].v = k.mMoved ? k.mOffV + v.v * k.mScale : v.v;
     }
 }
 
-// The game's tiles and quads: their three or four corners straight into the batch.
-void VGLRenderer::DrawPolygon(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state)
+// A triangle's or a quad's corners as the batch takes them: the quad's as the triangles 0 1 2 and 0 2 3.
+void VGLRenderer::PackCorners(const RVertex* pVerts, s32 count, const BatchKey& k, BatchVertex* pOut)
 {
-    if (count != 3 && count != 4)
-    {
-        return;
-    }
-    bool atlas, shadow;
-    f32 atlasU, atlasV;
-    BatchVertex* pOut = Reserve(pTex, state, count == 4 ? 6 : 3, &atlas, &atlasU, &atlasV, &shadow);
-    if (!pOut)
-    {
-        return;
-    }
-    const f32 scale = atlas ? (f32)kTileTexels / kAtlasSize : 1.0f;
-    atlasU += shadow ? kShadowU : 0.0f;
-    atlas = atlas || shadow;
     // Written before they're read: not zeroed first (-ftrivial-auto-var-init)
     BatchVertex corners[4] __attribute__((uninitialized));
     for (s32 i = 0; i < count; i++)
@@ -1374,8 +1567,8 @@ void VGLRenderer::DrawPolygon(const RVertex* pVerts, s32 count, RTexture* pTex, 
         c.y = v.y;
         c.rhw = v.rhw;
         c.rgba = v.rgba;
-        c.u = atlas ? atlasU + v.u * scale : v.u;
-        c.v = atlas ? atlasV + v.v * scale : v.v;
+        c.u = k.mMoved ? k.mOffU + v.u * k.mScale : v.u;
+        c.v = k.mMoved ? k.mOffV + v.v * k.mScale : v.v;
     }
     pOut[0] = corners[0];
     pOut[1] = corners[1];
@@ -1385,6 +1578,55 @@ void VGLRenderer::DrawPolygon(const RVertex* pVerts, s32 count, RTexture* pTex, 
         pOut[3] = corners[0];
         pOut[4] = corners[2];
         pOut[5] = corners[3];
+    }
+}
+
+// The game's tiles and quads: their three or four corners straight into the batch.
+void VGLRenderer::DrawPolygon(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state)
+{
+    if (count != 3 && count != 4)
+    {
+        return;
+    }
+    const BatchKey k = KeyOf(pTex, state, pVerts, count);
+    BatchVertex* pOut = Reserve(k, count == 4 ? 6 : 3);
+    if (pOut)
+    {
+        PackCorners(pVerts, count, k, pOut);
+    }
+}
+
+// DRAW QUEUE: a lit polygon made ready on the core that lit it, then copied into the batch on the main thread
+// (gbh_api.cpp): the same vertices, key and draw calls as DrawPolygon then.
+s32 VGLRenderer::PackedPolygonBytes() const
+{
+    static_assert(sizeof(Packed) <= (size_t)IRenderer::kPackedPolygonMax, "a packed polygon too big for the queue");
+    return mReady ? (s32)sizeof(Packed) : 0;
+}
+
+void VGLRenderer::PackPolygon(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state, void* pOut) const
+{
+    if (count != 3 && count != 4)
+    {
+        return;
+    }
+    Packed* p = static_cast<Packed*>(pOut);
+    p->mKey = KeyOf(pTex, state, pVerts, count);
+    PackCorners(pVerts, count, p->mKey, p->mVerts);
+}
+
+void VGLRenderer::DrawPacked(const void* pPacked, s32 count)
+{
+    if (count != 3 && count != 4)
+    {
+        return;
+    }
+    const Packed* p = static_cast<const Packed*>(pPacked);
+    const s32 n = count == 4 ? 6 : 3;
+    BatchVertex* pOut = Reserve(p->mKey, n);
+    if (pOut)
+    {
+        memcpy(pOut, p->mVerts, sizeof(BatchVertex) * (size_t)n);
     }
 }
 
@@ -1453,9 +1695,7 @@ void VGLRenderer::Flush()
         }
     }
     glBindTexture(GL_TEXTURE_2D, mBatchTex && !(mBatchState & RS_NO_TEXTURE) ? mBatchTex->mId : mWhiteTex);
-    // PIXELATED: blocks of texels, but for the lamps' smooth pools of light.
-    const bool pixelated = mOptions.mTextureFilter == 3 && !mSmoothMagnify && !(mBatchState & RS_BLEND_LIGHT);
-    u32 state = pixelated ? mBatchState & ~RS_FILTER_LINEAR : mBatchState;
+    u32 state = Linear(mBatchState) ? mBatchState : mBatchState & ~RS_FILTER_LINEAR;
     if ((state & RS_FILTER_LINEAR) && mBatchTex && mBatchTex->mLevels > 1)
     {
         state |= kStateMipmap;

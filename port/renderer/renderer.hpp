@@ -127,8 +127,17 @@ class IRenderer
     // Triangles just drawn that are hot (flames), level 0..1: their texture's bright, opaque texels go into the heat
     // mask DrawHaze distorts over.
     virtual void AddHeat(const RVertex*, s32, RTexture*, f32) {}
-    // What the next draws are (PortProfile::DrawKind), for PROFILER's counts of the draw calls.
+    // What the next draws are (PortProfile::DrawKind): PROFILER's counts of the draw calls, and where the Vita keeps a
+    // texture uploaded for them.
     virtual void SetDrawKind(s32) {}
+    // DRAW QUEUE (gbh_api.cpp): a triangle or a quad (count 3 or 4) made ready for the batch on a worker's core by
+    // PackPolygon, into PackedPolygonBytes bytes (0: a backend without it; kPackedPolygonMax at most), and drawn on the
+    // main thread by DrawPacked as DrawPolygon would have drawn it then. PackPolygon reads only what nothing changes while
+    // the queue holds primitives (the queue is emptied before an upload, a texture freed, the options changed).
+    static constexpr s32 kPackedPolygonMax = 256;
+    virtual s32 PackedPolygonBytes() const { return 0; }
+    virtual void PackPolygon(const RVertex*, s32, RTexture*, u32, void*) const {}
+    virtual void DrawPacked(const void*, s32) {}
     // Texture memory running out: gbh_api frees the textures not drawn for a while (EvictTextures)
     virtual bool TextureMemoryLow() const { return false; }
 };

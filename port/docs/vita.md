@@ -50,14 +50,16 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   The timers read the clock only while SHOW FPS is on. The column is anchored at the top as one: its lower lines
   would otherwise move with the middle of the layout and over the ones above (`PortUiTop`).
 - CHEATS' PROFILER (`port/src/profiler.hpp`) writes to `reG2.log` every 5 seconds: each part of the step and of the
-  frame (its whole time, its own, vitaGL's inside it, in ms a frame drawn), the draw calls by kind and by why each batch
-  ended (another texture, a soft shadow after a sprite or the other way, other state, a clip), the draw calls there
+  frame (its whole time, its own, vitaGL's inside it, in ms a frame drawn), the draw calls by kind (tiles, sprites,
+  soft shadows, the HUD's, the port's own) and by why each batch ended (another texture, a soft shadow after a sprite or the other way, other state, a clip), the draw calls there
   would be with the game's sprites and tiles in one texture and with the shadows in the sprites' program as well,
   vitaGL's time by kind (draws, uploads, post, the swap), the textures (all, the game's sprites and tiles) and vitaGL's
   memory left. The report is one write to the log (a line each was ~1 s of the game's every 5 seconds, below). The
   renderer's side of a tile is timed in one tile of 8 (`SampleScope`: a probe costs 1.5 microseconds, a tile's work a
   few), which splits the map's blocks and tiles into the game's walk (~1 ms zoomed out) and the renderer's work (~10
-  microseconds a tile); another tile of 8 is timed in parts (`SampleSplit`): set up, lights, batched. Its own cost was
+  microseconds a tile); another tile of 8 is timed in parts (`SampleSplit`): drawn at once, set up, lights, batched;
+  through the draw queue (below), set up, handed to the cores and batched once lit (`SubmitPrim` timed for that tile
+  when its turn comes). Its own cost was
   2 to 6 ms a frame (1300 to 3500 probes of 1.6 microseconds): the probe reads the Vita's clock directly
   (`sceKernelGetProcessTimeWide`, without SDL's 64-bit division and the double's scaling), the quads and the soft
   shadows (hundreds a frame) count their calls and what is inside them each time but read the clock once in 8
@@ -83,6 +85,18 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   16 MB here. A tile freed waits 8 frames before its cell is taken again; with the atlas full a tile gets a texture of
   its own as before. A tile is one by `RenderVerts`' draw kind at its first upload (`SetDrawKind` before `Resolve`).
   PROFILER's textures line counts the tiles in it.
+- **HUD copies.** The HUD's text is a sprite a glyph, each its own texture, so each glyph was a draw call of its own,
+  and so were the icons: 100 and more a frame with SHOW FPS's lines. While the HUD draws (`PortHudScope` around
+  `Hud::DrawGui`, `port/src/draw_queue.hpp`) its quads are their own kind (`kDrawHud`), and a square sprite of 8 to
+  64 texels it uploads first is copied into the tile atlas as well (`UpdateHudCopy` in `vgl_renderer.cpp`): its
+  texture's level 0 with its edge texels once around it, in a cell shared by sprites of its size (49 of 8 texels, 16 of
+  16, 4 of 32, one of 64), up to 64 of the atlas's cells. A HUD sprite drawn without filtering (the game's text, its
+  icons, and all with PIXELATED) is drawn from its copy, into the atlas's batch: a string, often the whole HUD, one
+  draw call. Drawn filtered, as a shadow or with UVs more than half a texel past its edges, it is its texture as
+  before. With the nearest texel the copy gives the texture's own texel (a host test of the renderer over a vitaGL of
+  host memory read thousands of points both ways). An upload with other texels (the score's rolling digits, a few
+  times a frame) puts the copy at a new place; the old one is taken again after 8 frames, as a tile's cell. PROFILER's
+  draw calls line has `the HUD's`, its textures line the HUD's sprites in the atlas and their cells.
 - **Minimap.** `fmaxf` and `fminf` are calls into newlib on the Cortex-A9 (no single instruction for them without
   finite math), and the minimap's pictures met them millions of times: the scanner's lit map (`BuildScreen`, a
   million texels) took 7.8 s of every level's load. `minimap_internal.hpp` has `MaxF`, `MinF`, `Clamp01` and `Rgba`
@@ -142,8 +156,15 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   of thousands of tiles, sprites, shadows and lights both ways and compared every call into the renderer to the byte,
   under ThreadSanitizer and AddressSanitizer as well. CHEATS' MULTICORE (on by default) turns it off from the next
   frame, to compare. PROFILER's `the draw queue` line gives the primitives lit a frame, each core's share, their time
-  each (timed 1 in 8) and the main thread's wait for the cores; the tiles' line then has no parts (their lighting is
-  in the queue).
+  each (timed 1 in 8) and the main thread's wait for the cores; the tiles' line splits the main thread's part of a
+  queued tile (set up, handed to the cores, batched once lit).
+- **Packed on the cores.** The core that lights a primitive also makes its vertices as the batch takes them
+  (`IRenderer::PackPolygon`: the texture and state it goes into the batch with, the atlas's UVs, the 24-byte vertices,
+  the quad's six), and the main thread copies them into the batch (`DrawPacked`), where it made them from the 52-byte
+  corners itself. Both go through the same `KeyOf` and `PackCorners` (`vgl_renderer.cpp`), which read only the
+  textures' places and the options, never changed while the queue holds primitives. A hot flame's (`AddHeat` gets its
+  corners) is drawn as before. The same draw calls to the byte: the renderer's host test drew thousands of polygons of
+  every state, texture and filter both ways and compared every `glDrawArrays`.
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - **Loading.** newlib's stdio buffers 1 KB and reads a large `fread` through it, a call to the memory card for each
   1 KB: the files the game opens get 64 KB (`port_fopen`, `compat/src/crt.cpp`). RETRY and the pause menu's LOAD

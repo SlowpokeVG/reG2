@@ -1000,6 +1000,8 @@ void ExpandShadow(Vert* pVerts)
 
 // What RenderVerts draws for PROFILER's counts: the game's entries set it while they draw.
 s32 gDrawKind = PortProfile::kDrawOther;
+// The HUD drawing (port_HudDraw): its quads are kDrawHud
+bool gHudDrawing;
 
 struct DrawKindScope
 {
@@ -1026,8 +1028,14 @@ struct Prim
     u8 mShade;
     bool mLit, mShadowLit, mPerPixel, mOccluded;
     bool mCache; // a tile's: its corners' sums from the LIGHT CACHE
-    bool mTimed; // the queue's: timed for PROFILER
-    RVertex mOut[4];
+    bool mTimed; // the queue's: its lighting timed for PROFILER
+    bool mSubmitTimed; // the queue's: a tile whose parts PROFILER times, its batching too
+    bool mPack; // the queue's: made ready for the batch by the core that lit it (the renderer's PackPolygon), not mOut
+    union
+    {
+        RVertex mOut[4];
+        alignas(8) unsigned char mPacked[IRenderer::kPackedPolygonMax];
+    };
     Vert mVerts[8]; // the queue's copy of the corners
 };
 
@@ -1098,13 +1106,13 @@ void LightCorners(Prim& p, LightCtx& ctx, CornerLight& out)
     }
 }
 
-// The renderer's corners of a primitive LightCorners lit
-void MakeCorners(Prim& p, const CornerLight& light)
+// The renderer's corners of a primitive LightCorners lit, into pOut
+void MakeCorners(const Prim& p, const CornerLight& light, RVertex* pOut)
 {
     const Vert* pVerts = p.mpVerts;
     for (s32 i = 0; i < p.mCount; i++)
     {
-        RVertex& rv = p.mOut[i];
+        RVertex& rv = pOut[i];
         rv.x = pVerts[i].x;
         rv.y = pVerts[i].y;
         rv.rhw = pVerts[i].z;
@@ -1141,16 +1149,24 @@ void MakeCorners(Prim& p, const CornerLight& light)
 void SubmitPrim(const Prim& p)
 {
     gRenderer->SetDrawKind(p.mKind);
-    gRenderer->DrawPolygon(p.mOut, p.mCount, p.mpTex, p.mState);
-    if (p.mHeat > 0.0f)
+    if (p.mPack)
     {
-        RVertex tris[6] PORT_UNINITIALIZED;
-        tris[0] = p.mOut[0], tris[1] = p.mOut[1], tris[2] = p.mOut[2];
-        if (p.mCount == 4)
+        // Packed only without heat (RenderVerts): no corners kept for AddHeat
+        gRenderer->DrawPacked(p.mPacked, p.mCount);
+    }
+    else
+    {
+        gRenderer->DrawPolygon(p.mOut, p.mCount, p.mpTex, p.mState);
+        if (p.mHeat > 0.0f)
         {
-            tris[3] = p.mOut[0], tris[4] = p.mOut[2], tris[5] = p.mOut[3];
+            RVertex tris[6] PORT_UNINITIALIZED;
+            tris[0] = p.mOut[0], tris[1] = p.mOut[1], tris[2] = p.mOut[2];
+            if (p.mCount == 4)
+            {
+                tris[3] = p.mOut[0], tris[4] = p.mOut[2], tris[5] = p.mOut[3];
+            }
+            gRenderer->AddHeat(tris, p.mCount == 4 ? 6 : 3, p.mpTex, p.mHeat);
         }
-        gRenderer->AddHeat(tris, p.mCount == 4 ? 6 : 3, p.mpTex, p.mHeat);
     }
     // The port's own draws and uploads after it (pictures, the minimap, the lamps) are none of the game's kinds.
     gRenderer->SetDrawKind(PortProfile::kDrawOther);
@@ -1169,7 +1185,8 @@ inline void CpuRelax()
 // DRAW QUEUE (MULTICORE): the map's tiles, sprites and shadows lit on three cores while the game goes on. A primitive is
 // set up on the main thread as before, its texture uploaded if it has to be, and handed to the queue; the workers (and the
 // main thread when it would wait) take the waiting ones in turn and light them (LightCorners and MakeCorners, most of a
-// lit tile's time), and the main thread hands the lit ones to the renderer in the game's order as they come. Only between
+// lit tile's time) and make them ready for the renderer's batch (its PackPolygon, where it has one), and the main thread
+// hands the lit ones to the renderer in the game's order as they come (DrawPacked: the ready vertices copied in). Only between
 // port_DrawQueueOpen and port_DrawQueueClose (the map's draw, port/src/draw_queue.hpp), and never past what reads or
 // changes what the waiting ones need: before a draw of another kind, an upload, a texture freed, a change of the lights,
 // the ambient or the occlusion, the queue is emptied (SyncDeferred). The game's vertices get what RenderVerts always left
@@ -1191,6 +1208,7 @@ struct DrawQueue
     u32 mSubmitted;     // handed to the renderer
     s32 mDepth;         // windows open
     bool mOn;           // MULTICORE, at the scene's start
+    bool mPack;         // the renderer packs polygons (PackPolygon), at the scene's start
     bool mTried, mReady;
     u32 mTimeTurn;
     unsigned long long mWaitUs; // the main thread's wait for the cores since the last merge
@@ -1271,15 +1289,15 @@ Prim& DrawQueue::BeginRecord()
     return mpRing[mRecordedLocal & (kQueueSize - 1)].mPrim;
 }
 
-// The primitive filled at BeginRecord's place handed to the cores, and what is lit by now to the renderer
+// The primitive filled at BeginRecord's place handed to the cores (then SubmitReady)
 void DrawQueue::Publish()
 {
     mRecordedLocal++;
     mRecorded.store(mRecordedLocal, std::memory_order_release);
     PortWorkers::Wake();
-    SubmitReady();
 }
 
+// What is lit by now to the renderer, in order
 void DrawQueue::SubmitReady()
 {
     while (mSubmitted != mRecordedLocal)
@@ -1289,7 +1307,15 @@ void DrawQueue::SubmitReady()
         {
             return;
         }
-        SubmitPrim(slot.mPrim);
+        if (slot.mPrim.mSubmitTimed)
+        {
+            PortProfile::SampleScope sample(PortProfile::kSampledQueueSubmit, true);
+            SubmitPrim(slot.mPrim);
+        }
+        else
+        {
+            SubmitPrim(slot.mPrim);
+        }
         mSubmitted++;
     }
 }
@@ -1299,7 +1325,16 @@ void LightQueued(Prim& p, LightCtx& ctx)
     const unsigned long long start = p.mTimed ? PortWorkers::NowUs() : 0;
     CornerLight light PORT_UNINITIALIZED;
     LightCorners(p, ctx, light);
-    MakeCorners(p, light);
+    if (p.mPack)
+    {
+        RVertex corners[4] PORT_UNINITIALIZED;
+        MakeCorners(p, light, corners);
+        gRenderer->PackPolygon(corners, p.mCount, p.mpTex, p.mState, p.mPacked);
+    }
+    else
+    {
+        MakeCorners(p, light, p.mOut);
+    }
     ctx.mCounts[kCtxPrims]++;
     if (p.mTimed)
     {
@@ -1417,8 +1452,8 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     // DRAW QUEUE: the game's tiles, sprites and shadows; the port's own draws and the blits at once
     bool queue = Deferring() && !pOwn && !(flags & FLAG_INTERNAL_BLIT) &&
                  (gDrawKind == PortProfile::kDrawTile || gDrawKind == PortProfile::kDrawQuad) && !trace && !gCmd.Enabled();
-    PortProfile::SampleSplit parts(gTileParts && !queue);
-    parts.Next(PortProfile::kSampledTileSetup);
+    PortProfile::SampleSplit parts(gTileParts);
+    parts.Next(queue ? PortProfile::kSampledQueueSetup : PortProfile::kSampledTileSetup);
     if (trace)
     {
         Trace("draw", flags, pTexture, pVerts, count, baseColour);
@@ -1579,8 +1614,11 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     p.mPerPixel = perPixel;
     p.mOccluded = occluded;
     p.mCache = gDrawKind == PortProfile::kDrawTile;
+    p.mSubmitTimed = false;
+    p.mPack = false;
     if (queue)
     {
+        parts.Next(PortProfile::kSampledQueueHandOver);
         // The corners copied (the game fills its arrays again for the next draw), and the world positions when read
         memcpy(p.mVerts, pVerts, sizeof(Vert) * count);
         if (lit || shadowLit || occluded)
@@ -1589,8 +1627,13 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
         }
         p.mpVerts = p.mVerts;
         p.mTimed = PortProfile::gOn && ++gQueue.mTimeTurn % PortProfile::kSampleEvery == 0;
+        p.mSubmitTimed = gTileParts;
+        // Heat goes to the renderer with the corners themselves (SubmitPrim's AddHeat)
+        p.mPack = gQueue.mPack && p.mHeat <= 0.0f;
         gRenderer->SetDrawKind(PortProfile::kDrawOther);
         gQueue.Publish();
+        parts.Stop();
+        gQueue.SubmitReady();
         return;
     }
 
@@ -1599,7 +1642,7 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
     LightCorners(p, gLightCtx[0], light);
     parts.Next(PortProfile::kSampledTileSubmit);
     LogPrim(pVerts, count, state, pTexture, (flags & FLAG_INTERNAL_BLIT) != 0);
-    MakeCorners(p, light);
+    MakeCorners(p, light, p.mOut);
     if (trace)
     {
         fprintf(stderr, "  -> amb=%.1f lights=%u state=%x diff=%08x %08x %08x %08x\n", gAmbient[0], gNumLights, state, pVerts[0].diff,
@@ -1735,6 +1778,9 @@ GBH_EXPORT void GTA2_CC gbh_BeginScene()
     // MULTICORE, for the whole scene. Not with per pixel lighting, whose lit draws are drawn at once (the renderer's lights
     // as they are then): each would empty the queue.
     gQueue.mOn = PortSettings::Multicore() && !(gRenderer && gRenderer->Options().mPerPixelLighting) && gQueue.Ready();
+    // The cores make the lit primitives ready for the renderer's batch too, where it can (PackPolygon)
+    const s32 packBytes = gRenderer ? gRenderer->PackedPolygonBytes() : 0;
+    gQueue.mPack = packBytes > 0 && packBytes <= IRenderer::kPackedPolygonMax;
 #if defined(__i386__)
     if (gTraceScene && gSceneCount == gTraceScene)
     {
@@ -1790,6 +1836,12 @@ void port_DrawQueueClose()
         SyncDeferred();
         MergeLightCounts();
     }
+}
+
+// The HUD drawn (Hud::DrawGui): its quads are kDrawHud, for PROFILER's counts and the Vita's HUD COPIES
+void port_HudDraw(bool on)
+{
+    gHudDrawing = on;
 }
 
 GBH_EXPORT u32* GTA2_CC gbh_GetGlobals()
@@ -2470,7 +2522,7 @@ GBH_EXPORT void GTA2_CC gbh_DrawQuad(s32 flags, STexture* pTexture, Vert* pVerts
 {
     LogCall("DrawQuad", flags, pTexture, baseColour);
     PORT_PROFILE_SAMPLED(kQuads);
-    DrawKindScope kind(PortProfile::kDrawQuad);
+    DrawKindScope kind(gHudDrawing ? PortProfile::kDrawHud : PortProfile::kDrawQuad);
     RenderVerts((u32)flags, pTexture, pVerts, 4, (u32)baseColour & 0xFF);
 }
 
@@ -2478,7 +2530,7 @@ GBH_EXPORT void GTA2_CC gbh_DrawTriangle(s32 flags, STexture* pTexture, Vert* pV
 {
     LogCall("DrawTriangle", flags, pTexture, diffuseColour);
     PORT_PROFILE_SAMPLED(kQuads);
-    DrawKindScope kind(PortProfile::kDrawQuad);
+    DrawKindScope kind(gHudDrawing ? PortProfile::kDrawHud : PortProfile::kDrawQuad);
     RenderVerts((u32)flags, pTexture, pVerts, 3, (u32)diffuseColour & 0xFF);
 }
 

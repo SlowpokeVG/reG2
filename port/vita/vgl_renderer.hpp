@@ -28,6 +28,15 @@ struct RTexture
     // texels start in the atlas (normalised)
     s32 mCell;
     f32 mAtlasU, mAtlasV;
+    // A HUD sprite (first uploaded while the HUD draws) and its HUD COPY in the tile atlas (VGLRenderer's): its place, -1
+    // for none, its size's class, where its texels start and their size there (normalised), a hash of them, and the atlas
+    // it was written into
+    bool mHud;
+    s32 mHudPlace;
+    s32 mHudClass;
+    f32 mHudU, mHudV, mHudScale;
+    uint64_t mHudHash;
+    u32 mHudAtlas;
 };
 
 class VGLRenderer : public IRenderer
@@ -79,6 +88,9 @@ class VGLRenderer : public IRenderer
     void EndScene();
     void DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state);
     void DrawPolygon(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state);
+    s32 PackedPolygonBytes() const;
+    void PackPolygon(const RVertex* pVerts, s32 count, RTexture* pTex, u32 state, void* pOut) const;
+    void DrawPacked(const void* pPacked, s32 count);
     void SetClipRect(f32 left, f32 top, f32 right, f32 bottom);
     void ApplyClip();
     u32 GetDrawCallCount() const { return mDrawCalls; }
@@ -126,7 +138,28 @@ class VGLRenderer : public IRenderer
         f32 u, v;
     };
     void SetAttributes(const BatchVertex* pVerts);
-    BatchVertex* Reserve(RTexture* pTex, u32 state, s32 count, bool* pAtlas, f32* pAtlasU, f32* pAtlasV, bool* pShadow);
+    // What a draw goes into the batch with (KeyOf): the texture and state the batch takes, the state CountForecast takes,
+    // a soft shadow's, and how its UVs move (mOffU + u * mScale where mMoved).
+    struct BatchKey
+    {
+        RTexture* mpTex; // NULL for none
+        u32 mState;
+        u32 mForecastState;
+        f32 mOffU, mOffV, mScale;
+        bool mMoved;
+        bool mShadow;
+    };
+    // A polygon PackPolygon made ready: its key and its vertices as the batch takes them (the quad's 6)
+    struct Packed
+    {
+        BatchKey mKey;
+        BatchVertex mVerts[6];
+    };
+    BatchKey KeyOf(RTexture* pTex, u32 state, const RVertex* pVerts, s32 count) const;
+    // Whether a draw of this state is filtered (RS_FILTER_LINEAR, but for PIXELATED's blocks of texels)
+    bool Linear(u32 state) const;
+    BatchVertex* Reserve(const BatchKey& key, s32 count);
+    static void PackCorners(const RVertex* pVerts, s32 count, const BatchKey& key, BatchVertex* pOut);
     bool mBatchShadows; // a soft shadow among the batch's (Reserve)
     // The tile atlas: the game's tiles (64 texels square, mDrawKind kDrawTile at their first upload) in one texture, so
     // that a layer's tiles are a few draw calls instead of one each. Each in a cell with its edge texels repeated around it
@@ -148,6 +181,16 @@ class VGLRenderer : public IRenderer
     };
     std::vector<FreedCell> mFreedCells;
     std::vector<u32> mCellLevels[2]; // a cell's level being made, and the next
+    u32 mAtlasNo; // the atlases made so far (a new one after Shutdown)
+    // HUD COPIES: the HUD's small sprites also in the atlas, a few to a cell by their size (vgl_renderer.cpp)
+    static const s32 kHudClasses = 4;
+    void UpdateHudCopy(RTexture* pTex, s32 width, s32 height, const u32* pData, RMipmaps mipmaps);
+    void WriteHudCopy(s32 place, s32 cls, const u32* pData);
+    void FreeHudCopy(RTexture* pTex);
+    s32 TakeHudPlace(s32 cls);
+    s32 mHudCell[kHudClasses]; // the cell a class's copies go into, -1 for none
+    s32 mHudNext[kHudClasses]; // its next place
+    std::vector<FreedCell> mHudFreed[kHudClasses]; // places freed (FreedCell's mCell a place), taken again as cells are
 
     bool mReady;
     s32 mLogicalW, mLogicalH;
