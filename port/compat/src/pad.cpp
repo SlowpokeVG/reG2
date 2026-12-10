@@ -868,6 +868,7 @@ void port_UpdatePad()
     const bool quitShown = inGame && port_QuitMessageShown();
     const int roundPad = inGame && !quitShown ? port_NetRoundPad() : 0;
     const bool roundMenu = roundPad == 2;
+    const bool gameListens = inGame && !quitShown && !roundMenu;
     const bool chatting = inGame && port_ChatTyping(); // W, A, S, D and F type: they are no controls' second keys then
     const int twin = inGame && !quitShown ? port_TwinStick() : 0;
     // RT both accelerates and, on foot in TWIN STICK, fires: held from a car or while getting in one, it stays the
@@ -916,16 +917,21 @@ void port_UpdatePad()
         const bool pad = (car ? CarPadDown(i, code, l3Free) : CodeDown(code) && !(twin == 1 && (code == 11 || (code == 10 && lt)))) &&
             !(rbFires && code == 5) && !(accelWaits && code == AccelCode());
         const bool down = !move && (pad || (AltDown(i) && !chatting) || (twin == 1 && i == 4 && CodeDown(11) && !sAccelHeld) || (rbFires && i == 4 && CodeDown(5)));
+        // A press begun in a menu, as the A that closes it, is the menu's: its control waits for the next one.
+        static bool sMenuPress[kNumBindings];
+        sMenuPress[i] = down && (!gameListens || sMenuPress[i]);
         // No station keys in a network game: it has no radio, and F1 is its READY.
-        Press(i, inGame && !quitShown && !roundMenu && down && (i < kNumControls || !roundPad));
+        Press(i, down && !sMenuPress[i] && (i < kNumControls || !roundPad));
     }
+    // The press a control waits for is that control's, not the pause menu's.
+    const bool menuTaps = quitShown && !port_MenuCapturing();
     if (inGame)
     {
         if (start && !sPrevStart)
         {
             Tap(DIK_ESCAPE);
         }
-        if ((quitShown || roundMenu) && a && !sPrevA)
+        if ((menuTaps || roundMenu) && a && !sPrevA)
         {
             Tap(DIK_RETURN);
         }
@@ -936,11 +942,11 @@ void port_UpdatePad()
         }
         // From a press in a network game's round, not one in a menu or a chat line
         sBackScores = (sBackScores || !sPrevBack) && back && roundPad && backFree;
-        if (quitShown && b && !sPrevB)
+        if (menuTaps && b && !sPrevB)
         {
             Tap(DIK_ESCAPE);
         }
-        if (quitShown && padX && !sPrevX)
+        if (menuTaps && padX && !sPrevX)
         {
             Tap(DIK_DELETE); // the MAP's back to the player
         }
@@ -951,7 +957,7 @@ void port_UpdatePad()
         for (int d = 0; d < 6; d++)
         {
             const bool down = CodeDown(dirs[d]);
-            if ((quitShown || (roundMenu && d < 2)) && down && !sPrevDir[d])
+            if ((menuTaps || (roundMenu && d < 2)) && down && !sPrevDir[d])
             {
                 Tap(keys[d]);
             }

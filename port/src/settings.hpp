@@ -57,6 +57,7 @@ enum Id
     kTouchControls,
     kTouchSize,
     kTouchOpacity,
+    kAspectRatio,
     kDriving,
     kGodMode,
     kAllWeapons,
