@@ -1,0 +1,31 @@
+> [!WARNING]
+> **Not tested much yet.** Expect bugs, and expect it to run **below 60 fps** at times: with the camera zoomed out, at night with many lights, in big fights, and with PEDESTRIANS or TRAFFIC above X1.
+
+reG2 for PS Vita: the whole of GTA2 running natively on the Vita, with reG2's extras.
+
+## Install
+
+1. A Vita with HENkaku or Ensō, and VitaShell.
+2. `libshacccg.suprx` in `ur0:data/` (extract it with ShaRKBR33D, as for other vitaGL ports).
+3. The `data` folder of your GTA2 PC copy in `ux0:data/reG2/data/` (`fstyle.sty`, the `.gmp`, `.sty`, `.scr` and `.gxt` files, `GTAudio/`). The free 2004 release works. No game data is included.
+4. Install the `.vpk` below with VitaShell.
+
+The first start compiles the shaders for a few seconds; they are kept after that.
+
+## What's in it
+
+- CLASSIC or ENHANCED graphics (soft shadows, bloom, fire and smoke effects, true colour, headlights that light the road, new lighting, day and night).
+- Twin stick on foot, driving on the stick, on R and L or on Cross and Square, every button rebindable.
+- Autosave, job retry, frenzy respawn, infinite lives.
+- OPTIONS, CHEATS: god mode, all weapons, camera zoom, crowds and traffic up to X8, fps counter, profiler.
+
+## Known
+
+- Can drop below 60 fps in heavy scenes, see above. Performance work continues: the versions are in the README.
+- No multiplayer, no touch controls.
+
+## Reporting
+
+Open an issue with what happened and `ux0:data/reG2/reG2.log`; after a crash also the newest `ux0:data/psp2core-*.psp2dmp`. For a slow scene, switch on OPTIONS, CHEATS, PROFILER, play it for a minute and attach the log.
+
+Based on reG2, https://github.com/reG2-project/reG2.

@@ -1,0 +1,96 @@
+name: Vita
+
+# The PS Vita build (port/vita) with port/vita/ci.sh, the same script as a local run. Every push builds reg2.vpk and
+# keeps it as the run's artifact, with gta2, the ELF a crash dump is read with (port/vita/parse_core.py). A tag
+# vita-v<x.y.z> also makes that version's GitHub release, its text from port/vita/release_notes.md; a tag with a
+# suffix (vita-v1.1.0-beta1) makes a prerelease.
+on:
+  push:
+    branches: ['main', 'claude/**']
+    tags: ['vita-v*']
+  workflow_dispatch:
+
+concurrency:
+  group: vita-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: VPK
+    runs-on: ubuntu-24.04
+    outputs:
+      artifact: ${{ steps.names.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Names
+        id: names
+        run: |
+          echo "WORK=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
+          # The version: the tag's without vita-v, else CMake's default.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "GTA2_VERSION=${GITHUB_REF_NAME#vita-v}" >> "$GITHUB_ENV"
+          fi
+          echo "artifact=reG2-vita-${GITHUB_SHA::10}" >> "$GITHUB_OUTPUT"
+
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends clang-20 ninja-build
+
+      # ci.sh skips what is there already: the cache keeps the two folders it makes first.
+      - name: Restore VitaSDK, SDL3 and vitaGL
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/work/vitasdk
+            ${{ runner.temp }}/work/prefix
+          key: vita-deps-${{ hashFiles('port/vita/ci.sh', 'port/vita/build_sdl3.sh', 'port/vita/build_vitagl.sh') }}
+
+      - name: Build
+        run: port/vita/ci.sh "$WORK"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.names.outputs.artifact }}
+          path: |
+            ${{ runner.temp }}/work/build/reg2.vpk
+            ${{ runner.temp }}/work/build/gta2
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: out
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#vita-v}
+          cp out/reg2.vpk "reG2-vita-$version.vpk"
+          zip -j -9 "reG2-vita-$version-elf.zip" out/gta2
+          {
+            cat port/vita/release_notes.md
+            echo
+            echo "Build \`$version\`, commit ${GITHUB_SHA::10}. \`reG2-vita-$version-elf.zip\` is the build's ELF, for reading its crash dumps."
+          } > notes.md
+          case "$version" in
+            *-*) pre=--prerelease ;;
+            *) pre= ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag $pre --title "reG2 for PS Vita $version" \
+            --notes-file notes.md "reG2-vita-$version.vpk" "reG2-vita-$version-elf.zip"

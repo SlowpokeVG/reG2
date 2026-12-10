@@ -195,6 +195,24 @@ It makes `build_vita/eboot.bin` and `build_vita/reg2.vpk` (title id `REGG00002`)
 newest `clang++-<version>` it finds; `-DGTA2_VITA_CLANG_SUFFIX=-20` picks one. `port/vita/make_livearea.py` makes
 the LiveArea images in `port/vita/sce_sys` from `port/resources/reg2_512.png`.
 
+`port/vita/ci.sh <work folder>` does all of it from nothing: it downloads VitaSDK, SDL3 and vitaGL at pinned
+versions (the archives checked against their SHA-256), builds them, then the game, into `<work folder>/build`.
+
+## Releases
+
+`.github/workflows/vita.yml` runs `ci.sh` on GitHub. A push to `main` or a `claude/` branch builds `reg2.vpk` and
+keeps it, with the ELF, as the run's artifact (Actions, the run, Artifacts). A tag `vita-v<x.y.z>` builds that
+version and makes its release with the VPK and the ELF zipped, its text `port/vita/release_notes.md`. A tag with a
+suffix, such as `vita-v1.1.0-beta1`, makes a prerelease. The VPK's own version is the tag's first two numbers.
+
+```bash
+git tag -a vita-v1.1.0-beta1 -m "reG2 for PS Vita 1.1.0-beta1"
+```
+
+```bash
+git push origin vita-v1.1.0-beta1
+```
+
 ## Notes
 
 - **Compilers.** clang compiles (the game needs its MSVC extensions, `-fms-extensions`), VitaSDK's GCC links
