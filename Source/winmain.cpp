@@ -1026,8 +1026,9 @@ EXPORT void __stdcall InitializeGame()
 #if defined(GTA2_PORT)
     // Port: the frame loop's backlog and interpolation start over with the game; the MINIMAP's map is built for the level.
     PortFrameLoop::Reset();
-    PortMinimap::Reset();
     PortRetry::LoadLap("start");
+    PortMinimap::Reset();
+    PortRetry::LoadLap("minimap");
     PortRetry::LoadDone();
 #endif
 }

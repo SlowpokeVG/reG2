@@ -998,8 +998,10 @@ void VGLRenderer::ApplyClip()
 {
     const f32 sx = (f32)mTargetW / mLogicalW;
     const f32 sy = (f32)mTargetH / mLogicalH;
-    Scissor(mClipping, (GLint)(mClip[0] * sx), (GLint)(mClip[1] * sy), (GLsizei)((mClip[2] - mClip[0]) * sx),
-            (GLsizei)((mClip[3] - mClip[1]) * sy));
+    // Rounded outward, as GLRenderer::ApplyClip: every pixel the rectangle touches stays drawable.
+    const GLint x0 = (GLint)floorf(mClip[0] * sx), y0 = (GLint)floorf(mClip[1] * sy);
+    const GLint x1 = (GLint)ceilf(mClip[2] * sx), y1 = (GLint)ceilf(mClip[3] * sy);
+    Scissor(mClipping, x0, y0, x1 - x0, y1 - y0);
 }
 
 // The blending keeps the scene's alpha as the bloom's mask: additive draws add their brightness to it, the others take it
