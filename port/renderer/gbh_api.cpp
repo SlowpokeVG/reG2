@@ -905,6 +905,8 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
         flags |= FLAG_NO_FILTER;
     }
 
+    // What is drawn, before the texture's first upload: the Vita puts the tiles' in its atlas.
+    gRenderer->SetDrawKind(softShadow ? PortProfile::kDrawShadow : gDrawKind);
     RTexture* pTex = pOwn;
     if (!pTex && pTexture)
     {
@@ -1093,12 +1095,13 @@ void RenderVerts(u32 flags, STexture* pTexture, Vert* pVerts, s32 count, u32 bas
         fprintf(stderr, "  -> amb=%.1f lights=%u state=%x diff=%08x %08x %08x %08x\n", gAmbient[0], gNumLights, state, pVerts[0].diff,
                 pVerts[1].diff, pVerts[2].diff, count > 3 ? pVerts[3].diff : 0);
     }
-    gRenderer->SetDrawKind(softShadow ? PortProfile::kDrawShadow : gDrawKind);
     gRenderer->DrawTriangles(tris, n, pTex, state);
     if (gHeatLevel > 0.0f)
     {
         gRenderer->AddHeat(tris, n, pTex, gHeatLevel);
     }
+    // The port's own draws and uploads after it (pictures, the minimap, the lamps) are none of the game's kinds.
+    gRenderer->SetDrawKind(PortProfile::kDrawOther);
     gGlobals.mNumPolysDrawn += count - 2;
 }
 

@@ -106,6 +106,8 @@ struct RenderStats
     unsigned long long drawUs, uploadUs, postUs, otherUs, swapUs;
     // At the time: textures, their bytes with their mip levels, and those of the game's sprites and tiles
     unsigned long long liveTextures, liveBytes, slotTextures, slotBytes;
+    // At the time: the tiles in the Vita's tile atlas, and the most it holds
+    unsigned long long atlasTiles, atlasCapacity;
 };
 
 extern bool gOn;

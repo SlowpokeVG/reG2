@@ -1,5 +1,6 @@
 #include "vgl_renderer.hpp"
 #include <SDL3/SDL_log.h>
+#include <psp2/gxm.h>
 #include <psp2/kernel/processmgr.h>
 #include <algorithm>
 #include <math.h>
@@ -218,6 +219,19 @@ const s32 kScreenW = 960;
 const s32 kScreenH = 544;
 // The batch's texture has mip levels and is filtered (with the RenderStateBits of a batch's state).
 const u32 kStateMipmap = 1u << 31;
+// The tile atlas (VGLRenderer::AtlasReady): cells of a tile with 4 texels repeated around it. Down to mip level 2 a tile's
+// levels are those of a texture of its own, to the texel; level 3 (9 texels a cell, the tile half a texel in) still takes
+// nothing from the next cell. The furthest zoom's smallest tiles are at level 2 or a little past it. Below level 3 the
+// cells' levels are rough: a tile 4 texels across or less.
+const s32 kAtlasSize = 2048;
+const s32 kAtlasLevels = 12;
+const s32 kTileTexels = 64;
+const s32 kCellGutter = 4;
+const s32 kCellSize = kTileTexels + 2 * kCellGutter;
+const s32 kCellsAcross = kAtlasSize / kCellSize;
+const s32 kAtlasCells = kCellsAcross * kCellsAcross;
+// Scenes a freed cell waits before it is taken again: past the frames vitaGL may still have in flight.
+const u32 kCellReuseScenes = 8;
 
 GLuint Compile(GLenum stage, const char* pSource, const char** ppError)
 {
@@ -507,8 +521,10 @@ VGLRenderer::VGLRenderer()
       mUniComposeGamma(-1), mAdd(0), mUniAddBloom(-1), mBloomW(0), mBloomH(0), mBloomValid(false), mBatchCount(0), mBatchTex(0), mBatchState(0), mAppliedState(0),
       mStateValid(false), mOffsetX(0.5f - 1.0f / 2048.0f), mOffsetY(0.5f - 1.0f / 2048.0f), mSmoothMagnify(false),
       mDrawCalls(0), mUploads(0), mVertices(0), mAppliedBlend(-1), mBlendSwitches(0), mDrawKind(PortProfile::kDrawOther),
-      mBatchKind(PortProfile::kDrawOther), mFlushReason(PortProfile::kFlushOther), mFrameNo(0)
+      mBatchKind(PortProfile::kDrawOther), mFlushReason(PortProfile::kFlushOther), mFrameNo(0), mpAtlasData(0), mNextCell(0)
 {
+    memset(&mAtlas, 0, sizeof(mAtlas));
+    mAtlas.mCell = -1;
     memset(&mStats, 0, sizeof(mStats));
     memset(mForecast, 0, sizeof(mForecast));
     memset(mClip, 0, sizeof(mClip));
@@ -650,6 +666,20 @@ bool VGLRenderer::Init(void* (*)(const char*), const char** ppError)
 void VGLRenderer::Shutdown()
 {
     mBatchCount = 0;
+    if (mAtlas.mId)
+    {
+        glDeleteTextures(1, &mAtlas.mId);
+    }
+    if (mpAtlasData)
+    {
+        mStats.liveTextures--;
+        mStats.liveBytes -= mAtlas.mBytes;
+        mStats.slotTextures--;
+        mStats.slotBytes -= mAtlas.mBytes;
+    }
+    // The cells stay taken by their textures: a new atlas has them written again as they are uploaded again.
+    mAtlas.mId = 0;
+    mpAtlasData = 0;
     if (!mFaithful.mId && !mBlit && !mReady)
     {
         return;
@@ -720,6 +750,8 @@ void VGLRenderer::SetOptions(const RenderOptions& asked)
     }
     Flush();
     mOptions = options;
+    // The cells' levels are written with trilinear filtering on (gbh_api uploads every texture again when it changes).
+    mAtlas.mLevels = mOptions.Mipmaps() ? kAtlasLevels : 1;
     mBloomValid = false;
     mStateValid = false;
 }
@@ -860,6 +892,8 @@ RTexture* VGLRenderer::CreateTexture()
     pTex->mFrameUsed = 0;
     pTex->mBytes = 0;
     pTex->mSlot = false;
+    pTex->mCell = -1;
+    pTex->mAtlasU = pTex->mAtlasV = 0.0f;
     return pTex;
 }
 
@@ -869,6 +903,19 @@ void VGLRenderer::UploadTexture(RTexture* pTex, s32 width, s32 height, const u32
     if (!mReady || !pTex || width <= 0 || height <= 0)
     {
         return;
+    }
+    // The game's tiles in the atlas while it has room.
+    if (width == kTileTexels && height == kTileTexels && mipmaps != RMIP_NONE &&
+        (pTex->mCell >= 0 || (!pTex->mId && mDrawKind == PortProfile::kDrawTile)) && UploadToAtlas(pTex, pRgba, mipmaps))
+    {
+        return;
+    }
+    if (pTex->mCell >= 0)
+    {
+        // Not a tile's size any more: a texture of its own.
+        mFreedCells.push_back({pTex->mCell, mFrameNo});
+        pTex->mCell = -1;
+        mStats.atlasTiles--;
     }
     if (pTex == mBatchTex)
     {
@@ -939,10 +986,165 @@ void VGLRenderer::UploadImage(GLuint tex, s32* pW, s32* pH, s32 width, s32 heigh
     }
 }
 
+bool VGLRenderer::AtlasReady()
+{
+    if (mAtlas.mId || mpAtlasData)
+    {
+        return mpAtlasData != 0;
+    }
+    GLTime time(kGlUpload);
+    glGenTextures(1, &mAtlas.mId);
+    glBindTexture(GL_TEXTURE_2D, mAtlas.mId);
+    TextureParameters();
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, kAtlasSize, kAtlasSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    // The levels made from the empty texture, by the GPU's transfers below 2048: done before the cells are written.
+    glGenerateMipmap(GL_TEXTURE_2D);
+    sceGxmTransferFinish();
+    mpAtlasData = static_cast<u8*>(vglGetTexDataPointer(GL_TEXTURE_2D));
+    mStateValid = false;
+    if (!mpAtlasData)
+    {
+        SDL_Log("vitaGL renderer: no tile atlas, its texture has no memory");
+        return false;
+    }
+    mAtlas.mWidth = mAtlas.mHeight = kAtlasSize;
+    mAtlas.mLevels = mOptions.Mipmaps() ? kAtlasLevels : 1;
+    mAtlas.mBytes = (u32)kAtlasSize * kAtlasSize * 4 * 4 / 3;
+    mAtlas.mSlot = true; // the forecasts' one texture of the game's
+    mStats.liveTextures++;
+    mStats.liveBytes += mAtlas.mBytes;
+    mStats.slotTextures++;
+    mStats.slotBytes += mAtlas.mBytes;
+    mStats.atlasCapacity = kAtlasCells;
+    SDL_Log("vitaGL renderer: tile atlas %dx%d, %d tiles", kAtlasSize, kAtlasSize, kAtlasCells);
+    return true;
+}
+
+s32 VGLRenderer::TakeCell()
+{
+    if (mNextCell < kAtlasCells)
+    {
+        return mNextCell++;
+    }
+    if (!mFreedCells.empty() && mFrameNo - mFreedCells.front().mFrame > kCellReuseScenes)
+    {
+        const s32 cell = mFreedCells.front().mCell;
+        mFreedCells.erase(mFreedCells.begin());
+        return cell;
+    }
+    return -1;
+}
+
+bool VGLRenderer::UploadToAtlas(RTexture* pTex, const u32* pRgba, RMipmaps mipmaps)
+{
+    if (!AtlasReady())
+    {
+        return false;
+    }
+    if (pTex->mCell < 0)
+    {
+        const s32 cell = TakeCell();
+        if (cell < 0)
+        {
+            return false;
+        }
+        pTex->mCell = cell;
+        pTex->mAtlasU = (f32)((cell % kCellsAcross) * kCellSize + kCellGutter) / kAtlasSize;
+        pTex->mAtlasV = (f32)((cell / kCellsAcross) * kCellSize + kCellGutter) / kAtlasSize;
+        pTex->mWidth = pTex->mHeight = kTileTexels;
+        mStats.atlasTiles++;
+    }
+    // No flush first: the GPU shades a scene's fragments after its last draw, so the draws queued before read what is
+    // written now all the same. A cell takes another tile only once freed for kCellReuseScenes, and a tile uploaded
+    // again (another colour depth, mip levels) is the same tile.
+    GLTime time(kGlUpload);
+    mUploads++;
+    const bool mips = mOptions.Mipmaps();
+    const u32* pData = pRgba;
+    if (mips && mipmaps == RMIP_ALPHA)
+    {
+        Dilate(pRgba, kTileTexels, kTileTexels, mDilated);
+        pData = &mDilated[0];
+    }
+    WriteCell(pTex->mCell, pData, mips);
+    pTex->mLevels = mips ? kAtlasLevels : 1;
+    return true;
+}
+
+// The tile with its edge texels repeated kCellGutter times around it, and with mips its levels averaged 2x2 down to a texel,
+// each at its place in its level (vitaGL's layout: the levels one after another, each row at least 8 texels).
+void VGLRenderer::WriteCell(s32 cell, const u32* pTile, bool mips)
+{
+    std::vector<u32>& level = mCellLevels[0];
+    std::vector<u32>& next = mCellLevels[1];
+    level.resize((size_t)kCellSize * kCellSize);
+    for (s32 y = 0; y < kCellSize; y++)
+    {
+        const s32 sy = std::min(std::max(y - kCellGutter, 0), kTileTexels - 1);
+        const u32* pRow = pTile + (size_t)sy * kTileTexels;
+        u32* pOut = &level[(size_t)y * kCellSize];
+        for (s32 x = 0; x < kCellGutter; x++)
+        {
+            pOut[x] = pRow[0];
+            pOut[kCellSize - 1 - x] = pRow[kTileTexels - 1];
+        }
+        memcpy(pOut + kCellGutter, pRow, kTileTexels * 4);
+    }
+    const s32 cellX = (cell % kCellsAcross) * kCellSize;
+    const s32 cellY = (cell / kCellsAcross) * kCellSize;
+    u8* pLevel = mpAtlasData;
+    s32 n = kCellSize;
+    for (s32 l = 0; l < kAtlasLevels && n > 0; l++)
+    {
+        const s32 size = kAtlasSize >> l;
+        const s32 stride = std::max(size, 8);
+        const s32 x0 = cellX >> l, y0 = cellY >> l;
+        const s32 w = std::min(n, size - x0), h = std::min(n, size - y0);
+        for (s32 y = 0; y < h; y++)
+        {
+            memcpy(pLevel + ((size_t)(y0 + y) * stride + x0) * 4, &level[(size_t)y * n], (size_t)w * 4);
+        }
+        if (!mips)
+        {
+            break;
+        }
+        pLevel += (size_t)stride * size * 4;
+        const s32 half = n / 2;
+        next.resize((size_t)half * half);
+        for (s32 y = 0; y < half; y++)
+        {
+            const u32* pA = &level[(size_t)(2 * y) * n];
+            const u32* pB = pA + n;
+            for (s32 x = 0; x < half; x++)
+            {
+                const u32 c[4] = {pA[2 * x], pA[2 * x + 1], pB[2 * x], pB[2 * x + 1]};
+                u32 out = 0;
+                for (s32 k = 0; k < 32; k += 8)
+                {
+                    const u32 sum = ((c[0] >> k) & 0xFF) + ((c[1] >> k) & 0xFF) + ((c[2] >> k) & 0xFF) + ((c[3] >> k) & 0xFF);
+                    out |= ((sum + 2) >> 2) << k;
+                }
+                next[(size_t)y * half + x] = out;
+            }
+        }
+        level.swap(next);
+        n = half;
+    }
+    // The texels written before a draw that reads them is queued.
+    __sync_synchronize();
+}
+
 void VGLRenderer::FreeTexture(RTexture* pTex)
 {
     if (!pTex)
     {
+        return;
+    }
+    if (pTex->mCell >= 0)
+    {
+        mFreedCells.push_back({pTex->mCell, mFrameNo});
+        mStats.atlasTiles--;
+        delete pTex;
         return;
     }
     if (pTex == mBatchTex)
@@ -1062,6 +1264,14 @@ void VGLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex
     {
         return;
     }
+    // A tile in the atlas: drawn with it, its UVs moved to its cell.
+    const bool atlas = pTex && pTex->mCell >= 0;
+    const f32 atlasU = atlas ? pTex->mAtlasU : 0.0f;
+    const f32 atlasV = atlas ? pTex->mAtlasV : 0.0f;
+    if (atlas)
+    {
+        pTex = &mAtlas;
+    }
     if (!pTex || !pTex->mId)
     {
         state |= RS_NO_TEXTURE;
@@ -1096,6 +1306,15 @@ void VGLRenderer::DrawTriangles(const RVertex* pVerts, s32 count, RTexture* pTex
         pOut[i].rgba = v.rgba;
         pOut[i].u = v.u;
         pOut[i].v = v.v;
+    }
+    if (atlas)
+    {
+        const f32 scale = (f32)kTileTexels / kAtlasSize;
+        for (s32 i = 0; i < count; i++)
+        {
+            pOut[i].u = atlasU + pOut[i].u * scale;
+            pOut[i].v = atlasV + pOut[i].v * scale;
+        }
     }
     mBatchCount += count;
 }

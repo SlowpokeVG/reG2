@@ -24,6 +24,10 @@ struct RTexture
     u32 mFrameUsed;
     u32 mBytes;
     bool mSlot;
+    // A tile in the tile atlas (VGLRenderer's) instead of a texture of its own: its cell, -1 for none, and where its
+    // texels start in the atlas (normalised)
+    s32 mCell;
+    f32 mAtlasU, mAtlasV;
 };
 
 class VGLRenderer : public IRenderer
@@ -121,6 +125,26 @@ class VGLRenderer : public IRenderer
         f32 u, v;
     };
     void SetAttributes(const BatchVertex* pVerts);
+    // The tile atlas: the game's tiles (64 texels square, mDrawKind kDrawTile at their first upload) in one texture, so
+    // that a layer's tiles are a few draw calls instead of one each. Each in a cell with its edge texels repeated around it
+    // (as CLAMP_TO_EDGE does), its mip levels made here and written into the texture's memory directly: vitaGL's
+    // glTexSubImage2D copies the whole texture when the frames still in flight may read it. Full, a tile gets a texture
+    // of its own as before. Created at its first tile, with all its mip levels.
+    bool AtlasReady();
+    bool UploadToAtlas(RTexture* pTex, const u32* pRgba, RMipmaps mipmaps);
+    void WriteCell(s32 cell, const u32* pTile, bool mips);
+    s32 TakeCell();
+    RTexture mAtlas;
+    u8* mpAtlasData;
+    s32 mNextCell; // cells from here on never used
+    // Cells freed and the frame they were: taken again only once the frames in flight are done with them
+    struct FreedCell
+    {
+        s32 mCell;
+        u32 mFrame;
+    };
+    std::vector<FreedCell> mFreedCells;
+    std::vector<u32> mCellLevels[2]; // a cell's level being made, and the next
 
     bool mReady;
     s32 mLogicalW, mLogicalH;

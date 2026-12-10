@@ -67,6 +67,15 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   draw: 35 MB after six minutes of a fight zoomed out, and growing. Under 16 MB of vitaGL's video memory left, the
   oldest half of those not drawn for 600 frames are freed every 64 frames and converted again if drawn again
   (`EvictTextures` in `gbh_api.cpp`; PROFILER counts them).
+- **Tile atlas.** The game's tiles (64 texels square, 1024 of them, each its own texture) were a draw call each: zoomed
+  out 800 to 1000 a frame, 6 to 8 ms of vitaGL's draws. VGLRenderer puts them in one 2048 texture, 784 cells of a tile
+  with its edge texels repeated 4 times around it (as CLAMP_TO_EDGE), and a tile's UVs move to its cell as it is
+  batched, so a layer's tiles break their batch only where the state changes or a sprite comes between. The texels and
+  the mip levels (2x2 averages, a tile's own to the texel down to level 2, past the furthest zoom's) are written into
+  the texture's memory directly: vitaGL's `glTexSubImage2D` copies a whole texture the frames in flight may still read,
+  16 MB here. A tile freed waits 8 frames before its cell is taken again; with the atlas full a tile gets a texture of
+  its own as before. A tile is one by `RenderVerts`' draw kind at its first upload (`SetDrawKind` before `Resolve`).
+  PROFILER's textures line counts the tiles in it.
 - The game draws at the screen's 960x544; the frontend's 640x480 is letterboxed.
 - **Loading.** newlib's stdio buffers 1 KB and reads a large `fread` through it, a call to the memory card for each
   1 KB: the files the game opens get 64 KB (`port_fopen`, `compat/src/crt.cpp`). RETRY and the pause menu's LOAD

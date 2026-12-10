@@ -204,6 +204,8 @@ void Report(unsigned long long now)
     d.liveBytes = stats.liveBytes;
     d.slotTextures = stats.slotTextures;
     d.slotBytes = stats.slotBytes;
+    d.atlasTiles = stats.atlasTiles;
+    d.atlasCapacity = stats.atlasCapacity;
     sLastStats = stats;
     snprintf(line, sizeof(line), "draw calls a frame %.0f: tiles %.0f, quads %.0f, shadows %.0f, other %.0f; %.0f vertices, %.0f textures, %.0f blend changes",
              d.calls / frames, d.callsKind[kDrawTile] / frames, d.callsKind[kDrawQuad] / frames, d.callsKind[kDrawShadow] / frames,
@@ -220,9 +222,9 @@ void Report(unsigned long long now)
              d.drawUs / 1e3 / frames, d.uploadUs / 1e3 / frames, static_cast<f64>(d.uploads), seconds, d.postUs / 1e3 / frames,
              d.otherUs / 1e3 / frames, d.swapUs / 1e3 / frames);
     Line(line);
-    snprintf(line, sizeof(line), "textures: %llu, %.1f MB; the game's sprites and tiles %llu of them, %.1f MB",
+    snprintf(line, sizeof(line), "textures: %llu, %.1f MB; the game's sprites and tiles %llu of them, %.1f MB; tiles in the atlas %llu of %llu",
              static_cast<unsigned long long>(d.liveTextures), d.liveBytes / 1048576.0, static_cast<unsigned long long>(d.slotTextures),
-             d.slotBytes / 1048576.0);
+             d.slotBytes / 1048576.0, d.atlasTiles, d.atlasCapacity);
     Line(line);
     char memory[200];
     port_VitaMemory(memory, sizeof(memory));
