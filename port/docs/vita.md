@@ -69,7 +69,10 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   and the shadows: timed 1 in 8, one slow call would count 8 times in a single frame). The cars' update is split into
   their AI, their physics and the collision grid's buckets (`Car::PoolUpdate`, timed 1 in 8), and a line counts the
   grid's queries, the sprites looked at in them and the cells stepped over (`SpriteGrid.cpp`): with TRAFFIC at X8 the
-  cars' update grew from 0.6 ms a frame with 75 cars to 5 to 7 ms with 175 (1.2's log).
+  cars' update grew from 0.6 ms a frame with 75 cars to 5 to 7 ms with 175 (1.2's log). 1.3's log splits it: a call
+  costs the same at any count (the AI 16 to 20 microseconds, the physics 19 to 23, a grid call 2.3 to 2.5, two a car a
+  step), and what grows is how many cars have a physics object, the only ones whose AI and physics run: 21 of 92 a
+  step, then 49 of 120, then 68 of 135. The grid looks at 0.9 sprites a query.
 - **Uploads.** A texture with mips first has its transparent texels filled from their visible neighbours (`Dilate`),
   which skips the ones with none near (most of a sprite's slot): the cars' sprites with their damage or lights are
   uploaded each time one is made again. The original keeps 48 of them, 16 for sprites taller than 64 texels (the
