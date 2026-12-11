@@ -1164,9 +1164,13 @@ s32 ScreenDefault(Id id)
     {
         return 18;
     }
-    if (id == kVibration || id == kPedDensity || id == kTrafficDensity)
+    if (id == kVibration)
     {
         return 1;
+    }
+    if (id == kPedDensity || id == kTrafficDensity)
+    {
+        return kMinDensity;
     }
 #if defined(__vita__)
     if (id == kMulticore)
@@ -1208,8 +1212,14 @@ s32 Screen(Id id)
 const s32 kMaxBloom = 5;
 
 // Steps of the camera zoom: 0 is the original's, each step closer magnifies by 9/8. Out to 4 times as far (-12), for a test
-// of the frame rate: its view takes the map renderer's 8192 blocks a layer.
+// of the frame rate: its view takes the map renderer's 8192 blocks a layer. The Vita's out to twice as far (-6): 1.3's log
+// with eight times the people held 58 fps there in the original's look, its map 6.3 ms a frame, 450 tiles of 1660 places
+// looked at; -8's 2650 would add some 1.8 ms of tiles alone.
+#if defined(__vita__)
+const s32 kMinZoom = -6;
+#else
 const s32 kMinZoom = -12;
+#endif
 const s32 kMaxZoom = 5;
 // Cached: the camera and the map renderer read it several times a frame.
 bool sZoomRead;
@@ -1783,12 +1793,12 @@ bool Multicore()
 
 s32 PedDensity()
 {
-    return Clamp(Screen(kPedDensity), 1, kMaxDensity);
+    return Clamp(Screen(kPedDensity), kMinDensity, kMaxDensity);
 }
 
 s32 TrafficDensity()
 {
-    return Clamp(Screen(kTrafficDensity), 1, kMaxDensity);
+    return Clamp(Screen(kTrafficDensity), kMinDensity, kMaxDensity);
 }
 
 void ApplyInfiniteLives(bool demo)
@@ -2175,9 +2185,17 @@ void Value(Id id, wchar_t* pOut)
         case kTrafficDensity:
         {
             const s32 density = id == kPedDensity ? PedDensity() : TrafficDensity();
-            if (density > 1)
+            if (density > kMinDensity)
             {
-                swprintf(pOut, L"X%d", density);
+                // In quarters: X1.25 to X2
+                if (density % 4)
+                {
+                    swprintf(pOut, L"X%d.%d", density / 4, density % 4 == 2 ? 5 : density % 4 * 25);
+                }
+                else
+                {
+                    swprintf(pOut, L"X%d", density / 4);
+                }
             }
             else
             {
@@ -2481,10 +2499,10 @@ void Change(Id id, s32 delta)
             gRegistry.Set_Screen_Setting(ScreenName(id), Wrap(CarCamera() + delta, kNumCarCameras));
             break;
         case kPedDensity:
-            gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(PedDensity() + delta, 1, kMaxDensity));
+            gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(PedDensity() + delta, kMinDensity, kMaxDensity));
             break;
         case kTrafficDensity:
-            gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(TrafficDensity() + delta, 1, kMaxDensity));
+            gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(TrafficDensity() + delta, kMinDensity, kMaxDensity));
             break;
         case kHudScale:
             sHudScale = Clamp(HudScalePercent() + delta * 10, kMinHudScale, kMaxHudScale);
@@ -2565,14 +2583,32 @@ s32 PortCarCamera()
 }
 
 // PEDESTRIANS and TRAFFIC: what spawns must be what it was on a network game's other ends and as a replay was recorded.
-s32 PortPedDensity()
+s32 PortPedScale()
 {
-    return bStartNetworkGame || PortSaves::Replaying() ? 1 : PortSettings::PedDensity();
+    if (bStartNetworkGame || PortSaves::Replaying())
+    {
+        return 256;
+    }
+    return static_cast<s32>(PortSettings::PedDensity() * 64 * PortViewScale() + 0.5f);
 }
 
-s32 PortTrafficDensity()
+s32 PortTrafficScale()
 {
-    return bStartNetworkGame || PortSaves::Replaying() ? 1 : PortSettings::TrafficDensity();
+    return bStartNetworkGame || PortSaves::Replaying() ? 256 : PortSettings::TrafficDensity() * 64;
+}
+
+// A trace of Downtown's traffic at 960x544, the original's 16 cars at CAMERA ZOOM 0 and -6 (a view 4.1 times as large):
+// about the same share of them in the view, 0.29 and 0.27, so as many more in the view as the limit's more. With the
+// limit scaled, -6 had 9.5 cars in the view to 0's 2.2, as dense; and no more at X2, where a try spawns every time.
+s32 PortTrafficLimit()
+{
+    const s32 limit = gPortTrafficCap * gPortSpawnPlayers;
+    if (bStartNetworkGame || PortSaves::Replaying())
+    {
+        return limit;
+    }
+    const s32 scaled = static_cast<s32>(limit * PortSettings::TrafficDensity() * 0.25f * PortViewScale() + 0.5f);
+    return scaled < limit ? limit : (scaled > kPortMaxTraffic ? kPortMaxTraffic : scaled);
 }
 
 Fix16 PortCarCameraZoom(Fix16 zoom)

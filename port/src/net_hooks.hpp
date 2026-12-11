@@ -101,15 +101,22 @@ extern s32 gPortTrafficCap; // the ambient traffic cars per player: 16, or a net
 // The players the ambient traffic and peds are for (Car.cpp, Char_Pool.cpp: the game's limits are for the whole game, and
 // the first players' cameras took them all); 1 but on a network server
 extern s32 gPortSpawnPlayers;
-// PEDESTRIANS and TRAFFIC (settings.hpp): how many times the original's walk and drive about, 1 in a network game or a
-// replay (settings.cpp)
-s32 PortPedDensity();
-s32 PortTrafficDensity();
-// The ambient traffic cars for the whole game (Car.cpp, in place of the original's 16)
-inline s32 PortTrafficLimit()
+// PEDESTRIANS and TRAFFIC (settings.hpp), in 256ths of the original's: 256 in a network game or a replay, which spawn as
+// they did (settings.cpp). The original's limits are a count in its view whatever its size (the zone's peds on screen, 16
+// traffic cars), so a view twice as large had them half as dense: PortPedScale and PortTrafficLimit are as many more as
+// the view holds (PortViewScale, Camera.hpp) times the setting, PortTrafficScale the setting's alone (the original spawns
+// traffic for the view's size already, TrafficSpawner::MakeTrafficForCurrCamera).
+s32 PortPedScale();
+s32 PortTrafficScale();
+// count times a scale above, rounded
+inline s32 PortScaled(s32 count, s32 scale)
 {
-    return gPortTrafficCap * gPortSpawnPlayers * PortTrafficDensity();
+    return (count * scale + 128) >> 8;
 }
+// The ambient traffic cars for the whole game (Car.cpp, in place of the original's 16), at most kPortMaxTraffic: a car
+// that moves costs its AI and physics, some 40 microseconds a step on the Vita (port/docs/vita.md)
+const s32 kPortMaxTraffic = 128;
+s32 PortTrafficLimit();
 // Called in Game::UpdateGame after the players' tick (their cameras moved), before anything spawns; NULL but in a network
 // game, whose ends give every player's cameras the same bounds: the network view, out to where its client already shows
 // them (its lag ahead). What the game counts as on screen is then the same on both ends

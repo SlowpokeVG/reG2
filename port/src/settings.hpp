@@ -175,8 +175,10 @@ bool InfiniteLives();
 void ApplyInfiniteLives(bool demo);
 
 // CHEATS (cheats.hpp), for a single player game but a replay: GOD MODE, the player hurt by nothing; ALL WEAPONS, every
-// weapon with its ammo kept full; PEDESTRIANS and TRAFFIC, how many times the original's walk and drive about (1 to
-// kMaxDensity), 1 in a network game or a replay, which spawn as they did (PortPedDensity, PortTrafficDensity).
+// weapon with its ammo kept full; PEDESTRIANS and TRAFFIC, how many times the original's walk and drive about for as much
+// of the streets (net_hooks.hpp: PortPedScale, PortTrafficLimit), in quarters: kMinDensity X1 to kMaxDensity X2. A value
+// of the X1 to X8 these were before reads as X1 to X2.
+const s32 kMinDensity = 4;
 const s32 kMaxDensity = 8;
 bool GodMode();
 bool AllWeapons();

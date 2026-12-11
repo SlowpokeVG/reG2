@@ -28,8 +28,9 @@ void port_LampLight(f32 dx, f32 dy, f32 width);
 void port_AddSmokeLight(SLight* pLight);
 #endif
 #if defined(__vita__)
-void port_DrawLampPool(const f32* pXyw, f32 r, f32 g, f32 b);
-void port_LampPoolCorners(f32 x, f32 y, f32 dx, f32 dy, f32 range, f32* pCorners);
+void port_DrawLampPool(const f32* pXyw, f32 r, f32 g, f32 b, s32 shape);
+void port_LampPoolCorners(f32 x, f32 y, f32 dx, f32 dy, f32 range, s32 shape, f32* pCorners);
+s32 port_LampShape(f32 spacing);
 #endif
 
 namespace PortLights
@@ -123,19 +124,21 @@ bool LampPosition(Sprite* pSprite, u8 delta, bool mirrored, f32& x, f32& y)
 struct Lamp
 {
     s32 mLayer; // MapRenderer::Draw's zLayer that draws its car
+    s32 mShape; // port_LampShape: one lamp, or two side by side (a car's headlights)
     f32 mX, mY, mZ, mDx, mDy, mRange;
     f32 mR, mG, mB; // colour times intensity over a headlight's (110)
 };
 const s32 kMaxLamps = 128;
 Lamp sLamps[kMaxLamps];
 s32 sNumLamps;
-// A pool reaches 1.7 blocks from its lamp (port_LampPoolCorners: 1.2 ahead, 1.1 either side): lamps further out of the
-// map's view than this are none of the frame's, where the lights' 6 blocks took every car's round it (and the slots of
-// those in view, kMaxLamps of them with x8 traffic).
+// A pool reaches 1.8 blocks from its lamp (port_LampPoolCorners: 1.2 ahead, 1.1 either side, up to 1.33 for a pair):
+// lamps further out of the map's view than this are none of the frame's, where the lights' 6 blocks took every car's
+// round it (and the slots of those in view, kMaxLamps of them with x8 traffic).
 const f32 kLampMargin = 2.0f;
 f32 sLampMinX, sLampMinY, sLampMaxX, sLampMaxY;
 
-void AddLamp(const Sprite* pSprite, f32 x, f32 y, f32 z, f32 range, s32 intensity, u32 colour, f32 dx, f32 dy)
+// spacing: 0 for a lamp, else two side by side that far apart, (x, y) their middle
+void AddLamp(const Sprite* pSprite, f32 x, f32 y, f32 z, f32 range, s32 intensity, u32 colour, f32 dx, f32 dy, f32 spacing = 0.0f)
 {
     if (sNumLamps >= kMaxLamps || x < sLampMinX || x > sLampMaxX || y < sLampMinY || y > sLampMaxY)
     {
@@ -148,6 +151,7 @@ void AddLamp(const Sprite* pSprite, f32 x, f32 y, f32 z, f32 range, s32 intensit
     lamp.mLayer = layer + 1;
     lamp.mX = x, lamp.mY = y, lamp.mZ = z;
     lamp.mDx = dx, lamp.mDy = dy, lamp.mRange = range;
+    lamp.mShape = port_LampShape(spacing * 1.2f / range);
     const f32 k = intensity / (110.0f * 255.0f);
     lamp.mR = ((colour >> 16) & 0xFF) * k;
     lamp.mG = ((colour >> 8) & 0xFF) * k;
@@ -216,18 +220,43 @@ void CarLights(Car* pCar)
     BitSet32& bits = pCar->mDamagedAreas;
     const s32 kHead[2] = {CarDeltaBitsEnum::FrontRightHeadlight_6, CarDeltaBitsEnum::FrontLeftHeadlight_23};
     const s32 kBrake[2] = {CarDeltaBitsEnum::BackRightBrakeLight_5, CarDeltaBitsEnum::BackLeftBrakeLight_22};
+#if defined(__vita__)
+    // Both headlights lit: one pool at their middle (port_LampShape), some 60% of two's pixels. The brake lights stay a
+    // pool each: 0.4 blocks apart at a pool's 0.8 wide, they hardly overlap.
+    f32 hx[2];
+    f32 hy[2];
+    bool head[2];
+    for (s32 i = 0; i < 2; i++)
+    {
+        head[i] = bits.mask_bit(kHead[i]) && LampPosition(pSprite, kHeadlightDelta, i == 1, hx[i], hy[i]);
+    }
+    if (head[0] && head[1])
+    {
+        const f32 sx = hx[0] - hx[1];
+        const f32 sy = hy[0] - hy[1];
+        AddLamp(pSprite, (hx[0] + hx[1]) * 0.5f, (hy[0] + hy[1]) * 0.5f, z, 1.2f, 110, kHalogen, fx, fy, sqrtf(sx * sx + sy * sy));
+    }
+    else
+    {
+        for (s32 i = 0; i < 2; i++)
+        {
+            if (head[i])
+            {
+                AddLamp(pSprite, hx[i], hy[i], z, 1.2f, 110, kHalogen, fx, fy);
+            }
+        }
+    }
+#endif
     for (s32 i = 0; i < 2; i++)
     {
         f32 x;
         f32 y;
+#if !defined(__vita__)
         if (bits.mask_bit(kHead[i]) && LampPosition(pSprite, kHeadlightDelta, i == 1, x, y))
         {
-#if defined(__vita__)
-            AddLamp(pSprite, x, y, z, 1.2f, 110, kHalogen, fx, fy);
-#else
             AddLight(x, y, z, 1.2f, 110, kHalogen, fx, fy, 0.06f);
-#endif
         }
+#endif
         // A small red glow behind a brake light while the game shows it lit (Car::UpdateBrakeLights).
         if (bits.mask_bit(kBrake[i]) && LampPosition(pSprite, kBrakeLightDelta, i == 1, x, y))
         {
@@ -469,7 +498,7 @@ void DrawLamps(s32 layer)
                 continue;
             }
             f32 corners[8];
-            port_LampPoolCorners(lamp.mX, lamp.mY, lamp.mDx, lamp.mDy, lamp.mRange, corners);
+            port_LampPoolCorners(lamp.mX, lamp.mY, lamp.mDx, lamp.mDy, lamp.mRange, lamp.mShape, corners);
             f32 xyw[12];
             f32 lowX = 1e9f, highX = -1e9f, lowY = 1e9f, highY = -1e9f;
             for (s32 k = 0; k < 4; k++)
@@ -487,7 +516,7 @@ void DrawLamps(s32 layer)
             {
                 continue;
             }
-            port_DrawLampPool(xyw, lamp.mR, lamp.mG, lamp.mB);
+            port_DrawLampPool(xyw, lamp.mR, lamp.mG, lamp.mB, lamp.mShape);
         }
     }
     // The last layer: the next frame's are submitted again.

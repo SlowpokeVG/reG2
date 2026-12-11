@@ -97,8 +97,19 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   score's digits are converted 78 times in the first 5 s and none after.
 - **Lamp pools.** A pool is drawn as the octagon round its texture's lit texels and the ones filtering reaches (8 lines
   45 degrees apart touching them, `MakeLampTexture`): 75.6% of its quad, no lit pixel left out. Lamps are kept within 2
-  blocks of the map's view (a pool reaches 1.7 from its lamp), not the lights' 6, and a pool with none of it on the
-  screen is not drawn.
+  blocks of the map's view (a pool reaches 1.8 from its lamp), not the lights' 6, and a pool with none of it on the
+  screen is not drawn. 1.3's log at x8 people had the enhanced look held by the GPU on 11.5% of its frames zoomed in,
+  the pools 229 thousand pixels a frame on average and 518 at most. A car's two headlights are one pool at their middle
+  (`port_LampShape`): both beams summed and capped at `kSpotCap` as the per pixel lighting adds them (two pools
+  multiplied where they overlapped), over a quad as much wider as half their distance apart. The traffic's headlights
+  are 10 to 30 of a sprite's 64 pixels a block apart, side by side: 4 shapes 6 pixels apart from 12, each its own
+  texture and octagon. A pair fills 56% to 64% of two pools; on Linux, with the lamp blend put in for the test, the
+  pools' parts of a night frame came out 34.4 and 31.3 bright with pairs, 34.5 and 31.4 with two pools. The brake
+  lights stay a pool each: 0.4 blocks apart at 0.8 wide, they hardly overlap.
+- **Camera zoom.** The Vita's CAMERA ZOOM goes out to -6 (twice as wide), not -12: in 1.3's log with x8 people the
+  original's look held 58 fps at -6 (the map 6.3 ms a frame, 450 tiles of 1660 places looked at), and the enhanced one
+  52, held by the CPU there (16.5 ms of its own a frame) and by the GPU zoomed in. Each step shows 1.27 times as much:
+  -8 would be some 2650 places and another 1.8 ms of tiles alone.
 - **Texture memory.** The game registers every sprite in every remap (~20 thousand) and each is uploaded at its first
   draw: 35 MB after six minutes of a fight zoomed out, and growing. Under 16 MB of vitaGL's video memory left, the
   oldest half of those not drawn for 600 frames are freed every 64 frames and converted again if drawn again

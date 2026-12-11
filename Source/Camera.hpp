@@ -234,6 +234,9 @@ struct PortUiTop
 Fix16 PortViewWidthFactor();
 // A camera zoom with the zoom setting (a network game: the server's step) applied, for everything that depends on the view's size.
 Fix16 PortCameraZoom(Fix16 zoom);
+// How many times the original's view (its 4:3 screen at the default zoom) the local player's holds, 1 to 16: the screen's
+// width and the zoom's, not the camera's rise with speed (PEDESTRIANS and TRAFFIC, net_hooks.hpp).
+f32 PortViewScale();
 // A network game's zoom step, the same for every player, instead of the setting.
 void PortSetNetworkCameraZoom(s32 step);
 // CAR CAMERA, ORIGINAL in a network game or a replay.

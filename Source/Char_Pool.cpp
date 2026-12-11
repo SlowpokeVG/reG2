@@ -154,9 +154,12 @@ EXPORT Ped* __stdcall SpawnPedChainGroupAt(char_type remap, u8 number_followers,
 #if defined(GTA2_PORT)
 // mNumPedsOnScreen without its char's wrap past 255 (PEDESTRIANS raised): set with it
 static u16 sPortNumPedsOnScreen = 0;
-// PEDESTRIANS above X1: the streets in view filled once when a level starts (PortPrefillDummies), set by PedManager's
-// constructor. The dummies spawn only just past the screen's edges and walk in, so at a level's start the streets stay
-// empty for a while, and the more peds PEDESTRIANS asks for the longer the crowd takes to come. At X1 the original's.
+// PEDESTRIANS for the step's spawns (PortPedScale, net_hooks.hpp: 256 the original's), taken as Dummies starts
+static s32 sPortPedScale = 256;
+// PEDESTRIANS above the original's (a view larger than its, or the setting above X1): the streets in view filled once
+// when a level starts (PortPrefillDummies), set by PedManager's constructor. The dummies spawn only just past the screen's
+// edges and walk in, so at a level's start the streets stay empty for a while, and the more peds asked for the longer
+// the crowd takes to come. At the original's, as it did.
 static bool sPortPrefillPending = false;
 static u16 sPortPrefillTicks = 0;
 #endif
@@ -596,7 +599,7 @@ void PedManager::SpawnDummies(Camera* pCam)
             gmp_zone_info* pZoneInfo = gMap_0x370->GetZoneInfoAt(xpos.ToInt(), ypos.ToInt());
 #if defined(GTA2_PORT)
             // Port: PEDESTRIANS, as many more on screen in the zone, counted past the u8 (sPortNumPedsOnScreen).
-            if (sPortNumPedsOnScreen < static_cast<u16>(pZoneInfo->mPedDensity) / 25 * PortPedDensity())
+            if (sPortNumPedsOnScreen < PortScaled(static_cast<u16>(pZoneInfo->mPedDensity) / 25, sPortPedScale))
 #else
             if (static_cast<u8>(mNumPedsOnScreen) < static_cast<u16>(pZoneInfo->mPedDensity) / 25)
 #endif
@@ -676,7 +679,7 @@ static s32 PortPrefillDummies(Camera* pCam, Fix16 targetX, Fix16 targetY, s32 ro
             continue;
         }
         gmp_zone_info* pZoneInfo = gMap_0x370->GetZoneInfoAt(xpos.ToInt(), ypos.ToInt());
-        if (static_cast<s32>(gNumPedsOnScreen) + spawned >= static_cast<u16>(pZoneInfo->mPedDensity) / 25 * PortPedDensity())
+        if (static_cast<s32>(gNumPedsOnScreen) + spawned >= PortScaled(static_cast<u16>(pZoneInfo->mPedDensity) / 25, sPortPedScale))
         {
             continue;
         }
@@ -708,11 +711,13 @@ void PedManager::Dummies()
     // As many per player (a network server's), up to what leaves the original's ped pool (200) room for the traffic's
     // drivers, the players, police and crews. A fixed 80, not counted from the pool
     max_dummies = (s16)(max_dummies * gPortSpawnPlayers < 80 ? max_dummies * gPortSpawnPlayers : 80);
-    // PEDESTRIANS: as many more, up to 400 (X8) of the port's pool of 600 (kPortPedPoolSize), drivers included (TRAFFIC's
-    // 128 at most): the scripts, police and crews keep ~180 (Source/Pool.hpp)
-    if (PortPedDensity() > 1)
+    // PEDESTRIANS: as many more, up to 400 of the port's pool of 600 (kPortPedPoolSize), drivers included (TRAFFIC's
+    // kPortMaxTraffic at most): the scripts, police and crews keep ~180 (Source/Pool.hpp)
+    sPortPedScale = PortPedScale();
+    if (sPortPedScale > 256)
     {
-        max_dummies = (s16)(max_dummies * PortPedDensity() < 400 ? max_dummies * PortPedDensity() : 400);
+        const s32 scaled = PortScaled(max_dummies, sPortPedScale);
+        max_dummies = (s16)(scaled < 400 ? scaled : 400);
     }
 #endif
     if (gPolice_7B8->mMaxWantedLevel > cop_level_enum::police_3)
@@ -720,11 +725,11 @@ void PedManager::Dummies()
         max_dummies = static_cast<u16>(max_dummies) >> 1;
     }
 #if defined(GTA2_PORT)
-    // PEDESTRIANS above X1: once at a level's start, as soon as the camera is on the player, the streets in view
+    // PEDESTRIANS above the original's: once at a level's start, as soon as the camera is on the player, the streets in view
     // filled up to the zone's density before the first frames show them empty (sPortPrefillPending)
     if (sPortPrefillPending)
     {
-        if (PortPedDensity() <= 1 || ++sPortPrefillTicks > 300)
+        if (sPortPedScale <= 256 || ++sPortPrefillTicks > 300)
         {
             sPortPrefillPending = false;
         }
@@ -763,7 +768,8 @@ void PedManager::Dummies()
                 }
 #if defined(GTA2_PORT)
                 // Port: PEDESTRIANS, the more to spawn the more tries a step.
-                sSpawnCountLimit = static_cast<u8>(sSpawnCountLimit * PortPedDensity());
+                const s32 tries = (sSpawnCountLimit * sPortPedScale + 255) >> 8;
+                sSpawnCountLimit = static_cast<u8>(tries < 255 ? tries : 255);
 #endif
             }
             // Use global instance even tho we're already in an instance method :)

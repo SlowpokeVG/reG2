@@ -2642,34 +2642,55 @@ const f32 kLampRange = 1.2f;
 const f32 kLampBehind = 0.2f;
 const f32 kLampSide = 1.1f;
 const f32 kLampBrightness = 110.0f / 255.0f;
-RTexture* gLampTexture;
-IRenderer* gLampTextureOwner;
+// A car's two headlights are one pool at their middle (port/src/lights.cpp): their beams summed and capped at kSpotCap,
+// as the per pixel lighting adds them, over a quad as much wider each side as half their distance apart. Some 60% of two
+// pools' pixels. The traffic's headlights are 10 to 30 of a sprite's 64 pixels a block apart (a trace of Downtown's, the
+// lamps always side by side): kLampPairs shapes 6 pixels apart from 12, the nearest's lamps 1.5 pixels off at most.
+const s32 kLampPairs = 4;
+const f32 kLampPairFirst = 12.0f / 64;
+const f32 kLampPairStep = 6.0f / 64;
+const s32 kLampShapes = 1 + kLampPairs;
 // The pool drawn as the octagon round the texture's lit texels (and the one each side that filtering reaches), not its
 // whole quad: its edges the lines of 8 directions, 45 degrees apart, touching them. A quarter less to fill, the same
 // pixels lit (1.3's log: the pools up to 2 million pixels a frame of the frame's 4.9 at night with x8 people).
 const s32 kLampHullSides = 8;
-f32 gLampHull[kLampHullSides][2];
+// A pool's shape: 0 one lamp's, then the pairs'
+struct LampShape
+{
+    RTexture* mTexture;
+    f32 mSpacing; // the lamps' distance apart, 0 for one
+    f32 mSide;    // the quad's half width, in a headlight's frame (port_LampPoolCorners scales it to the lamp's range)
+    f32 mHull[kLampHullSides][2];
+};
+LampShape gLampShapes[kLampShapes];
+IRenderer* gLampTextureOwner;
 
-void MakeLampTexture()
+void MakeLampTexture(LampShape& shape)
 {
     LightInternal light = {};
     light.mRadius = kLampRange;
     light.mDx = 1.0f;
     light.mWidth = 0.06f;
+    const f32 half = shape.mSpacing * 0.5f;
     std::vector<u32> pixels((size_t)kLampTexSize * kLampTexSize);
     for (s32 y = 0; y < kLampTexSize; y++)
     {
         for (s32 x = 0; x < kLampTexSize; x++)
         {
             const f32 along = -kLampBehind + (kLampRange + kLampBehind) * (x + 0.5f) / kLampTexSize;
-            const f32 across = kLampSide * (2.0f * (y + 0.5f) / kLampTexSize - 1.0f);
+            const f32 across = shape.mSide * (2.0f * (y + 0.5f) / kLampTexSize - 1.0f);
             const bool edge = x == 0 || y == 0 || x == kLampTexSize - 1 || y == kLampTexSize - 1;
-            const f32 value = edge ? 0.0f : Cap(kLampBrightness * Beam(light, along, across)) / kSpotCap;
+            f32 beams = 0.0f;
+            if (!edge)
+            {
+                beams = half > 0.0f ? Beam(light, along, across - half) + Beam(light, along, across + half) : Beam(light, along, across);
+            }
+            const f32 value = Cap(kLampBrightness * beams) / kSpotCap;
             const u32 grey = (u32)(value * 255.0f + 0.5f);
             pixels[(size_t)y * kLampTexSize + x] = grey | grey << 8 | grey << 16 | 0xFF000000u;
         }
     }
-    gRenderer->UploadTexture(gLampTexture, kLampTexSize, kLampTexSize, &pixels[0], RMIP_NONE);
+    gRenderer->UploadTexture(shape.mTexture, kLampTexSize, kLampTexSize, &pixels[0], RMIP_NONE);
     // Each direction's farthest corner of a lit texel grown by one, in UVs: its edge's line
     f32 reach[kLampHullSides];
     f32 dir[kLampHullSides][2];
@@ -2710,17 +2731,43 @@ void MakeLampTexture()
         const f32 det = dir[k][0] * dir[n][1] - dir[k][1] * dir[n][0];
         f32 u = (reach[k] * dir[n][1] - reach[n] * dir[k][1]) / det;
         f32 v = (dir[k][0] * reach[n] - dir[n][0] * reach[k]) / det;
-        gLampHull[k][0] = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
-        gLampHull[k][1] = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+        shape.mHull[k][0] = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
+        shape.mHull[k][1] = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
     }
 }
+
+// The shapes' spacings and sides, before any texture (port_LampPoolCorners needs them first)
+struct LampShapesInit
+{
+    LampShapesInit()
+    {
+        for (s32 i = 0; i < kLampShapes; i++)
+        {
+            gLampShapes[i].mSpacing = i ? kLampPairFirst + kLampPairStep * (i - 1) : 0.0f;
+            gLampShapes[i].mSide = kLampSide + gLampShapes[i].mSpacing * 0.5f;
+        }
+    }
+} gLampShapesInit;
 } // namespace
+
+// The pool shape (port_LampPoolCorners, port_DrawLampPool) of a lamp, 0, or of two side by side, spacing blocks apart in
+// a headlight's frame (a lamp of range r: its distance apart times 1.2 / r).
+s32 port_LampShape(f32 spacing)
+{
+    if (spacing <= 0.0f)
+    {
+        return 0;
+    }
+    const s32 i = (s32)((spacing - kLampPairFirst) / kLampPairStep + 0.5f);
+    return 1 + (i < 0 ? 0 : (i >= kLampPairs ? kLampPairs - 1 : i));
+}
 
 // A lamp's pool of light on what is drawn under it, for lamps without per pixel lighting (the Vita's CAR HEADLIGHTS and
 // brake lights, port/src/lights.cpp): pXyw, the corners of LampPoolCorners as the screen's x, y and 1 / depth; the
-// lamp's colour times its brightness over a headlight's. What is drawn is lit as the ambient light and this lamp's
-// would light it (LightVertex), the more so the darker the ambient, in one pass or two of RS_BLEND_LIGHT.
-void port_DrawLampPool(const f32* pXyw, f32 r, f32 g, f32 b)
+// lamp's colour times its brightness over a headlight's; its shape (port_LampShape). What is drawn is lit as the ambient
+// light and this lamp's would light it (LightVertex), the more so the darker the ambient, in one pass or two of
+// RS_BLEND_LIGHT.
+void port_DrawLampPool(const f32* pXyw, f32 r, f32 g, f32 b, s32 shapeIdx)
 {
     if (!gRenderer || (gAmbient[0] == 255.0f && gAmbient[1] == 255.0f && gAmbient[2] == 255.0f))
     {
@@ -2729,10 +2776,14 @@ void port_DrawLampPool(const f32* pXyw, f32 r, f32 g, f32 b)
     SyncDeferred();
     if (gLampTextureOwner != gRenderer)
     {
-        gLampTexture = gRenderer->CreateTexture();
         gLampTextureOwner = gRenderer;
-        MakeLampTexture();
+        for (s32 i = 0; i < kLampShapes; i++)
+        {
+            gLampShapes[i].mTexture = gRenderer->CreateTexture();
+            MakeLampTexture(gLampShapes[i]);
+        }
     }
+    const LampShape& shape = gLampShapes[shapeIdx < 0 || shapeIdx >= kLampShapes ? 0 : shapeIdx];
     // At the texture's brightest: the ambient light a times 1 + light / a.
     const f32 colour[3] = {r, g, b};
     f32 more[3];
@@ -2761,7 +2812,7 @@ void port_DrawLampPool(const f32* pXyw, f32 r, f32 g, f32 b)
     RVertex hull[kLampHullSides];
     for (s32 k = 0; k < kLampHullSides; k++)
     {
-        const f32 u = gLampHull[k][0], v = gLampHull[k][1];
+        const f32 u = shape.mHull[k][0], v = shape.mHull[k][1];
         RVertex& h = hull[k];
         memset(&h, 0, sizeof(h));
         f32 pOut3[3];
@@ -2788,17 +2839,18 @@ void port_DrawLampPool(const f32* pXyw, f32 r, f32 g, f32 b)
         memcpy(&tris[fan], &tris[0], sizeof(RVertex) * fan);
     }
     gRenderer->SetDrawKind(PortProfile::kDrawLamp);
-    gRenderer->DrawTriangles(tris, fan * passes, gLampTexture, RS_BLEND_LIGHT | RS_FILTER_LINEAR);
+    gRenderer->DrawTriangles(tris, fan * passes, shape.mTexture, RS_BLEND_LIGHT | RS_FILTER_LINEAR);
     gRenderer->SetDrawKind(PortProfile::kDrawOther);
 }
 
-// The world corners of a lamp's pool (port_DrawLampPool) at (x, y), shining along (dx, dy) for range blocks: x, y each,
-// behind it on the left, ahead on the left, ahead on the right, behind on the right.
-void port_LampPoolCorners(f32 x, f32 y, f32 dx, f32 dy, f32 range, f32* pCorners)
+// The world corners of a lamp's pool (port_DrawLampPool) at (x, y), shining along (dx, dy) for range blocks, of its shape
+// (port_LampShape): x, y each, behind it on the left, ahead on the left, ahead on the right, behind on the right.
+void port_LampPoolCorners(f32 x, f32 y, f32 dx, f32 dy, f32 range, s32 shapeIdx, f32* pCorners)
 {
     const f32 k = range / kLampRange;
+    const f32 side = gLampShapes[shapeIdx < 0 || shapeIdx >= kLampShapes ? 0 : shapeIdx].mSide;
     const f32 along[4] = {-kLampBehind, kLampRange, kLampRange, -kLampBehind};
-    const f32 across[4] = {-kLampSide, -kLampSide, kLampSide, kLampSide};
+    const f32 across[4] = {-side, -side, side, side};
     for (s32 i = 0; i < 4; i++)
     {
         pCorners[i * 2] = x + k * (along[i] * dx - across[i] * dy);

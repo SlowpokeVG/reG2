@@ -210,15 +210,23 @@ to or from Russian (the city's style holds the fonts): the main menu does it, an
 
 OPTIONS has six pages: GAME (language, text speed, AUTOSAVE, RETRY JOBS, FRENZY RESPAWN, INFINITE LIVES, blood, lighting and the
 day and night cycle), GRAPHICS, DISPLAY (full screen, frame rate, zoom, HUD), SOUND, CHEATS and CONTROLS.
-CAMERA ZOOM goes from 5 steps closer to 12 further (each 9/8 of the next): at -12 the view is 4 times as wide.
+CAMERA ZOOM goes from 5 steps closer to 12 further (each 9/8 of the next): at -12 the view is 4 times as wide (the
+Vita's to -6, twice as wide: [docs/vita.md](docs/vita.md)).
 CHEATS, not in a network game (nor in a replay, which plays as recorded): GOD MODE (`port_god_mode`, nothing hurts the
 player: the RSJABBER cheat's invulnerability), ALL WEAPONS (`port_all_weapons`: the GODOFGTA cheat's weapons, their
-ammo kept full), PEDESTRIANS and TRAFFIC (`port_ped_density`, `port_traffic_density`): up to 8 times the people the
-original has walk about (400 at most, the traffic's drivers among them, as in the original) and the cars it has drive
-about (128 at most), and with them CAMERA ZOOM and SHOW FPS, for a test of the frame rate. For them the port has more
+ammo kept full), PEDESTRIANS and TRAFFIC (`port_ped_density`, `port_traffic_density`, in quarters: 4 X1 to 8 X2; the
+X1 to X8 of before read as X1 to X2): the people and cars the original has, as dense in however much of the streets
+the view holds, times the setting. The original's limits are a count in its view whatever its size (a zone's walkers
+on screen, 16 traffic cars), so a wider screen or a zoom out had them thinner: they are scaled by the view's area over
+the original's 4:3 view at the default zoom (`PortViewScale` in `Source/Camera.cpp`; the camera's rise with speed left
+out, as the original leaves it; 1.32 on the Vita's 960x544, 5.4 at -6) and the setting (`PortPedScale`, `PortTrafficLimit`
+in `port/src/settings.cpp`). The traffic already spawns for the view's size; its limit is 128 at most and the people
+400, the traffic's drivers among them. A trace at 960x544: at -6 the walkers on screen went from ~24 to 80 to 138 and
+the traffic in view from ~4 to ~9.5 (2.2 at zoom 0: as dense); at X2 there the traffic stays as it is, a try spawning
+every time already. With them CAMERA ZOOM and SHOW FPS, for a test of the frame rate. For them the port has more
 room than the original (`Source/Pool.hpp`): 600 people (200), 512 cars (306), 6144 sprites (5031), 4096 sprites drawn
 a frame (1000), 256 cars' sprites with their damage or lights (48: with more cars in view each draw made one again and
-uploaded it), and its walkers counted past 255. Above X1, PEDESTRIANS also fills the streets in view once at a
+uploaded it), and its walkers counted past 255. Above the original's, PEDESTRIANS also fills the streets in view once at a
 level's start, before its first frames (`PortPrefillDummies` in `Source/Char_Pool.cpp`): the original's walkers appear
 only past the screen's edges and walk in, so the crowd took a while to come. At X1 it is the original's. The scripts, police and crews keep ~180 people, more than the
 original's ~144; what doesn't fit is still not created, and the log says so. The sprites drawn go in the same order

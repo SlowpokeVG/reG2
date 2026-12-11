@@ -12,6 +12,7 @@
 #if defined(GTA2_PORT)
 // Port: TWIN STICK's AIM CAMERA (UpdateFollowPedCamera).
 #include "../port/src/twin_stick.hpp"
+#include "Player.hpp" // PortViewScale: the local player's camera
 #endif
 
 // Forward declarations: the functions below are in address order
@@ -972,3 +973,28 @@ bool Camera::IsPointInBoundaries(Fix16 x, Fix16 y)
     return x >= mViewBounds.mLeft && x <= mViewBounds.mRight &&
         y >= mViewBounds.mTop && y <= mViewBounds.mBottom;
 }
+
+#if defined(GTA2_PORT)
+// How many times the original's view the local player's holds, the original's being its 4:3 screen's at the default zoom
+// (PEDESTRIANS and TRAFFIC, net_hooks.hpp): a wider screen shows more on the sides (UpdateBoundaries), and CAMERA ZOOM
+// and CAR ZOOM out show more by the square of their factor. The camera's rise with its subject's speed is left out, as the
+// original leaves it. At least 1: zoomed in, or dead (kFpThreePoint55), the original's.
+f32 PortViewScale()
+{
+    Player* pPlayer = gGame_0x40 ? gGame_0x40->mLocalPlayer : NULL;
+    if (!pPlayer)
+    {
+        return 1.0f;
+    }
+    const Camera& cam = pPlayer->mGameCamera;
+    const s32 width_4_3 = cam.mScreenPxHeight * 4 / 3 < cam.mScreenPxWidth ? cam.mScreenPxHeight * 4 / 3 : cam.mScreenPxWidth;
+    const f32 zoom = PortCameraZoom(cam.mCurPos.mZoom).ToFloat();
+    if (width_4_3 <= 0 || zoom <= 0.0f)
+    {
+        return 1.0f;
+    }
+    const f32 k = kDefaultZoom.ToFloat() / zoom;
+    const f32 scale = static_cast<f32>(cam.mScreenPxWidth) / width_4_3 * k * k;
+    return scale < 1.0f ? 1.0f : (scale > 16.0f ? 16.0f : scale);
+}
+#endif
