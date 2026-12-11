@@ -161,7 +161,8 @@ the port to open, the settings and troubleshooting. The details behind it:
 
 ## Playing
 
-**Joining from the frontend.** The start menu has **Multiplayer**, tagged BETA (`port/net/menu.cpp`, frontend page 13): an address
+**Joining from the frontend.** The start menu has **Multiplayer**, tagged BETA (`port/net/menu.cpp`, frontend page 13; only in
+builds with network play, `GTA2_NET_PLAY`: the web's has a greyed line, the Vita's none): an address
 (`host[:port]`, empty until one is typed, then the last one), a name and **Join game**, kept in gta2_registry.ini
 (`Network`). The join runs in the background with "Connecting..." and any
 error on the page; welcomed, the frontend boots the network game as it boots a level. `--name` and the link

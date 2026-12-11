@@ -608,6 +608,12 @@ const Translation kTranslations[] = {
     {L"CARS ON THE ROADS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME", NULL,
      {L"VOITURES SUR LES ROUTES, FOIS CELLES DE L'ORIGINAL. PAS EN RESEAU", L"AUTOS AUF DEN STRASSEN, MAL DIE DES ORIGINALS. NICHT IM NETZWERK",
       L"AUTO PER STRADA, VOLTE QUELLE DELL'ORIGINALE. NON IN RETE", L"COCHES EN LA CALLE, VECES LOS DEL ORIGINAL. NO EN RED"}},
+    {L"PEOPLE IN THE STREETS, TIMES THE ORIGINAL'S", NULL,
+     {L"GENS DANS LES RUES, FOIS CEUX DE L'ORIGINAL", L"LEUTE AUF DEN STRASSEN, MAL DIE DES ORIGINALS",
+      L"GENTE PER STRADA, VOLTE QUELLA DELL'ORIGINALE", L"GENTE EN LA CALLE, VECES LA DEL ORIGINAL"}},
+    {L"CARS ON THE ROADS, TIMES THE ORIGINAL'S", NULL,
+     {L"VOITURES SUR LES ROUTES, FOIS CELLES DE L'ORIGINAL", L"AUTOS AUF DEN STRASSEN, MAL DIE DES ORIGINALS",
+      L"AUTO PER STRADA, VOLTE QUELLE DELL'ORIGINALE", L"COCHES EN LA CALLE, VECES LOS DEL ORIGINAL"}},
 };
 const s32 kNumTranslations = sizeof(kTranslations) / sizeof(kTranslations[0]);
 
@@ -909,6 +915,8 @@ const RussianText kRussian[] = {
     {L"EVERY WEAPON, ITS AMMO KEPT FULL", L"ВСЕ ОРУЖИЕ С ПОЛНЫМ БОЕЗАПАСОМ"},
     {L"PEOPLE IN THE STREETS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME", L"ЛЮДИ НА УЛИЦАХ: ВО СКОЛЬКО РАЗ БОЛЬШЕ ОРИГИНАЛА. НЕ В СЕТЕВОЙ ИГРЕ"},
     {L"CARS ON THE ROADS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME", L"МАШИНЫ НА ДОРОГАХ: ВО СКОЛЬКО РАЗ БОЛЬШЕ ОРИГИНАЛА. НЕ В СЕТЕВОЙ ИГРЕ"},
+    {L"PEOPLE IN THE STREETS, TIMES THE ORIGINAL'S", L"ЛЮДИ НА УЛИЦАХ: ВО СКОЛЬКО РАЗ БОЛЬШЕ ОРИГИНАЛА"},
+    {L"CARS ON THE ROADS, TIMES THE ORIGINAL'S", L"МАШИНЫ НА ДОРОГАХ: ВО СКОЛЬКО РАЗ БОЛЬШЕ ОРИГИНАЛА"},
 };
 const s32 kNumRussian = sizeof(kRussian) / sizeof(kRussian[0]);
 
@@ -1895,10 +1903,18 @@ const wchar_t* Help(Id id)
             return L"NOTHING HURTS YOU";
         case kAllWeapons:
             return L"EVERY WEAPON, ITS AMMO KEPT FULL";
+#if defined(__vita__)
+        // The Vita has no network game.
+        case kPedDensity:
+            return L"PEOPLE IN THE STREETS, TIMES THE ORIGINAL'S";
+        case kTrafficDensity:
+            return L"CARS ON THE ROADS, TIMES THE ORIGINAL'S";
+#else
         case kPedDensity:
             return L"PEOPLE IN THE STREETS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME";
         case kTrafficDensity:
             return L"CARS ON THE ROADS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME";
+#endif
         case kProfiler:
             return L"WHERE THE FRAME'S TIME GOES, IN THE LOG EVERY 5 SECONDS";
         case kMulticore:

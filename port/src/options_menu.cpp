@@ -361,8 +361,9 @@ void Setup(Frontend* pFrontend)
     // The start menu's "Options" opened GTA2 Manager.
     pFrontend->mMenuPagesArray[MENUPAGE_START_MENU].mOptionsArray[1].mMenuPageTarget = kMenuPage;
 
-#if !defined(GTA2_NET_PLAY)
+#if !defined(GTA2_NET_PLAY) && !defined(__vita__)
     // Port: without network play built in (GTA2_NET_PLAY), MULTIPLAYER above QUIT, greyed and passed over, with SOON.
+    // None on the Vita, which will have no network game: the original's three options.
     // Last in the list, so that QUIT keeps the third option's background picture.
     MenuPage& start = pFrontend->mMenuPagesArray[MENUPAGE_START_MENU];
     MenuItem& multiplayer = start.mOptionsArray[3];

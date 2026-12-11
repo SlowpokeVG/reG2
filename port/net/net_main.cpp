@@ -431,7 +431,10 @@ int NetMain_Init(std::vector<std::string>& args)
     if (!o.server && o.connect.empty() && o.replay.empty())
     {
         gMenuConfig = cc; // the frontend's network page may join a server later (port/net/menu.cpp)
+#if defined(GTA2_NET_PLAY)
+        // Without network play (the web, the Vita) no MULTIPLAYER page: port/src/options_menu.cpp's greyed line, if any.
         NetMenu_Install();
+#endif
         return 0;
     }
     NetworkSetup(o.server);
