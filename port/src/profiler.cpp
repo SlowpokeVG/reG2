@@ -356,10 +356,11 @@ void Report(unsigned long long now)
     }
     snprintf(line, sizeof(line),
              "pixels filled a frame, thousands: %.0f; tiles %.0f, sprites %.0f, shadows %.0f, the HUD's %.0f, lamps %.0f, smoke %.0f, other %.0f, "
-             "bloom and the last copy %.0f",
+             "bloom and the last copy %.0f; the triangles' counted 1 frame in %u, %.2f ms a frame in the times above",
              pixels / 1e3 / frames, d.pixelsKind[kDrawTile] / 1e3 / frames, d.pixelsKind[kDrawQuad] / 1e3 / frames,
              d.pixelsKind[kDrawShadow] / 1e3 / frames, d.pixelsKind[kDrawHud] / 1e3 / frames, d.pixelsKind[kDrawLamp] / 1e3 / frames,
-             d.pixelsKind[kDrawSmoke] / 1e3 / frames, d.pixelsKind[kDrawOther] / 1e3 / frames, d.postPixels / 1e3 / frames);
+             d.pixelsKind[kDrawSmoke] / 1e3 / frames, d.pixelsKind[kDrawOther] / 1e3 / frames, d.postPixels / 1e3 / frames, kSampleEvery,
+             d.pixelUs / 1e3 / frames);
     Line(line);
     snprintf(line, sizeof(line), "batches ended by: another texture %.0f, shadow to quad or back %.0f, other state %.0f, full %.0f, upload %.0f, clip and the rest %.0f",
              d.flush[kFlushTexture] / frames, d.flush[kFlushShadow] / frames, d.flush[kFlushState] / frames, d.flush[kFlushFull] / frames,

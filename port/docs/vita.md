@@ -76,7 +76,11 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   For the GPU, which has no clock of its own here: a line counts the frames past 17.5 ms, and of them those whose own
   work was 15 ms or less, held in the flip by the GPU or the screen (`kLateNs`, `kHeldNs`); another the pixels a frame
   the draws cover by kind (the batch's triangles clipped to the screen, `CoveredPixels`, overdraw counted each time; the
-  lamp pools and FIRE EFFECTS' smoke are kinds of their own) and the bloom's passes with the last copy. In 1.3's log the
+  lamp pools and FIRE EFFECTS' smoke are kinds of their own) and the bloom's passes with the last copy. The count ran
+  for every triangle inside vitaGL's draw timer until log17, with newlib's `fminf`/`fmaxf` calls (two `__fpclassifyf`
+  each) and a software divide for clipped corners: vitaGL's draws there were 0.47 microseconds a vertex plus 6 a draw
+  call, to 0.06 ms over every 5 s period, where vitaGL's own work on our interleaved vertices is one copy of 24 bytes a
+  vertex. It is now plain compares, 1 frame in 8 scaled up, timed on its own in that line. In 1.3's log the
   enhanced graphics, zoomed in and with the electro gun on a crowd at night, gave 45.6 to 60 fps in a 5 s period, and
   the slowest frames had 5.6 to 9 ms of drawing and 17 to 21 ms in the flip: the classic graphics' slowest frames had
   none in the flip. The next log (x8 people, the electro gun at night, the pixels not yet clipped to the screen) went

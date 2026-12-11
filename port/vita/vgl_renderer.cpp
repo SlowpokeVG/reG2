@@ -2346,7 +2346,9 @@ void VGLRenderer::CountForecast(const RTexture* pTex, u32 state)
     }
 }
 
-// PROFILER: the pixels of the target a batch's triangles cover, in the game's frame scaled to the target.
+// PROFILER: the pixels of the target a batch's triangles cover, in the game's frame scaled to the target. Plain compares and
+// no division: fminf and fmaxf are calls on the Vita (newlib's, two __fpclassifyf in each) and the Cortex-A9 divides in
+// software, which made this some 300 ns a vertex, most of what log17 put down to vitaGL's draws (0.47 us a vertex).
 unsigned long long VGLRenderer::CoveredPixels(const BatchVertex* pVerts, s32 count) const
 {
     // Each triangle's part on the screen (the logical one, scaled to the target), as the GPU fills it: what is drawn out
@@ -2358,15 +2360,15 @@ unsigned long long VGLRenderer::CoveredPixels(const BatchVertex* pVerts, s32 cou
         const BatchVertex& a = pVerts[i];
         const BatchVertex& b = pVerts[i + 1];
         const BatchVertex& c = pVerts[i + 2];
-        const f32 lowX = fminf(a.x, fminf(b.x, c.x)), highX = fmaxf(a.x, fmaxf(b.x, c.x));
-        const f32 lowY = fminf(a.y, fminf(b.y, c.y)), highY = fmaxf(a.y, fmaxf(b.y, c.y));
-        if (highX <= 0.0f || highY <= 0.0f || lowX >= w || lowY >= h)
-        {
-            continue;
-        }
-        if (lowX >= 0.0f && lowY >= 0.0f && highX <= w && highY <= h)
+        if (a.x >= 0.0f && b.x >= 0.0f && c.x >= 0.0f && a.y >= 0.0f && b.y >= 0.0f && c.y >= 0.0f && a.x <= w && b.x <= w &&
+            c.x <= w && a.y <= h && b.y <= h && c.y <= h)
         {
             twice += fabsf((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y));
+            continue;
+        }
+        if ((a.x <= 0.0f && b.x <= 0.0f && c.x <= 0.0f) || (a.y <= 0.0f && b.y <= 0.0f && c.y <= 0.0f) ||
+            (a.x >= w && b.x >= w && c.x >= w) || (a.y >= h && b.y >= h && c.y >= h))
+        {
             continue;
         }
         // Clipped by the screen's four edges in turn
@@ -2384,7 +2386,7 @@ unsigned long long VGLRenderer::CoveredPixels(const BatchVertex* pVerts, s32 cou
             for (s32 k = 0; k < n; k++)
             {
                 const f32* p = poly[src][k];
-                const f32* q = poly[src][(k + 1) % n];
+                const f32* q = poly[src][k + 1 < n ? k + 1 : 0];
                 const f32 dp = (p[axis] - limit) * sign, dq = (q[axis] - limit) * sign;
                 if (dp >= 0.0f)
                 {
@@ -2405,7 +2407,7 @@ unsigned long long VGLRenderer::CoveredPixels(const BatchVertex* pVerts, s32 cou
         for (s32 k = 0; k < n; k++)
         {
             const f32* p = poly[src][k];
-            const f32* q = poly[src][(k + 1) % n];
+            const f32* q = poly[src][k + 1 < n ? k + 1 : 0];
             area += p[0] * q[1] - q[0] * p[1];
         }
         twice += fabsf(area);
@@ -2426,6 +2428,13 @@ void VGLRenderer::Flush()
     {
         mBatchCount = 0;
         return;
+    }
+    // PROFILER: the pixels counted 1 frame in kSampleEvery and scaled up, timed apart from vitaGL's draws
+    if (PortProfile::gOn && mFrameNo % PortProfile::kSampleEvery == 0)
+    {
+        const SceUInt64 start = sceKernelGetProcessTimeWide();
+        mStats.pixelsKind[mBatchKind] += CoveredPixels(&mBatch[0], mBatchCount) * PortProfile::kSampleEvery;
+        mStats.pixelUs += sceKernelGetProcessTimeWide() - start;
     }
     GLTime time(kGlDraw);
     mStats.flush[reason]++;
@@ -2467,10 +2476,6 @@ void VGLRenderer::Flush()
         glUniform4f(mShadow.mTexSize, (f32)mBatchTex->mWidth, (f32)mBatchTex->mHeight, mBatchTex == &mSprAtlas ? 1.0f : 0.0f, 0.0f);
     }
     const s32 count = mBatchCount;
-    if (PortProfile::gOn)
-    {
-        mStats.pixelsKind[mBatchKind] += CoveredPixels(&mBatch[0], count);
-    }
     SetAttributes(&mBatch[0]);
     glDrawArrays(GL_TRIANGLES, 0, count);
     mDrawCalls++;

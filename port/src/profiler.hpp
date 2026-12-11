@@ -125,6 +125,8 @@ struct RenderStats
     unsigned long long forecastAtlasShadows;
     // Microseconds in vitaGL: the draws, the uploads and frees, the bloom and the frame's last copy, the rest; the swap
     unsigned long long drawUs, uploadUs, postUs, otherUs, swapUs;
+    // Microseconds the profiler's pixel count took (1 frame in kSampleEvery), out of vitaGL's draws and in the parts' times
+    unsigned long long pixelUs;
     // At the time: textures, their bytes with their mip levels, and those of the game's sprites and tiles
     unsigned long long liveTextures, liveBytes, slotTextures, slotBytes;
     // At the time: the tiles in the Vita's tile atlas, and the most it holds; the HUD's sprites copied into it, and its
