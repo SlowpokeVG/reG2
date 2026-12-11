@@ -198,6 +198,15 @@ shadows, the day and night cycle, twin stick controls, AUTOSAVE, RETRY JOBS and 
 keys, the mouse or a pad (Left and Right, or LB and RB, as the hint under it shows); every setting can
 be changed later. `GTA2_WELCOME=1` shows the screen again.
 
+Russian (РУССКИЙ) is the text of Buka's translation (GTA2: Беспредел), from its files: `data/r.gxt`, and in
+`data/ru/` its styles, whose fonts have the Cyrillic letters (`fstyle.sty`, `bil.sty`, `ste.sty`, `wil.sty`). The
+language shows only with both, and only then are the styles read from `data/ru/`: the other languages keep the
+game's own. Buka's styles copied over `data/` work too, without `data/ru/`. The port's own words (its options,
+pause menu, map, prompts) are translated with Buka's terms (ЗАДАНИЕ, ЖАЖДА СМЕРТИ, АВТОРИТЕТ, ПАРАМЕТРЫ). Buka's
+`fstyle.sty` has no Cyrillic in font 6, the red one of the port's titles: with it the titles use font 7, white;
+a `fstyle.sty` given font 7's letters in font 6's colours keeps them red. In a game the language does not change
+to or from Russian (the city's style holds the fonts): the main menu does it, and reloads `fstyle.sty`.
+
 OPTIONS has six pages: GAME (language, text speed, AUTOSAVE, RETRY JOBS, FRENZY RESPAWN, INFINITE LIVES, blood, lighting and the
 day and night cycle), GRAPHICS, DISPLAY (full screen, frame rate, zoom, HUD), SOUND, CHEATS and CONTROLS.
 CAMERA ZOOM goes from 5 steps closer to 12 further (each 9/8 of the next): at -12 the view is 4 times as wide.

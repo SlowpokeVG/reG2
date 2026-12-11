@@ -240,6 +240,8 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
 3. The PC version's `data` folder in `ux0:data/reG2/data/` (`ux0:data/gta2/data/` works too): `fstyle.sty`, the
    cities' `.gmp`, `.sty` and `.scr` files, the `.gxt` texts, `GTAudio/` for the music. A PC install has it, or the
    folder the desktop port's setup fills (`port/README.md`). Without it reG2 says where to copy it.
+4. For Russian, Buka's `r.gxt` in that `data/` and its styles in `data/ru/` (`port/README.md`, the paragraph on
+   Russian).
 
 The settings (`gta2_registry.ini`), saves (`player/`) and logs go to the same folder: `reG2.log` (every log line
 as it comes) and `stderr.txt`. SDL's own copy of the log, `ux0:data/SDL_Log.txt`, is written only when `reG2.log`

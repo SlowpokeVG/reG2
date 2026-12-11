@@ -295,14 +295,14 @@ void DrawTexts()
     f32 total = gap * 3;
     for (s32 i = 0; i < 4; i++)
     {
-        total += Width(Translate(kShared[i]), i ? gFrontendFont7 : gFrontendFont6) * scale;
+        total += Width(Translate(kShared[i]), i ? gFrontendFont7 : PortSettings::TitleFont()) * scale;
     }
     const f32 fit = fminf(box * 0.96f / total, 1.0f);
     gap *= fit;
     f32 x = sWidth / 2 - total * fit / 2;
     for (s32 i = 0; i < 4; i++)
     {
-        x += Text(Translate(kShared[i]), x, 403, i ? gFrontendFont7 : gFrontendFont6, scale * fit, -1);
+        x += Text(Translate(kShared[i]), x, 403, i ? gFrontendFont7 : PortSettings::TitleFont(), scale * fit, -1);
         if (i && i < 3)
         {
             const f32 r = 3.2f * Scale();

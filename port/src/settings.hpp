@@ -94,8 +94,12 @@ extern const s32 kNumCheatsSettings;
 // The port's menu texts in the language of the loaded text table, from their English text.
 const wchar_t* Translate(const wchar_t* pEnglish);
 
-// data\<code>.gxt is there: the 2004 freeware has only English and Spanish.
+// data\<code>.gxt is there: the 2004 freeware has only English and Spanish. Russian also needs Buka's styles with its fonts.
 bool LanguageInstalled(char code);
+// The style file to load for a style's path: in Russian, Buka's of the same name in data\ru\ if it is there.
+const char* StylePath(const char* pPath);
+// The frontend's small red and white font for the menus' group titles, or the white one where it lacks the Russian letters.
+s16 TitleFont();
 
 bool IsGroup(Id id);
 // In English, as the key to Translate; a group's title.

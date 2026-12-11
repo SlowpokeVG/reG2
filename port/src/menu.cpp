@@ -501,7 +501,8 @@ void PadName(s32 code, wchar_t* pOut)
     }
     else
     {
-        wcscpy(pOut, code >= 0 && code < 12 ? kPadButtonNames[code] : L"-");
+        // The Vita's shapes in the language (the others are letters, or SELECT and START as printed on it).
+        wcscpy(pOut, code >= 0 && code < 12 ? (code < 4 ? Translate(kPadButtonNames[code]) : kPadButtonNames[code]) : L"-");
     }
 }
 
@@ -1143,9 +1144,9 @@ void DrawTitle(const wchar_t* pTitle, f32 x, f32 y, f32 right)
     wchar_t text[kTextLength];
     wcsncpy(text, pTitle, kTextLength - 1);
     text[kTextLength - 1] = 0;
-    DrawString(text, Fx(sLeft + x * sScale), Fx(sTop + y * sScale), gFrontendFont6, Fx(sScale * size), palette_types_enum::sprites_2,
-               0, 0, 0);
-    const f32 width = Frontend::GetMaxTextWidth(text, gFrontendFont6) * size;
+    const s16 font = PortSettings::TitleFont();
+    DrawString(text, Fx(sLeft + x * sScale), Fx(sTop + y * sScale), font, Fx(sScale * size), palette_types_enum::sprites_2, 0, 0, 0);
+    const f32 width = Frontend::GetMaxTextWidth(text, font) * size;
     Rect(x + width + 6, y + kTitleRuleY, right, y + kTitleRuleY + 1, 0x7A1A1A);
 }
 
@@ -1646,7 +1647,7 @@ f32 ScreenText(const wchar_t* pEnglish, f32 x, f32 y, f32 scale, bool small, boo
     sLeft = x;
     sTop = y;
     sScale = scale;
-    const f32 width = TextAt(Translate(pEnglish), 0, 0, small ? gFrontendFont6 : MenuFont(), false, false, draw);
+    const f32 width = TextAt(Translate(pEnglish), 0, 0, small ? PortSettings::TitleFont() : MenuFont(), false, false, draw);
     sLeft = left;
     sTop = top;
     sScale = oldScale;

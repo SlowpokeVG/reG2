@@ -8,6 +8,8 @@
 #include "Globals.hpp"
 #include "Hud.hpp"
 #include "TextTable.hpp"
+#include "TextureCache.hpp"
+#include "gtx_0x106C.hpp"
 #include "cSampleManager.hpp"
 #include "debug.hpp"
 #include "map_0x370.hpp"
@@ -120,7 +122,9 @@ struct Language
     char mCode;
     const wchar_t* mName;
 };
-const Language kLanguages[] = {{'e', L"ENGLISH"}, {'f', L"FRANCAIS"}, {'g', L"DEUTSCH"}, {'i', L"ITALIANO"}, {'s', L"ESPANOL"}};
+// Russian: Buka's text (data\r.gxt) and the styles with its fonts (data\ru\, see StylePath).
+const Language kLanguages[] = {{'e', L"ENGLISH"}, {'f', L"FRANCAIS"}, {'g', L"DEUTSCH"}, {'i', L"ITALIANO"}, {'s', L"ESPANOL"},
+                               {'r', L"РУССКИЙ"}};
 const s32 kNumLanguages = sizeof(kLanguages) / sizeof(kLanguages[0]);
 
 const wchar_t* const kTextSpeeds[] = {L"VERY FAST", L"FAST", L"NORMAL", L"SLOW", L"VERY SLOW"};
@@ -171,6 +175,15 @@ const Translation kTranslations[] = {
     {L"RESUME", "psxret", {}},
     {L"QUIT GAME", "psxquit", {}},
     {L"KEY %d", NULL, {L"TOUCHE %d", L"TASTE %d", L"TASTO %d", L"TECLA %d"}},
+    {L"CROSS", NULL, {L"CROIX", L"KREUZ", L"CROCE", L"CRUZ"}},
+    {L"CIRCLE", NULL, {L"ROND", L"KREIS", L"CERCHIO", L"CÍRCULO"}},
+    {L"SQUARE", NULL, {L"CARRE", L"QUADRAT", L"QUADRATO", L"CUADRADO"}},
+    {L"TRIANGLE", NULL, {L"TRIANGLE", L"DREIECK", L"TRIANGOLO", L"TRIÁNGULO"}},
+    {L"RADIO", NULL, {L"RADIO", L"RADIO", L"RADIO", L"RADIO"}},
+    {L"%d MIN", NULL, {L"%d MIN", L"%d MIN", L"%d MIN", L"%d MIN"}},
+    {L"RUSSIAN IS TURNED ON AND OFF IN THE MAIN MENU", NULL,
+     {L"LE RUSSE S'ACTIVE ET SE DESACTIVE DANS LE MENU PRINCIPAL", L"RUSSISCH WIRD IM HAUPTMENÜ AN- UND AUSGESCHALTET",
+      L"IL RUSSO SI ATTIVA E DISATTIVA NEL MENU PRINCIPALE", L"EL RUSO SE ACTIVA Y DESACTIVA EN EL MENÚ PRINCIPAL"}},
     {L"ENTER", NULL, {L"ENTREE", L"EINGABE", L"INVIO", L"INTRO"}},
     {L"SELECT", NULL, {L"CHOISIR", L"WÄHLEN", L"SCEGLI", L"ELEGIR"}},
     {L"STYLE", NULL, {L"STYLE", L"STIL", L"STILE", L"ESTILO"}},
@@ -598,6 +611,340 @@ const Translation kTranslations[] = {
 };
 const s32 kNumTranslations = sizeof(kTranslations) / sizeof(kTranslations[0]);
 
+// Russian, by the English text: the words of Buka's translation (data\r.gxt) and of its GTA2 Manager (data\bob_r.gxt) where
+// they have one: ЗАДАНИЕ for a job, ЖАЖДА СМЕРТИ for a frenzy, АВТОРИТЕТ for respect, ЦЕРКОВЬ, ПАРАМЕТРЫ, ЗАГРУЗИТЬ ИГРУ,
+// and the text speeds abbreviated as its БЫСТРО, НОРМ. and МЕДЛ. Uppercase Cyrillic and ASCII only: no Ё, which Buka writes Е,
+// and nothing its fonts lack (#, &, *, =, @). Turned into the font's codes by ToGameText.
+struct RussianText
+{
+    const wchar_t* mEnglish;
+    const wchar_t* mText;
+};
+const RussianText kRussian[] = {
+    {L"CANCEL", L"ОТМЕНА"},
+    {L"KEY %d", L"КЛАВИША %d"},
+    {L"CROSS", L"КРЕСТ"},
+    {L"CIRCLE", L"КРУГ"},
+    {L"SQUARE", L"КВАДРАТ"},
+    {L"TRIANGLE", L"ТРЕУГОЛЬНИК"},
+    {L"RADIO", L"РАДИО"},
+    {L"%d MIN", L"%d МИН"},
+    {L"RUSSIAN IS TURNED ON AND OFF IN THE MAIN MENU", L"РУССКИЙ ВКЛЮЧАЕТСЯ И ВЫКЛЮЧАЕТСЯ В ГЛАВНОМ МЕНЮ"},
+    {L"ENTER", L"ВВОД"},
+    {L"SELECT", L"ВЫБРАТЬ"},
+    {L"STYLE", L"СТИЛЬ"},
+    {L"VERY FAST", L"ОЧ. БЫСТРО"},
+    {L"VERY SLOW", L"ОЧ. МЕДЛ."},
+    {L"SOUND EFFECTS", L"ЗВУКОВЫЕ ЭФФЕКТЫ"},
+    {L"MUSIC", L"МУЗЫКА"},
+    {L"3D SOUND", L"ЗВУК 3D"},
+    {L"TEXT SPEED", L"СКОРОСТЬ ТЕКСТА"},
+    {L"LANGUAGE", L"ЯЗЫК"},
+    {L"DISPLAY", L"ДИСПЛЕЙ"},
+    {L"FULL SCREEN", L"ПОЛНЫЙ ЭКРАН"},
+    {L"BRIGHTNESS", L"ГАММА"},
+    {L"LIGHTING", L"ОСВЕЩЕНИЕ"},
+    {L"DUSK", L"СУМЕРКИ"},
+    {L"NOON", L"ПОЛДЕНЬ"},
+    {L"DAY-NIGHT CYCLE", L"СМЕНА ДНЯ И НОЧИ"},
+    {L"CYCLE LENGTH", L"ДЛИНА СУТОК"},
+    {L"START TIME", L"ВРЕМЯ НАЧАЛА"},
+    {L"CLOCK", L"ЧАСЫ"},
+    {L"EXPLODING SCORES", L"ВЗРЫВНЫЕ ОЧКИ"},
+    {L"BLOOD", L"КРОВЬ"},
+    {L"MULTIPLAYER", L"СЕТЕВАЯ ИГРА"},
+    {L"SOON", L"СКОРО"},
+    {L"CHECK FOR UPDATES", L"ПРОВЕРЯТЬ ОБНОВЛЕНИЯ"},
+    {L"AUTOSAVE", L"АВТОСОХРАНЕНИЕ"},
+    {L"AFTER EACH JOB OR FRENZY, AND WITH SAVE AND QUIT", L"ПОСЛЕ КАЖДОГО ЗАДАНИЯ И ЖАЖДЫ СМЕРТИ, И ПРИ СОХРАНЕНИИ С ВЫХОДОМ"},
+    {L"SAVE AND QUIT", L"СОХРАНИТЬ И ВЫЙТИ"},
+    {L"QUIT", L"ВЫХОД"},
+    {L"NOT DURING A JOB OR FRENZY", L"НЕ ВО ВРЕМЯ ЗАДАНИЯ ИЛИ ЖАЖДЫ СМЕРТИ"},
+    {L"NOT NOW", L"НЕ СЕЙЧАС"},
+    {L"NOT HERE", L"НЕ ЗДЕСЬ"},
+    {L"YOUR %ls AUTOSAVE WILL BE REPLACED", L"БУДЕТ ЗАМЕНЕНО АВТОСОХРАНЕНИЕ: %ls"},
+    {L"SAVES", L"СОХРАНЕНИЯ"},
+    {L"DIFFICULTY", L"СЛОЖНОСТЬ"},
+    {L"TIME OF DAY", L"ВРЕМЯ ДНЯ"},
+    {L"IMAGE", L"ИЗОБРАЖЕНИЕ"},
+    {L"SCREEN", L"ЭКРАН"},
+    {L"VIEW", L"ВИД"},
+    {L"HUD", L"HUD"},
+    {L"POINTS BURST OUT WHERE THEY ARE SCORED", L"ОЧКИ РАЗЛЕТАЮТСЯ ТАМ, ГДЕ ЗАРАБОТАНЫ"},
+    {L"SOUNDS PLACED AROUND YOU, WITH THE ECHO OF THE PLACE", L"ЗВУКИ ВОКРУГ ТЕБЯ, С ЭХОМ МЕСТА"},
+    {L"BROAD DAYLIGHT, WITHOUT LIGHTS", L"ЯРКИЙ ДЕНЬ, БЕЗ ОГНЕЙ"},
+    {L"THE ORIGINAL'S EVENING LIGHT, STREET LIGHTS ON", L"ВЕЧЕРНИЙ СВЕТ ОРИГИНАЛА, ФОНАРИ ГОРЯТ"},
+    {L"DAY, DUSK, NIGHT AND DAWN GO BY AS YOU PLAY", L"ДЕНЬ, СУМЕРКИ, НОЧЬ И РАССВЕТ СМЕНЯЮТСЯ ПО ХОДУ ИГРЫ"},
+    {L"REAL MINUTES FOR A WHOLE DAY AND NIGHT", L"НАСТОЯЩИХ МИНУТ НА ЦЕЛЫЕ СУТКИ"},
+    {L"THE HOUR A LEVEL STARTS AT", L"ЧАС, В КОТОРЫЙ НАЧИНАЕТСЯ УРОВЕНЬ"},
+    {L"THE ORIGINAL'S PACE: A FRAME FOR EACH GAME STEP", L"ТЕМП ОРИГИНАЛА: КАДР НА КАЖДЫЙ ШАГ ИГРЫ"},
+    {L"FRAMES BETWEEN THE GAME'S 30 STEPS A SECOND, INTERPOLATED", L"КАДРЫ МЕЖДУ 30 ШАГАМИ ИГРЫ В СЕКУНДУ, С ИНТЕРПОЛЯЦИЕЙ"},
+    {L"THE HUD'S DISTANCE FROM THE SCREEN'S EDGES, IN PERCENT", L"ОТСТУП HUD ОТ КРАЕВ ЭКРАНА, В ПРОЦЕНТАХ"},
+    {L"ON FOOT: WALK, AND AIM WITH THE MOUSE OR RIGHT STICK", L"ПЕШКОМ: ХОДЬБА, А ПРИЦЕЛ - МЫШЬЮ ИЛИ ПРАВЫМ СТИКОМ"},
+    {L"ON FOOT: THE ORIGINAL'S TANK CONTROLS", L"ПЕШКОМ: ТАНКОВОЕ УПРАВЛЕНИЕ ОРИГИНАЛА"},
+    {L"THE VIEW LEADS TOWARD THE AIM. SHIFT, LT OR R3 LOOKS FURTHER", L"КАМЕРА СМЕЩАЕТСЯ К ПРИЦЕЛУ. SHIFT, LT ИЛИ R3 - СМОТРЕТЬ ДАЛЬШЕ"},
+    {L"EXPERIMENTAL: THE LEGS FOLLOW YOUR MOVE, NOT YOUR AIM", L"ЭКСПЕРИМЕНТ: НОГИ ИДУТ ПО ДВИЖЕНИЮ, А НЕ ЗА ПРИЦЕЛОМ"},
+    {L"THE ORIGINAL'S RUN, THE LEGS FACING THE AIM", L"БЕГ ОРИГИНАЛА, НОГИ ПОВЕРНУТЫ К ПРИЦЕЛУ"},
+    {L"A RING SHOWS WHERE YOU AIM", L"КОЛЬЦО ПОКАЗЫВАЕТ, КУДА ТЫ ЦЕЛИШЬСЯ"},
+    {L"NO RING: THE PLAYER FACES WHERE YOU AIM", L"БЕЗ КОЛЬЦА: ИГРОК СМОТРИТ ТУДА, КУДА ТЫ ЦЕЛИШЬСЯ"},
+    {L"THE VIEW STAYS ON THE PLAYER", L"КАМЕРА ОСТАЕТСЯ НА ИГРОКЕ"},
+    {L"THE PAD SHAKES WHEN YOU ARE HIT, IN EXPLOSIONS AND IN CRASHES", L"ГЕЙМПАД ДРОЖИТ ОТ ПОПАДАНИЙ, ВЗРЫВОВ И АВАРИЙ"},
+    {L"HEADLIGHT BEAMS AND BRAKE LIGHTS ON CARS AFTER DARK", L"СВЕТ ФАР И СТОП-СИГНАЛЫ МАШИН В ТЕМНОТЕ"},
+    {L"LIGHT FROM FIRES, EXPLOSIONS AND GUNFIRE", L"СВЕТ ОТ ОГНЯ, ВЗРЫВОВ И ВЫСТРЕЛОВ"},
+    {L"HEAT HAZE, SMOKE AND EMBERS AROUND FIRES", L"МАРЕВО, ДЫМ И ИСКРЫ ВОКРУГ ОГНЯ"},
+    {L"SMOKE AND EMBERS AROUND FIRES", L"ДЫМ И ИСКРЫ ВОКРУГ ОГНЯ"},
+    {L"SOFT SHADE IN CORNERS AND AT THE FOOT OF WALLS", L"МЯГКАЯ ТЕНЬ В УГЛАХ И У ПОДНОЖИЯ СТЕН"},
+    {L"THE ORIGINAL'S LOOK: EVERY OPTION BELOW OFF", L"ВИД ОРИГИНАЛА: ВСЕ ПАРАМЕТРЫ НИЖЕ ВЫКЛЮЧЕНЫ"},
+    {L"NEW LIGHTS, SOFT SHADOWS, FULL COLOURS, SMOOTHER EDGES", L"НОВЫЙ СВЕТ, МЯГКИЕ ТЕНИ, ПОЛНЫЙ ЦВЕТ, ГЛАДКИЕ КРАЯ"},
+    {L"YOUR OWN MIX OF THE OPTIONS BELOW", L"СВОЙ НАБОР ПАРАМЕТРОВ НИЖЕ"},
+    {L"LIGHTS WORKED OUT FOR EACH PIXEL, NOT AT TILE CORNERS", L"СВЕТ СЧИТАЕТСЯ ДЛЯ КАЖДОГО ПИКСЕЛЯ, А НЕ В УГЛАХ ПЛИТОК"},
+    {L"A GLOW AROUND FIRES, EXPLOSIONS AND LIGHTS", L"СВЕЧЕНИЕ ВОКРУГ ОГНЯ, ВЗРЫВОВ И ФОНАРЕЙ"},
+    {L"FULL COLOURS INSTEAD OF THE ORIGINAL'S 16-BIT TEXTURES", L"ПОЛНЫЙ ЦВЕТ ВМЕСТО 16-БИТНЫХ ТЕКСТУР ОРИГИНАЛА"},
+    {L"FULL SCREEN IN THIS RESOLUTION AND REFRESH RATE", L"ПОЛНЫЙ ЭКРАН В ЭТОМ РАЗРЕШЕНИИ И С ЭТОЙ ЧАСТОТОЙ"},
+    {L"FULL SCREEN AT THE DESKTOP'S RESOLUTION", L"ПОЛНЫЙ ЭКРАН В РАЗРЕШЕНИИ РАБОЧЕГО СТОЛА"},
+    {L"CONTINUE", L"ПРОДОЛЖИТЬ"},
+    {L"PROGRESS SINCE YOUR LAST SAVE WILL BE LOST", L"ВСЕ, ЧТО БЫЛО ПОСЛЕ СОХРАНЕНИЯ, БУДЕТ ПОТЕРЯНО"},
+    {L"SAVING", L"СОХРАНЕНИЕ"},
+    {L"SAVE FAILED", L"ОШИБКА СОХРАНЕНИЯ"},
+    {L"RETRY JOBS", L"ПОВТОР ЗАДАНИЙ"},
+    {L"RETRY A FAILED JOB OR FRENZY FROM THE PAUSE MENU", L"ПОВТОР ПРОВАЛЕННОГО ЗАДАНИЯ ИЛИ ЖАЖДЫ СМЕРТИ ИЗ МЕНЮ ПАУЗЫ"},
+    {L"FRENZY RESPAWN", L"ВОЗВРАТ ЖАЖДЫ СМЕРТИ"},
+    {L"A FAILED KILL FRENZY COMES BACK ON THE MAP", L"ПРОВАЛЕННАЯ ЖАЖДА СМЕРТИ ВОЗВРАЩАЕТСЯ НА КАРТУ"},
+    {L"INFINITE LIVES", L"БЕСКОНЕЧНЫЕ ЖИЗНИ"},
+    {L"YOU NEVER RUN OUT OF LIVES: NO GAME OVER", L"ЖИЗНИ НЕ КОНЧАЮТСЯ: КОНЦА ИГРЫ НЕ БУДЕТ"},
+    {L"%ls: RETRY", L"%ls: ПОВТОР"},
+    {L"RETRY", L"ПОВТОР"},
+    {L"RETRY: %ls", L"ПОВТОР: %ls"},
+    {L"RETRY JOB", L"ПОВТОРИТЬ ЗАДАНИЕ"},
+    {L"RETRY FRENZY", L"ПОВТОРИТЬ ЖАЖДУ СМЕРТИ"},
+    {L"RESTART: %ls", L"ЗАНОВО: %ls"},
+    {L"RESTART JOB", L"НАЧАТЬ ЗАДАНИЕ ЗАНОВО"},
+    {L"RESTART FRENZY", L"НАЧАТЬ ЖАЖДУ СМЕРТИ ЗАНОВО"},
+    {L"BEFORE LAST JOB", L"ПЕРЕД ЗАДАНИЕМ"},
+    {L"BEFORE LAST FRENZY", L"ПЕРЕД ЖАЖДОЙ СМЕРТИ"},
+    {L"JUST NOW", L"ТОЛЬКО ЧТО"},
+    {L"%d MIN AGO", L"%d МИН НАЗАД"},
+    {L"LOAD GAME", L"ЗАГРУЗИТЬ ИГРУ"},
+    {L"MONEY", L"ДЕНЬГИ"},
+    {L"JOBS", L"ЗАДАНИЯ"},
+    {L"DATE", L"ДАТА"},
+    {L"CITY", L"РАЙОН"},
+    {L"NO SAVE", L"НЕТ СОХРАНЕНИЯ"},
+    {L"BEFORE: %ls", L"ПЕРЕД: %ls"},
+    {L"CHURCH", L"ЦЕРКОВЬ"},
+    {L"DOWNTOWN", L"ЦЕНТР"},
+    {L"RESIDENTIAL", L"СПАЛЬНЫЕ РАЙОНЫ"},
+    {L"INDUSTRIAL", L"ПРОМЫШЛЕННЫЙ РАЙОН"},
+    {L"TODAY", L"СЕГОДНЯ"},
+    {L"YESTERDAY", L"ВЧЕРА"},
+    {L"%d DAYS AGO", L"%d ДН. НАЗАД"},
+    {L"FRAME LIMIT", L"ОГРАНИЧЕНИЕ КАДРОВ"},
+    {L"VSYNC", L"VSYNC"},
+    {L"SHOW FPS", L"ПОКАЗЫВАТЬ FPS"},
+    {L"ORIGINAL", L"ОРИГИНАЛ"},
+    {L"UNLIMITED", L"БЕЗ ОГРАНИЧЕНИЙ"},
+    {L"HUD SCALE", L"РАЗМЕР HUD"},
+    {L"SAFE AREA", L"ПОЛЯ ЭКРАНА"},
+    {L"TOUCH SCREEN", L"СЕНСОРНЫЙ ЭКРАН"},
+    {L"TOUCH CONTROLS", L"СЕНСОРНЫЕ КНОПКИ"},
+    {L"SIZE", L"РАЗМЕР"},
+    {L"OPACITY", L"НЕПРОЗРАЧНОСТЬ"},
+    {L"DRIVING", L"ВОЖДЕНИЕ"},
+    {L"STICK", L"СТИК"},
+    {L"R AND L", L"R И L"},
+    {L"CROSS AND SQUARE", L"КРЕСТ И КВАДРАТ"},
+    {L"IN A VEHICLE: THE LEFT STICK STEERS, ACCELERATES AND BRAKES", L"В МАШИНЕ: ЛЕВЫЙ СТИК - РУЛЬ, ГАЗ И ТОРМОЗ"},
+    {L"IN A VEHICLE: R ACCELERATES, L BRAKES, THE LEFT STICK STEERS", L"В МАШИНЕ: R - ГАЗ, L - ТОРМОЗ, ЛЕВЫЙ СТИК - РУЛЬ"},
+    {L"IN A VEHICLE: CROSS ACCELERATES, SQUARE BRAKES. R ATTACKS, L HORNS", L"В МАШИНЕ: КРЕСТ - ГАЗ, КВАДРАТ - ТОРМОЗ. R - АТАКА, L - СИГНАЛ"},
+    {L"AUTO", L"АВТО"},
+    {L"SHOWN WHILE YOU PLAY BY TOUCH, HIDDEN WHILE A GAMEPAD OR KEYBOARD IS USED",
+     L"ВИДНЫ ПРИ ИГРЕ КАСАНИЕМ, СКРЫТЫ ПРИ ИГРЕ С ГЕЙМПАДОМ ИЛИ КЛАВИАТУРОЙ"},
+    {L"THE TOUCH CONTROLS' SIZE, IN PERCENT", L"РАЗМЕР СЕНСОРНЫХ КНОПОК, В ПРОЦЕНТАХ"},
+    {L"HOW SOLID THE TOUCH CONTROLS ARE DRAWN, IN PERCENT", L"НЕПРОЗРАЧНОСТЬ СЕНСОРНЫХ КНОПОК, В ПРОЦЕНТАХ"},
+    {L"DISPLAY MODE", L"РЕЖИМ ДИСПЛЕЯ"},
+    {L"DESKTOP", L"РАБОЧИЙ СТОЛ"},
+    {L"ASPECT RATIO", L"ПРОПОРЦИИ"},
+    {L"BLOOM", L"СВЕЧЕНИЕ"},
+    {L"TRUE COLOUR", L"ПОЛНЫЙ ЦВЕТ"},
+    {L"PIXEL LIGHTING", L"СВЕТ ПО ПИКСЕЛЯМ"},
+    {L"CAR HEADLIGHTS", L"ФАРЫ"},
+    {L"CAMERA ZOOM", L"МАСШТАБ КАМЕРЫ"},
+    {L"CAR ZOOM", L"МАСШТАБ В МАШИНЕ"},
+    {L"IN A CAR, CAMERA ZOOM PLUS THESE STEPS: BELOW 0 SEES FURTHER", L"В МАШИНЕ МАСШТАБ КАМЕРЫ ПЛЮС ЭТИ ШАГИ: МЕНЬШЕ 0 - ВИДНО ДАЛЬШЕ"},
+    {L"CAR CAMERA", L"КАМЕРА В МАШИНЕ"},
+    {L"CENTRED", L"ПО ЦЕНТРУ"},
+    {L"LOCKED", L"ЗАКРЕПЛЕНА"},
+    {L"THE VIEW LOOKS AHEAD OF THE CAR AND RISES WITH SPEED", L"КАМЕРА СМОТРИТ ВПЕРЕД И ПОДНИМАЕТСЯ С РОСТОМ СКОРОСТИ"},
+    {L"THE CAR STAYS AT THE CENTRE, THE VIEW RISES WITH SPEED", L"МАШИНА ПО ЦЕНТРУ, КАМЕРА ПОДНИМАЕТСЯ С РОСТОМ СКОРОСТИ"},
+    {L"THE CAR STAYS AT THE CENTRE, THE VIEW AT ONE HEIGHT", L"МАШИНА ПО ЦЕНТРУ, КАМЕРА НА ОДНОЙ ВЫСОТЕ"},
+    {L"LIGHT EFFECTS", L"СВЕТОВЫЕ ЭФФЕКТЫ"},
+    {L"TEXTURE FILTERING", L"ФИЛЬТРАЦИЯ ТЕКСТУР"},
+    {L"BILINEAR", L"БИЛИНЕЙНАЯ"},
+    {L"ANISOTROPIC", L"АНИЗОТРОПНАЯ"},
+    {L"TRILINEAR", L"ТРИЛИНЕЙНАЯ"},
+    {L"PIXELATED", L"ПИКСЕЛЬНАЯ"},
+    {L"SHARP BILINEAR", L"ЧЕТКАЯ БИЛИНЕЙНАЯ"},
+    {L"ANTI-ALIASING", L"СГЛАЖИВАНИЕ"},
+    {L"SHADOWS", L"ТЕНИ"},
+    {L"AMBIENT OCCLUSION", L"ФОНОВОЕ ЗАТЕНЕНИЕ"},
+    {L"FIRE EFFECTS", L"ЭФФЕКТЫ ОГНЯ"},
+    {L"SOFT", L"МЯГКИЕ"},
+    {L"PRESET", L"ПРЕСЕТ"},
+    {L"CLASSIC", L"КЛАССИКА"},
+    {L"ENHANCED", L"УЛУЧШЕННЫЙ"},
+    {L"CUSTOM", L"СВОЙ"},
+    {L"CHOOSE YOUR STYLE", L"ВЫБЕРИ СВОЙ СТИЛЬ"},
+    {L"THE GAME AS IT WAS IN 1999", L"ИГРА, КАКОЙ ОНА БЫЛА В 1999"},
+    {L"REFINED LIGHTS AND SHADOWS", L"УЛУЧШЕННЫЕ СВЕТ И ТЕНИ"},
+    {L"DAY AND NIGHT CYCLE", L"СМЕНА ДНЯ И НОЧИ"},
+    {L"TWIN STICK CONTROLS", L"УПРАВЛЕНИЕ ДВУМЯ СТИКАМИ"},
+    {L"AUTOSAVE AND JOB RETRY", L"АВТОСОХРАНЕНИЕ И ПОВТОР ЗАДАНИЙ"},
+    {L"ALWAYS INCLUDED", L"ВСЕГДА ЕСТЬ"},
+    {L"WIDESCREEN", L"ШИРОКИЙ ЭКРАН"},
+    {L"HD RESOLUTIONS", L"HD-РАЗРЕШЕНИЯ"},
+    {L"SMOOTH 60+ FPS", L"ПЛАВНЫЕ 60+ FPS"},
+    {L"YOU CAN CHANGE THIS AND MUCH MORE IN OPTIONS", L"ЭТО И МНОГОЕ ДРУГОЕ МОЖНО ПОМЕНЯТЬ В ПАРАМЕТРАХ"},
+    {L"ON", L"ВКЛ"},
+    {L"OFF", L"ВЫКЛ"},
+    {L"GAME", L"ИГРА"},
+    {L"GRAPHICS", L"ГРАФИКА"},
+    {L"SOUND", L"ЗВУК"},
+    {L"STATISTICS", L"СТАТИСТИКА"},
+    {L"MISSION TRANSCRIPT", L"ЖУРНАЛ СООБЩЕНИЙ"},
+    {L"NO MESSAGES YET", L"СООБЩЕНИЙ ПОКА НЕТ"},
+    {L"NEEDS", L"ТРЕБУЕТСЯ:"},
+    {L"PLAYERS", L"ИГРОКИ"},
+    {L"PLAYER", L"ИГРОК"},
+    {L"FRAGS", L"ФРАГИ"},
+    {L"POINTS", L"ОЧКИ"},
+    {L"IT", L"ВОДИТ"},
+    {L"DEATHS", L"СМЕРТИ"},
+    {L"PING", L"ПИНГ"},
+    {L"READY", L"ГОТОВ"},
+    {L"NOT READY", L"НЕ ГОТОВ"},
+    {L"VOTE YES", L"ЗА"},
+    {L"VOTE NO", L"ПРОТИВ"},
+    {L"LEAVE GAME", L"ПОКИНУТЬ ИГРУ"},
+    {L"LEAVE", L"ПОКИНУТЬ"},
+    {L"NOT IN NETWORK GAMES", L"НЕ В СЕТЕВОЙ ИГРЕ"},
+    {L"CONTROLS", L"УПРАВЛЕНИЕ"},
+    {L"AIM CAMERA", L"КАМЕРА ПРИЦЕЛА"},
+    {L"STRAFE ANIMATION", L"АНИМАЦИЯ СТРЕЙФА"},
+    {L"CROSSHAIR", L"ПРИЦЕЛ"},
+    {L"MINIMAP", L"МИНИКАРТА"},
+    {L"A MAP OF THE STREETS AROUND YOU, WITH JOBS AND TARGETS", L"КАРТА УЛИЦ ВОКРУГ ТЕБЯ, С ЗАДАНИЯМИ И ЦЕЛЯМИ"},
+    {L"MAP", L"КАРТА"},
+    {L"MAP (%lc)", L"КАРТА (%lc)"},
+    {L"YOU", L"ТЫ"},
+    {L"JOB TARGET", L"ЦЕЛЬ ЗАДАНИЯ"},
+    {L"EASY JOB", L"ЛЕГКОЕ ЗАДАНИЕ"},
+    {L"MEDIUM JOB", L"СРЕДНЕЕ ЗАДАНИЕ"},
+    {L"HARD JOB", L"ТРУДНОЕ ЗАДАНИЕ"},
+    {L"CRANE", L"КРАН"},
+    {L"CHURCH - SAVE", L"ЦЕРКОВЬ - СОХРАНЕНИЕ"},
+    {L"GARAGE", L"ГАРАЖ"},
+    {L"GANG INFORMATION", L"О БАНДАХ"},
+    {L"TERRITORY", L"ТЕРРИТОРИЯ"},
+    {L"EXPLORED", L"ИЗУЧЕНО"},
+    {L"NOT EXPLORED", L"НЕ ИЗУЧЕНО"},
+    {L"TRAIN STATION", L"ЖД СТАНЦИЯ"},
+    {L"ARROWS OR DRAG - MOVE", L"СТРЕЛКИ ИЛИ МЫШЬ - СДВИГ"},
+    {L"WHEEL OR %lc AND %lc - ZOOM", L"КОЛЕСО ИЛИ %lc И %lc - МАСШТАБ"},
+    {L"ESC OR %lc - BACK", L"ESC ИЛИ %lc - НАЗАД"},
+    {L"LEFT STICK - MOVE", L"ЛЕВЫЙ СТИК - СДВИГ"},
+    {L"B - BACK", L"B - НАЗАД"},
+    {L"WAYPOINT", L"МЕТКА"},
+    {L"NEEDS MORE RESPECT", L"НУЖНО БОЛЬШЕ АВТОРИТЕТА"},
+    {L"ENTER OR CLICK - WAYPOINT", L"ENTER ИЛИ ЩЕЛЧОК - МЕТКА"},
+    {L"SPACE - BACK TO YOU", L"ПРОБЕЛ - К ТЕБЕ"},
+    {L"RIGHT STICK - ZOOM", L"ПРАВЫЙ СТИК - МАСШТАБ"},
+    {L"A - WAYPOINT", L"A - МЕТКА"},
+    {L"X - BACK TO YOU", L"X - К ТЕБЕ"},
+    {L"DRAG - MOVE", L"ТЯНУТЬ - СДВИГ"},
+    {L"PINCH - ZOOM", L"ЩИПОК - МАСШТАБ"},
+    {L"TAP - WAYPOINT", L"КАСАНИЕ - МЕТКА"},
+    {L"MINIMAP ONLY", L"ТОЛЬКО МИНИКАРТА"},
+    {L"THE GAME'S ARROWS HIDDEN: PHONES AND TARGETS ON THE MINIMAP ONLY",
+     L"УКАЗАТЕЛИ ИГРЫ СКРЫТЫ: ТЕЛЕФОНЫ И ЦЕЛИ ТОЛЬКО НА МИНИКАРТЕ"},
+    {L"THE GAME'S ARROWS AS ALWAYS, WITH THE MINIMAP", L"УКАЗАТЕЛИ ИГРЫ КАК ОБЫЧНО, ВМЕСТЕ С МИНИКАРТОЙ"},
+    {L"MINIMAP STYLE", L"ВИД МИНИКАРТЫ"},
+    {L"SCANNER", L"СКАНЕР"},
+    {L"RADAR", L"РАДАР"},
+    {L"A POLICE SCANNER IN THE STYLE OF THE HUD", L"ПОЛИЦЕЙСКИЙ СКАНЕР В СТИЛЕ HUD"},
+    {L"A PLAIN ROUND RADAR, AS IN GTA3", L"ПРОСТОЙ КРУГЛЫЙ РАДАР, КАК В GTA3"},
+    {L"VIBRATION", L"ВИБРАЦИЯ"},
+    {L"TWIN STICK", L"ДВА СТИКА"},
+    {L"DEFAULT KEYS", L"КЛАВИШИ ПО УМОЛЧАНИЮ"},
+    {L"KEYBOARD", L"КЛАВИАТУРА"},
+    {L"GAMEPAD", L"ГЕЙМПАД"},
+    {L"BUTTONS", L"КНОПКИ"},
+    {L"DEFAULT BUTTONS", L"КНОПКИ ПО УМОЛЧАНИЮ"},
+    {L"ALTERNATE", L"ЗАПАСНАЯ"},
+    {L"MOUSE", L"МЫШЬ"},
+    {L"WHEEL", L"КОЛЕСО"},
+    {L"CLEAR", L"ОЧИСТИТЬ"},
+    {L"PRESS", L"НАЖМИТЕ"},
+    {L"FORWARD", L"ВПЕРЕД"},
+    {L"BACKWARD", L"НАЗАД"},
+    {L"ATTACK", L"АТАКА"},
+    {L"ENTER OR EXIT", L"ВХОД/ВЫХОД"},
+    {L"JUMP OR BRAKE", L"ТОРМОЗ/ПРЫЖОК"},
+    {L"PREVIOUS WEAPON", L"ПРЕД. ОРУЖИЕ"},
+    {L"NEXT WEAPON", L"СЛЕД. ОРУЖИЕ"},
+    {L"HORN OR TAUNT", L"СИГНАЛ/НАСМЕШКА"},
+    {L"LOOK AROUND", L"ОСМОТРЕТЬСЯ"},
+    {L"SCORES", L"СЧЕТ"},
+    {L"PREVIOUS STATION", L"ПРЕД. РАДИО"},
+    {L"NEXT STATION", L"СЛЕД. РАДИО"},
+    {L"CHEATS", L"ЧИТЫ"},
+    {L"GOD MODE", L"БЕССМЕРТИЕ"},
+    {L"ALL WEAPONS", L"ВСЕ ОРУЖИЕ"},
+    {L"PEDESTRIANS", L"ПЕШЕХОДЫ"},
+    {L"TRAFFIC", L"МАШИНЫ"},
+    {L"PROFILER", L"ПРОФАЙЛЕР"},
+    {L"MULTICORE", L"МНОГОЯДЕРНОСТЬ"},
+    {L"THE MAP'S LIGHTING ON ALL THREE CORES. OFF: ON ONE, AS BEFORE", L"ОСВЕЩЕНИЕ КАРТЫ НА ВСЕХ ТРЕХ ЯДРАХ. ВЫКЛ: НА ОДНОМ, КАК РАНЬШЕ"},
+    {L"WHERE THE FRAME'S TIME GOES, IN THE LOG EVERY 5 SECONDS", L"КУДА УХОДИТ ВРЕМЯ КАДРА, В ЛОГ КАЖДЫЕ 5 СЕКУНД"},
+    {L"NOTHING HURTS YOU", L"ТЕБЕ НИЧТО НЕ ВРЕДИТ"},
+    {L"EVERY WEAPON, ITS AMMO KEPT FULL", L"ВСЕ ОРУЖИЕ С ПОЛНЫМ БОЕЗАПАСОМ"},
+    {L"PEOPLE IN THE STREETS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME", L"ЛЮДИ НА УЛИЦАХ: ВО СКОЛЬКО РАЗ БОЛЬШЕ ОРИГИНАЛА. НЕ В СЕТЕВОЙ ИГРЕ"},
+    {L"CARS ON THE ROADS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME", L"МАШИНЫ НА ДОРОГАХ: ВО СКОЛЬКО РАЗ БОЛЬШЕ ОРИГИНАЛА. НЕ В СЕТЕВОЙ ИГРЕ"},
+};
+const s32 kNumRussian = sizeof(kRussian) / sizeof(kRussian[0]);
+
+// Cyrillic letters to the Windows-1251 codes the text table's Russian map turns into glyphs (TextTable::RemapExtendedChar).
+void ToCodePage1251(wchar_t* pText)
+{
+    for (; *pText; pText++)
+    {
+        const wchar_t c = *pText;
+        if (c >= 0x410 && c <= 0x44F)
+        {
+            *pText = static_cast<wchar_t>(0xC0 + (c - 0x410));
+        }
+        else if (c == 0x401)
+        {
+            *pText = 0xA8;
+        }
+        else if (c == 0x451)
+        {
+            *pText = 0xB8;
+        }
+    }
+}
+
+const wchar_t* RussianFor(const wchar_t* pEnglish)
+{
+    for (s32 i = 0; i < kNumRussian; i++)
+    {
+        if (!wcscmp(kRussian[i].mEnglish, pEnglish))
+        {
+            return kRussian[i].mText;
+        }
+    }
+    return NULL;
+}
+
 // The texts in the game's font codes, for sCacheLang.
 wchar_t sCache[kNumTranslations][96];
 char sCacheLang;
@@ -614,6 +961,8 @@ s32 TranslationLanguage(char code)
             return 2;
         case 's':
             return 3;
+        case 'r':
+            return 4;
         default:
             return -1;
     }
@@ -1132,6 +1481,68 @@ void RefreshZoneName()
     }
 }
 
+// Glyphs 33 to 242: the Western ones and the 66 Cyrillic letters the text table's Russian map gives (codes 177 to 242).
+const s32 kRussianGlyphs = 210;
+
+// data\ru\<the style's file name> if it is there, else the style's path.
+const char* RussianStylePath(const char* pPath)
+{
+    static char sPath[256];
+    const char* pName = strrchr(pPath, '\\');
+    snprintf(sPath, sizeof(sPath), "data\\ru\\%s", pName ? pName + 1 : pPath);
+    FILE* pFile = fopen(sPath, "rb");
+    if (!pFile)
+    {
+        return pPath;
+    }
+    fclose(pFile);
+    return sPath;
+}
+
+// The style's first font has the Cyrillic letters: its FONB chunk, after the "GBST" header, gives that font 210 glyphs.
+bool HasRussianFonts(const char* pPath)
+{
+    FILE* pFile = fopen(pPath, "rb");
+    if (!pFile)
+    {
+        return false;
+    }
+    bool russian = false;
+    u8 chunk[8];
+    if (fseek(pFile, 6, SEEK_SET) == 0)
+    {
+        while (fread(chunk, 1, sizeof(chunk), pFile) == sizeof(chunk))
+        {
+            const u32 size = chunk[4] | (chunk[5] << 8) | (chunk[6] << 16) | (static_cast<u32>(chunk[7]) << 24);
+            if (!memcmp(chunk, "FONB", 4))
+            {
+                u8 counts[4];
+                russian = size >= 4 && fread(counts, 1, 4, pFile) == 4 && (counts[2] | (counts[3] << 8)) >= kRussianGlyphs;
+                break;
+            }
+            if (fseek(pFile, static_cast<long>(size), SEEK_CUR) != 0)
+            {
+                break;
+            }
+        }
+    }
+    fclose(pFile);
+    return russian;
+}
+
+// The frontend's style loaded again for the fonts of the language just chosen (StylePath), as Frontend's constructor loads it.
+void ReloadFrontendStyle()
+{
+    GTA2_DELETE_AND_NULL(gTextureCache_15D8);
+    GTA2_DELETE_AND_NULL(gGtx_0x106C);
+    gGtx_0x106C = new gtx_0x106C();
+    gGtx_0x106C->LoadSty("data\\fstyle.sty");
+    gTextureCache_15D8 = new TextureCache();
+    gTextureCache_15D8->LoadStyleTextures();
+    SetColourDepthAndConvertBanks();
+    gFrontend->SetFontTypes();
+}
+
 // The frontend copies its texts into its pages: set them up again, keeping the selected options.
 void RefreshFrontend()
 {
@@ -1161,9 +1572,10 @@ const wchar_t* Translate(const wchar_t* pEnglish)
         sCacheLang = gText_0x14->mLangCode;
         for (s32 i = 0; i < kNumTranslations; i++)
         {
-            const wchar_t* pText = kTranslations[i].mText[lang];
+            const wchar_t* pText = lang < 4 ? kTranslations[i].mText[lang] : RussianFor(kTranslations[i].mEnglish);
             wcsncpy(sCache[i], pText ? pText : kTranslations[i].mEnglish, 95);
             sCache[i][95] = 0;
+            ToCodePage1251(sCache[i]);
             gText_0x14->RemapExtendedChars(sCache[i]);
         }
     }
@@ -1380,6 +1792,8 @@ const wchar_t* Help(Id id)
 {
     switch (id)
     {
+        case kLanguage:
+            return port_GameRunning() && LanguageInstalled('r') ? L"RUSSIAN IS TURNED ON AND OFF IN THE MAIN MENU" : NULL;
         case kAutosave:
             return L"AFTER EACH JOB OR FRENZY, AND WITH SAVE AND QUIT";
         case kRetry:
@@ -1508,8 +1922,31 @@ bool LanguageInstalled(char code)
             fclose(pFile);
         }
         installed = pFile ? 'y' : 'n';
+        // Russian also needs Buka's styles, whose fonts have its letters: in data\ru\, or copied over the English ones.
+        if (code == 'r' && installed == 'y' && !HasRussianFonts(RussianStylePath("data\\fstyle.sty")))
+        {
+            installed = 'n';
+        }
     }
     return installed == 'y';
+}
+
+const char* StylePath(const char* pPath)
+{
+    return gText_0x14 && gText_0x14->mLangCode == 'r' ? RussianStylePath(pPath) : pPath;
+}
+
+s16 TitleFont()
+{
+    const gtx_0x106C* pGtx = gGtx_0x106C;
+    if (!gText_0x14 || gText_0x14->mLangCode != 'r' || !pGtx || !pGtx->mFontBase || gFrontendFont6 + 1 >= pGtx->mFontBase->mFontCount)
+    {
+        return gFrontendFont6;
+    }
+    // Buka's fstyle.sty as it comes has only the Western glyphs in that font (the game doesn't use it): the white one, of the
+    // same shapes, then.
+    const u16* pBase = pGtx->mFontBase->mBase;
+    return pBase[gFrontendFont6 + 1] - pBase[gFrontendFont6] >= kRussianGlyphs ? gFrontendFont6 : gFrontendFont7;
 }
 bool Headlights()
 {
@@ -1683,7 +2120,13 @@ void Value(Id id, wchar_t* pOut)
             wcscpy(pOut, Translate(kTextSpeeds[Clamp(gRegistry.Get_Option_Int("text_speed", 3), 1, 5) - 1]));
             break;
         case kLanguage:
+            // РУССКИЙ only shows in Russian, whose fonts have its letters.
             wcscpy(pOut, kLanguages[LanguageIndex()].mName);
+            ToCodePage1251(pOut);
+            if (gText_0x14)
+            {
+                gText_0x14->RemapExtendedChars(pOut);
+            }
             break;
         case kFullScreen:
             wcscpy(pOut, Translate(gRegistry.Get_Screen_Setting("start_mode", 1) ? L"ON" : L"OFF"));
@@ -1695,7 +2138,7 @@ void Value(Id id, wchar_t* pOut)
             wcscpy(pOut, Translate(kLightings[Clamp(Screen(id), 0, kNumLightings - 1)]));
             break;
         case kDayLength:
-            swprintf(pOut, L"%d MIN", DayLength());
+            swprintf(pOut, Translate(L"%d MIN"), DayLength());
             break;
         case kStartTime:
             swprintf(pOut, L"%d:00", StartTime());
@@ -1874,16 +2317,23 @@ void Change(Id id, s32 delta)
         }
         case kLanguage:
         {
+            // A game's styles keep the fonts they were loaded with, and only Russian's have its letters: in a game, to and from
+            // Russian is left to the main menu (Help says so).
+            const bool wasRussian = gText_0x14 && gText_0x14->mLangCode == 'r';
             s32 index = LanguageIndex();
             do
             {
                 index = Wrap(index + delta, kNumLanguages);
-            } while (!LanguageInstalled(kLanguages[index].mCode));
+            } while (!LanguageInstalled(kLanguages[index].mCode) || (inGame && (kLanguages[index].mCode == 'r') != wasRussian));
             const char code[2] = {kLanguages[index].mCode, 0};
             SetOption("language", REG_SZ, code, sizeof(code));
             delete gText_0x14;
             gText_0x14 = new TextTable();
             gText_0x14->Load();
+            if (!inGame && gFrontend && (gText_0x14->mLangCode == 'r') != wasRussian)
+            {
+                ReloadFrontendStyle();
+            }
             if (inGame)
             {
                 RefreshZoneName();

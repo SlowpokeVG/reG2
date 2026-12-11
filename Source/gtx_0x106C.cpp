@@ -11,6 +11,9 @@
 #include <string.h>
 #include <windows.h>
 #include "enums.hpp"
+#if defined(GTA2_PORT)
+#include "../port/src/settings.hpp"
+#endif
 
 // Forward declarations: the functions below are in address order
 void __stdcall ClearPixelsOfColourInRow(u8* pData, s32 width, u8 clear_target);
@@ -987,6 +990,10 @@ void gtx_0x106C::SetDataPtrs()
 MATCH_FUNC(0x5AB750)
 void gtx_0x106C::LoadSty(const char_type* pStyFileName)
 {
+#if defined(GTA2_PORT)
+    // Port: in Russian, Buka's styles, whose fonts have its letters (data\ru\).
+    pStyFileName = PortSettings::StylePath(pStyFileName);
+#endif
     File::Global_Open(pStyFileName);
 
     file_header styHeader;
