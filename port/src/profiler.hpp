@@ -45,6 +45,9 @@ enum Zone
     kQuads, // the renderer's side of a sprite or a picture (gbh_DrawQuad)
     kLamps,
     kFire,
+    kShotFlashes, // the shots' flashes (shot_flash.cpp), drawn with the fire's layers
+    kSmokeUpdate, // the fire's smoke and embers moved, born and dying, their corners and light (fire_smoke.cpp's Update)
+    kSmokeDraw, // their draws: the renderer's side, each corner lit on the CPU
     kHaze,
     kHud,
     kMinimap, // the port's minimap on the HUD (PortMinimap::Draw)
@@ -63,6 +66,8 @@ enum Counter
     kBlocksFilled, // those with a block
     kMasksBuilt, // a car's damage or lights mask built again, its texture uploaded again
     kTexturesFreed, // textures freed with the renderer's texture memory low (gbh_api's EvictTextures)
+    kMovedConverted, // a moved texture's pixels converted for a new place (gbh_api's MOVED TEXTURES: the HUD's rolling digits)
+    kMovedReused, // its texture for a place converted before taken instead
     kLights, // the lights handed to the renderer
     kLitDraws, // the tiles and quads lit by them on the CPU
     kLightGrids, // the lights binned by the map's cells (NearLights' grid), built again when the list changed

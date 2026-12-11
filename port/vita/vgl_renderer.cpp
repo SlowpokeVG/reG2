@@ -2349,13 +2349,66 @@ void VGLRenderer::CountForecast(const RTexture* pTex, u32 state)
 // PROFILER: the pixels of the target a batch's triangles cover, in the game's frame scaled to the target.
 unsigned long long VGLRenderer::CoveredPixels(const BatchVertex* pVerts, s32 count) const
 {
+    // Each triangle's part on the screen (the logical one, scaled to the target), as the GPU fills it: what is drawn out
+    // of the view (the lamps round it) fills nothing
+    const f32 w = (f32)mLogicalW, h = (f32)mLogicalH;
     f32 twice = 0.0f;
     for (s32 i = 0; i + 2 < count; i += 3)
     {
         const BatchVertex& a = pVerts[i];
         const BatchVertex& b = pVerts[i + 1];
         const BatchVertex& c = pVerts[i + 2];
-        twice += fabsf((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y));
+        const f32 lowX = fminf(a.x, fminf(b.x, c.x)), highX = fmaxf(a.x, fmaxf(b.x, c.x));
+        const f32 lowY = fminf(a.y, fminf(b.y, c.y)), highY = fmaxf(a.y, fmaxf(b.y, c.y));
+        if (highX <= 0.0f || highY <= 0.0f || lowX >= w || lowY >= h)
+        {
+            continue;
+        }
+        if (lowX >= 0.0f && lowY >= 0.0f && highX <= w && highY <= h)
+        {
+            twice += fabsf((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y));
+            continue;
+        }
+        // Clipped by the screen's four edges in turn
+        f32 poly[2][16][2];
+        s32 n = 3, src = 0;
+        poly[0][0][0] = a.x, poly[0][0][1] = a.y;
+        poly[0][1][0] = b.x, poly[0][1][1] = b.y;
+        poly[0][2][0] = c.x, poly[0][2][1] = c.y;
+        for (s32 edge = 0; edge < 4 && n > 0; edge++)
+        {
+            const s32 axis = edge & 1;
+            const f32 limit = edge < 2 ? 0.0f : (axis ? h : w);
+            const f32 sign = edge < 2 ? 1.0f : -1.0f; // inside: (p - limit) * sign >= 0
+            s32 m = 0;
+            for (s32 k = 0; k < n; k++)
+            {
+                const f32* p = poly[src][k];
+                const f32* q = poly[src][(k + 1) % n];
+                const f32 dp = (p[axis] - limit) * sign, dq = (q[axis] - limit) * sign;
+                if (dp >= 0.0f)
+                {
+                    poly[src ^ 1][m][0] = p[0], poly[src ^ 1][m][1] = p[1], m++;
+                }
+                if ((dp >= 0.0f) != (dq >= 0.0f))
+                {
+                    const f32 t = dp / (dp - dq);
+                    poly[src ^ 1][m][0] = p[0] + t * (q[0] - p[0]);
+                    poly[src ^ 1][m][1] = p[1] + t * (q[1] - p[1]);
+                    m++;
+                }
+            }
+            n = m;
+            src ^= 1;
+        }
+        f32 area = 0.0f;
+        for (s32 k = 0; k < n; k++)
+        {
+            const f32* p = poly[src][k];
+            const f32* q = poly[src][(k + 1) % n];
+            area += p[0] * q[1] - q[0] * p[1];
+        }
+        twice += fabsf(area);
     }
     const f32 scale = mLogicalW > 0 && mLogicalH > 0 ? (f32)mTargetW * mTargetH / ((f32)mLogicalW * mLogicalH) : 1.0f;
     return (unsigned long long)(twice * 0.5f * scale);

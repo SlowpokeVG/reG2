@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unordered_map>
 #include <vector>
 
 namespace
@@ -66,6 +67,10 @@ struct TexData
     std::vector<u32> mPixels;
     u32 mUsed;   // gTexFrame of its last draw
     s32 mListed; // its place in gUploaded, -1 when not in it
+    // MOVED TEXTURES: the pixels of each variant's last conversion; once moved its textures are gMoved's
+    const u8* mConverted[2];
+    bool mMoved;
+    u32 mMovedGen;
 };
 
 struct ImageEntry
@@ -234,8 +239,167 @@ STexture* NewTexture(s32 width, s32 height, u8* pData)
     pData2->mEpoch = gTextureEpoch;
     pData2->mUsed = 0;
     pData2->mListed = -1;
+    pData2->mConverted[kOpaque] = pData2->mConverted[kAlpha] = 0;
+    pData2->mMoved = false;
+    pData2->mMovedGen = 0;
     pTexture->field_1C_ptr = pData2;
     return pTexture;
+}
+
+void Unlist(TexData* pData);
+
+// The texture's pixels in its palette's colours, uploaded into pTex. False with no pixels or palette yet.
+bool Convert(STexture* pTexture, TexData* pData, RTexture* pTex, int variant)
+{
+    const s32 w = pTexture->field_E_width;
+    const s32 h = pTexture->field_10_height;
+    if (pData->mImage)
+    {
+        gRenderer->UploadTexture(pTex, w, h, &pData->mPixels[0], RMIP_NONE);
+        return true;
+    }
+    if (!pTexture->field_14_original_pixel_data_ptr || !pTexture->field_18_pPaltData || w <= 0 || h <= 0)
+    {
+        return false;
+    }
+    const u32* pal = ((const PalEntry*)pTexture->field_18_pPaltData)->mRgba[variant];
+    const s32 slot = SlotSize(w, h);
+    gConvertBuffer.assign((size_t)slot * slot, 0);
+    for (s32 y = 0; y < h; y++)
+    {
+        // Sprite and tile pages are 256 pixels wide.
+        const u8* src = pTexture->field_14_original_pixel_data_ptr + (size_t)y * 256;
+        u32* dst = &gConvertBuffer[(size_t)y * slot];
+        for (s32 x = 0; x < w; x++)
+        {
+            dst[x] = pal[src[x]];
+        }
+        if (w < slot)
+        {
+            dst[w] = dst[w - 1];
+        }
+    }
+    if (h < slot)
+    {
+        memcpy(&gConvertBuffer[(size_t)h * slot], &gConvertBuffer[(size_t)(h - 1) * slot], (size_t)slot * 4);
+    }
+    gRenderer->SetGameTexture(true);
+    gRenderer->UploadTexture(pTex, slot, slot, &gConvertBuffer[0], variant == kAlpha ? RMIP_ALPHA : RMIP_OPAQUE);
+    gRenderer->SetGameTexture(false);
+    return true;
+}
+
+// MOVED TEXTURES: the HUD's rolling counters (the score, the clock) point their digits' textures at another row of the
+// digits' strip at each step of a roll (TextureCache::GetDigitTexture), and a zoomed sprite points the shared texture at
+// its pixels (SetSharedTextureData): each step was a conversion and an upload, with its mip levels, and on the Vita
+// vitaGL copies a texture the frames in flight draw to new memory before writing it (1.3's log: 1 to 1.5 uploads a frame
+// with the score rolling under x8 people, 0.6 to 1 ms a frame). A texture once pointed at other pixels than at its last
+// conversion is converted once for each place, size, palette and variant, into a texture kept here and shared by every
+// texture pointed there. The digits' strips and the sprites' pages never change: the textures whose pixels change where
+// they are (a car's damage, the Kanji glyphs) never move. All given up (gMovedRetired, freed at the scene's end, the
+// draws queued done with them) when the textures are converted again (gTextureEpoch), a palette is freed (its address
+// another's next) or there are more than kMovedMax.
+struct MovedKey
+{
+    const u8* mPixels;
+    const void* mPal;
+    s32 mW, mH, mVariant;
+    bool operator==(const MovedKey& o) const
+    {
+        return mPixels == o.mPixels && mPal == o.mPal && mW == o.mW && mH == o.mH && mVariant == o.mVariant;
+    }
+};
+
+struct MovedKeyHash
+{
+    size_t operator()(const MovedKey& k) const
+    {
+        size_t h = (size_t)(uintptr_t)k.mPixels * 0x9E3779B1u;
+        h ^= (size_t)(uintptr_t)k.mPal + 0x7F4A7C15u + (h << 6) + (h >> 2);
+        h ^= (size_t)(k.mW | k.mH << 10 | k.mVariant << 20) + (h << 6) + (h >> 2);
+        return h;
+    }
+};
+
+const size_t kMovedMax = 512;
+std::unordered_map<MovedKey, RTexture*, MovedKeyHash> gMoved;
+std::vector<RTexture*> gMovedRetired;
+u32 gMovedGen = 1; // bumped when gMoved is given up: a moved texture's own pointers to it gone with it
+u32 gMovedEpoch;
+
+MovedKey KeyOf(const STexture* pTexture, int variant)
+{
+    return {pTexture->field_14_original_pixel_data_ptr, pTexture->field_18_pPaltData, pTexture->field_E_width,
+            pTexture->field_10_height, variant};
+}
+
+void RetireMoved()
+{
+    for (const auto& e : gMoved)
+    {
+        gMovedRetired.push_back(e.second);
+    }
+    gMoved.clear();
+    gMovedGen++;
+}
+
+// A moved texture's texture for the variant now, 0 when not converted yet (or given up)
+RTexture* MovedFound(const STexture* pTexture, const TexData* pData, int variant)
+{
+    if (gMovedEpoch != gTextureEpoch)
+    {
+        return 0;
+    }
+    if (pData->mMovedGen == gMovedGen && pData->mTex[variant] && !pData->mDirty[variant])
+    {
+        return pData->mTex[variant];
+    }
+    const auto it = gMoved.find(KeyOf(pTexture, variant));
+    return it == gMoved.end() ? 0 : it->second;
+}
+
+RTexture* ResolveMoved(STexture* pTexture, TexData* pData, int variant)
+{
+    if (gMovedEpoch != gTextureEpoch)
+    {
+        RetireMoved();
+        gMovedEpoch = gTextureEpoch;
+    }
+    if (pData->mMovedGen != gMovedGen)
+    {
+        pData->mTex[kOpaque] = pData->mTex[kAlpha] = 0;
+        pData->mDirty[kOpaque] = pData->mDirty[kAlpha] = true;
+        pData->mMovedGen = gMovedGen;
+    }
+    RTexture* pTex = pData->mTex[variant];
+    if (!pTex || pData->mDirty[variant])
+    {
+        const MovedKey key = KeyOf(pTexture, variant);
+        if (!key.mPixels || !key.mPal || key.mW <= 0 || key.mH <= 0)
+        {
+            return 0;
+        }
+        RTexture*& found = gMoved[key];
+        if (!found)
+        {
+            found = gRenderer->CreateTexture();
+            Convert(pTexture, pData, found, variant);
+            PortProfile::Count(PortProfile::kMovedConverted);
+        }
+        else
+        {
+            PortProfile::Count(PortProfile::kMovedReused);
+        }
+        pTex = found;
+        pData->mTex[variant] = pTex;
+        pData->mDirty[variant] = false;
+    }
+    // Its texels given up by the renderer (the Vita's sprite atlas full): converted again
+    if (gRenderer->TextureLost(pTex))
+    {
+        Convert(pTexture, pData, pTex, variant);
+    }
+    return pTex;
 }
 
 // Converts on first use: the game registers textures whose pixels are only valid later (or never).
@@ -251,6 +415,10 @@ RTexture* Resolve(STexture* pTexture, int variant)
         variant = kOpaque;
     }
     pData->mUsed = gTexFrame;
+    if (pData->mMoved)
+    {
+        return ResolveMoved(pTexture, pData, variant);
+    }
     if (!pData->mTex[variant])
     {
         pData->mTex[variant] = gRenderer->CreateTexture();
@@ -273,43 +441,28 @@ RTexture* Resolve(STexture* pTexture, int variant)
     }
     if (pData->mDirty[variant])
     {
-        const s32 w = pTexture->field_E_width;
-        const s32 h = pTexture->field_10_height;
-        if (pData->mImage)
+        const u8* pixels = pTexture->field_14_original_pixel_data_ptr;
+        // Pointed at other pixels since its last conversion: MOVED TEXTURES, its own textures given up
+        if (!pData->mImage && pixels && pData->mConverted[variant] && pData->mConverted[variant] != pixels)
         {
-            gRenderer->UploadTexture(pData->mTex[variant], w, h, &pData->mPixels[0], RMIP_NONE);
-        }
-        else if (pTexture->field_14_original_pixel_data_ptr && pTexture->field_18_pPaltData && w > 0 && h > 0)
-        {
-            const u32* pal = ((const PalEntry*)pTexture->field_18_pPaltData)->mRgba[variant];
-            const s32 slot = SlotSize(w, h);
-            gConvertBuffer.assign((size_t)slot * slot, 0);
-            for (s32 y = 0; y < h; y++)
+            for (int v = 0; v < 2; v++)
             {
-                // Sprite and tile pages are 256 pixels wide.
-                const u8* src = pTexture->field_14_original_pixel_data_ptr + (size_t)y * 256;
-                u32* dst = &gConvertBuffer[(size_t)y * slot];
-                for (s32 x = 0; x < w; x++)
+                if (pData->mTex[v])
                 {
-                    dst[x] = pal[src[x]];
-                }
-                if (w < slot)
-                {
-                    dst[w] = dst[w - 1];
+                    gMovedRetired.push_back(pData->mTex[v]);
+                    pData->mTex[v] = 0;
                 }
             }
-            if (h < slot)
-            {
-                memcpy(&gConvertBuffer[(size_t)h * slot], &gConvertBuffer[(size_t)(h - 1) * slot], (size_t)slot * 4);
-            }
-            gRenderer->SetGameTexture(true);
-            gRenderer->UploadTexture(pData->mTex[variant], slot, slot, &gConvertBuffer[0], variant == kAlpha ? RMIP_ALPHA : RMIP_OPAQUE);
-            gRenderer->SetGameTexture(false);
+            Unlist(pData);
+            pData->mMoved = true;
+            pData->mMovedGen = 0;
+            return ResolveMoved(pTexture, pData, variant);
         }
-        else
+        if (!Convert(pTexture, pData, pData->mTex[variant], variant))
         {
             return 0;
         }
+        pData->mConverted[variant] = pixels;
         pData->mDirty[variant] = false;
     }
     return pData->mTex[variant];
@@ -336,6 +489,19 @@ const u32 kEvictAge = 600;
 void EvictTextures()
 {
     gTexFrame++;
+    // MOVED TEXTURES given up, the scene's draws done with them
+    if (gRenderer)
+    {
+        for (size_t i = 0; i < gMovedRetired.size(); i++)
+        {
+            gRenderer->FreeTexture(gMovedRetired[i]);
+        }
+        gMovedRetired.clear();
+        if (gMoved.size() > kMovedMax)
+        {
+            RetireMoved();
+        }
+    }
     if ((gTexFrame & 63) || !gRenderer || !gRenderer->TextureMemoryLow())
     {
         return;
@@ -1475,6 +1641,11 @@ bool WouldUpload(STexture* pTexture, s32 variant)
     {
         variant = kOpaque;
     }
+    if (pData->mMoved)
+    {
+        const RTexture* pFound = MovedFound(pTexture, pData, variant);
+        return !pFound || gRenderer->TextureLost(pFound);
+    }
     return !pData->mTex[variant] || pData->mEpoch != gTextureEpoch || pData->mDirty[variant] || gRenderer->TextureLost(pData->mTex[variant]);
 }
 
@@ -1966,6 +2137,11 @@ GBH_EXPORT u32 GTA2_CC gbh_RegisterPalette(s32 palId, u32* pData)
 
 GBH_EXPORT void GTA2_CC gbh_FreePalette(s32 palId)
 {
+    // MOVED TEXTURES keyed by its address, another palette's next
+    if (!gMoved.empty() && palId >= 0 && palId < 16384 && gPals[palId])
+    {
+        RetireMoved();
+    }
     if (palId >= 0 && palId < 16384)
     {
         delete gPals[palId];
@@ -2034,7 +2210,8 @@ GBH_EXPORT void GTA2_CC gbh_FreeTexture(STexture* pTexture)
     {
         for (int v = 0; v < 2; v++)
         {
-            if (gRenderer && pData->mTex[v])
+            // A moved texture's are MOVED TEXTURES' own
+            if (gRenderer && pData->mTex[v] && !pData->mMoved)
             {
                 gRenderer->FreeTexture(pData->mTex[v]);
             }
@@ -2467,6 +2644,11 @@ const f32 kLampSide = 1.1f;
 const f32 kLampBrightness = 110.0f / 255.0f;
 RTexture* gLampTexture;
 IRenderer* gLampTextureOwner;
+// The pool drawn as the octagon round the texture's lit texels (and the one each side that filtering reaches), not its
+// whole quad: its edges the lines of 8 directions, 45 degrees apart, touching them. A quarter less to fill, the same
+// pixels lit (1.3's log: the pools up to 2 million pixels a frame of the frame's 4.9 at night with x8 people).
+const s32 kLampHullSides = 8;
+f32 gLampHull[kLampHullSides][2];
 
 void MakeLampTexture()
 {
@@ -2488,6 +2670,49 @@ void MakeLampTexture()
         }
     }
     gRenderer->UploadTexture(gLampTexture, kLampTexSize, kLampTexSize, &pixels[0], RMIP_NONE);
+    // Each direction's farthest corner of a lit texel grown by one, in UVs: its edge's line
+    f32 reach[kLampHullSides];
+    f32 dir[kLampHullSides][2];
+    for (s32 k = 0; k < kLampHullSides; k++)
+    {
+        const f32 a = 6.2831853f * k / kLampHullSides;
+        dir[k][0] = cosf(a);
+        dir[k][1] = sinf(a);
+        reach[k] = -1e9f;
+    }
+    for (s32 y = 0; y < kLampTexSize; y++)
+    {
+        for (s32 x = 0; x < kLampTexSize; x++)
+        {
+            if (!(pixels[(size_t)y * kLampTexSize + x] & 0xFF))
+            {
+                continue;
+            }
+            for (s32 cy = y - 1; cy <= y + 2; cy += 3)
+            {
+                for (s32 cx = x - 1; cx <= x + 2; cx += 3)
+                {
+                    const f32 u = (f32)(cx < 0 ? 0 : (cx > kLampTexSize ? kLampTexSize : cx)) / kLampTexSize;
+                    const f32 v = (f32)(cy < 0 ? 0 : (cy > kLampTexSize ? kLampTexSize : cy)) / kLampTexSize;
+                    for (s32 k = 0; k < kLampHullSides; k++)
+                    {
+                        const f32 d = u * dir[k][0] + v * dir[k][1];
+                        reach[k] = d > reach[k] ? d : reach[k];
+                    }
+                }
+            }
+        }
+    }
+    // The corners: each two neighbouring lines' meeting, on the quad's edges or inside
+    for (s32 k = 0; k < kLampHullSides; k++)
+    {
+        const s32 n = (k + 1) % kLampHullSides;
+        const f32 det = dir[k][0] * dir[n][1] - dir[k][1] * dir[n][0];
+        f32 u = (reach[k] * dir[n][1] - reach[n] * dir[k][1]) / det;
+        f32 v = (dir[k][0] * reach[n] - dir[n][0] * reach[k]) / det;
+        gLampHull[k][0] = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u);
+        gLampHull[k][1] = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+    }
 }
 } // namespace
 
@@ -2531,23 +2756,39 @@ void port_DrawLampPool(const f32* pXyw, f32 r, f32 g, f32 b)
         s = s > 1.0f ? 1.0f : s;
         rgba |= (u32)(s * 255.0f + 0.5f) << (8 * c);
     }
-    static const f32 kUv[4][2] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}};
-    static const s32 kOrder[6] = {0, 1, 2, 0, 2, 3};
-    RVertex tris[12];
-    for (s32 i = 0; i < 6 * passes; i++)
+    // A hull corner's place: the quad's corners' (behind left 0, ahead left 1, ahead right 2, behind right 3) at its UVs,
+    // x, y and 1 / depth each a sum of theirs (the quad a parallelogram, all of it at its lamp's depth)
+    RVertex hull[kLampHullSides];
+    for (s32 k = 0; k < kLampHullSides; k++)
     {
-        const s32 k = kOrder[i % 6];
-        RVertex& v = tris[i];
-        memset(&v, 0, sizeof(v));
-        v.x = pXyw[k * 3];
-        v.y = pXyw[k * 3 + 1];
-        v.rhw = pXyw[k * 3 + 2];
-        v.rgba = rgba;
-        v.u = kUv[k][0];
-        v.v = kUv[k][1];
+        const f32 u = gLampHull[k][0], v = gLampHull[k][1];
+        RVertex& h = hull[k];
+        memset(&h, 0, sizeof(h));
+        f32 pOut3[3];
+        for (s32 c = 0; c < 3; c++)
+        {
+            pOut3[c] = pXyw[c] + u * (pXyw[3 + c] - pXyw[c]) + v * (pXyw[9 + c] - pXyw[c]);
+        }
+        h.x = pOut3[0];
+        h.y = pOut3[1];
+        h.rhw = pOut3[2];
+        h.rgba = rgba;
+        h.u = u;
+        h.v = v;
+    }
+    const s32 fan = (kLampHullSides - 2) * 3;
+    RVertex tris[(kLampHullSides - 2) * 3 * 2];
+    for (s32 i = 0; i < fan; i++)
+    {
+        const s32 t = i / 3, j = i % 3;
+        tris[i] = hull[j == 0 ? 0 : t + j];
+    }
+    if (passes == 2)
+    {
+        memcpy(&tris[fan], &tris[0], sizeof(RVertex) * fan);
     }
     gRenderer->SetDrawKind(PortProfile::kDrawLamp);
-    gRenderer->DrawTriangles(tris, 6 * passes, gLampTexture, RS_BLEND_LIGHT | RS_FILTER_LINEAR);
+    gRenderer->DrawTriangles(tris, fan * passes, gLampTexture, RS_BLEND_LIGHT | RS_FILTER_LINEAR);
     gRenderer->SetDrawKind(PortProfile::kDrawOther);
 }
 

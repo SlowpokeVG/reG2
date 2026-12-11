@@ -129,10 +129,15 @@ struct Lamp
 const s32 kMaxLamps = 128;
 Lamp sLamps[kMaxLamps];
 s32 sNumLamps;
+// A pool reaches 1.7 blocks from its lamp (port_LampPoolCorners: 1.2 ahead, 1.1 either side): lamps further out of the
+// map's view than this are none of the frame's, where the lights' 6 blocks took every car's round it (and the slots of
+// those in view, kMaxLamps of them with x8 traffic).
+const f32 kLampMargin = 2.0f;
+f32 sLampMinX, sLampMinY, sLampMaxX, sLampMaxY;
 
 void AddLamp(const Sprite* pSprite, f32 x, f32 y, f32 z, f32 range, s32 intensity, u32 colour, f32 dx, f32 dy)
 {
-    if (sNumLamps >= kMaxLamps || x < sMinX || x > sMaxX || y < sMinY || y > sMaxY)
+    if (sNumLamps >= kMaxLamps || x < sLampMinX || x > sLampMaxX || y < sLampMinY || y > sLampMaxY)
     {
         return;
     }
@@ -364,6 +369,10 @@ void Submit(s32 min_x, s32 min_y, s32 max_x, s32 max_y)
         return;
     }
     sMinX = min_x - 6.0f, sMinY = min_y - 6.0f, sMaxX = max_x + 6.0f, sMaxY = max_y + 6.0f;
+#if defined(__vita__)
+    sLampMinX = min_x - kLampMargin, sLampMinY = min_y - kLampMargin;
+    sLampMaxX = max_x + kLampMargin, sLampMaxY = max_y + kLampMargin;
+#endif
     for (Car* pCar = headlights && gCar_BC_Pool ? gCar_BC_Pool->GetFirstCar_420E50() : NULL; pCar; pCar = pCar->mpNext)
     {
         CarLights(pCar);
@@ -462,11 +471,21 @@ void DrawLamps(s32 layer)
             f32 corners[8];
             port_LampPoolCorners(lamp.mX, lamp.mY, lamp.mDx, lamp.mDy, lamp.mRange, corners);
             f32 xyw[12];
+            f32 lowX = 1e9f, highX = -1e9f, lowY = 1e9f, highY = -1e9f;
             for (s32 k = 0; k < 4; k++)
             {
                 xyw[k * 3] = scale * (corners[k * 2] - camX) / depth + centreX;
                 xyw[k * 3 + 1] = scale * (corners[k * 2 + 1] - camY) / depth + centreY;
                 xyw[k * 3 + 2] = 1.0f / depth;
+                lowX = xyw[k * 3] < lowX ? xyw[k * 3] : lowX;
+                highX = xyw[k * 3] > highX ? xyw[k * 3] : highX;
+                lowY = xyw[k * 3 + 1] < lowY ? xyw[k * 3 + 1] : lowY;
+                highY = xyw[k * 3 + 1] > highY ? xyw[k * 3 + 1] : highY;
+            }
+            // None of it on the screen (the view's centre its middle)
+            if (highX < -8.0f || highY < -8.0f || lowX > 2.0f * centreX + 8.0f || lowY > 2.0f * centreY + 8.0f)
+            {
+                continue;
             }
             port_DrawLampPool(xyw, lamp.mR, lamp.mG, lamp.mB);
         }

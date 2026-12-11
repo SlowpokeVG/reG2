@@ -75,16 +75,30 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   step, then 49 of 120, then 68 of 135. The grid looks at 0.9 sprites a query.
   For the GPU, which has no clock of its own here: a line counts the frames past 17.5 ms, and of them those whose own
   work was 15 ms or less, held in the flip by the GPU or the screen (`kLateNs`, `kHeldNs`); another the pixels a frame
-  the draws cover by kind (the batch's triangles, `CoveredPixels`, overdraw counted each time, off-screen parts too; the
+  the draws cover by kind (the batch's triangles clipped to the screen, `CoveredPixels`, overdraw counted each time; the
   lamp pools and FIRE EFFECTS' smoke are kinds of their own) and the bloom's passes with the last copy. In 1.3's log the
   enhanced graphics, zoomed in and with the electro gun on a crowd at night, gave 45.6 to 60 fps in a 5 s period, and
   the slowest frames had 5.6 to 9 ms of drawing and 17 to 21 ms in the flip: the classic graphics' slowest frames had
-  none in the flip.
+  none in the flip. The next log (x8 people, the electro gun at night, the pixels not yet clipped to the screen) went
+  from 60 fps at 1.9 million pixels a frame to 34 to 36 fps at 4.1 to 4.9 million, the lamp pools 1.7 to 2 million of
+  them (counted with the parts off the screen), with 14 to 18.6 ms of the main thread's own work a frame. FIRE EFFECTS'
+  part is split into the shots' flashes, the smoke's update and its draws (each corner lit on the CPU).
 - **Uploads.** A texture with mips first has its transparent texels filled from their visible neighbours (`Dilate`),
   which skips the ones with none near (most of a sprite's slot): the cars' sprites with their damage or lights are
   uploaded each time one is made again. The original keeps 48 of them, 16 for sprites taller than 64 texels (the
   cars): with more such cars in view than that, some were made again each frame, ~2 ms an upload, a hundred ms a frame
   zoomed out in a fight. The port keeps 256 (`Source/Pool.hpp`), up to ~8 MB of textures.
+- **Rolling digits.** The HUD's counters (the score, the clock) point a digit's texture at another row of the digits'
+  strip at each step of a roll, and each step was a conversion and an upload with mips; vitaGL copies a texture the
+  frames in flight draw to new memory before writing it: 1 to 1.5 uploads a frame with the score rolling, 0.6 to 1 ms.
+  A texture pointed at other pixels than at its last conversion is converted once per place, size, palette and variant
+  and kept (`MOVED TEXTURES` in `gbh_api.cpp`, at most 512, all given up when the textures are converted again or a
+  palette is freed); PROFILER counts those converted and those taken as converted before. On Linux the clock's and the
+  score's digits are converted 78 times in the first 5 s and none after.
+- **Lamp pools.** A pool is drawn as the octagon round its texture's lit texels and the ones filtering reaches (8 lines
+  45 degrees apart touching them, `MakeLampTexture`): 75.6% of its quad, no lit pixel left out. Lamps are kept within 2
+  blocks of the map's view (a pool reaches 1.7 from its lamp), not the lights' 6, and a pool with none of it on the
+  screen is not drawn.
 - **Texture memory.** The game registers every sprite in every remap (~20 thousand) and each is uploaded at its first
   draw: 35 MB after six minutes of a fight zoomed out, and growing. Under 16 MB of vitaGL's video memory left, the
   oldest half of those not drawn for 600 frames are freed every 64 frames and converted again if drawn again

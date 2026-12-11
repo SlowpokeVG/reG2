@@ -795,7 +795,10 @@ void DrawLayer(s32 layer)
     PORT_PROFILE(kFire);
     static bool sEmberTexture;
     static bool sSmoke;
-    PortShotFlash::DrawLayer(layer); // with the same layers, whatever FIRE EFFECTS is set to
+    {
+        PORT_PROFILE(kShotFlashes);
+        PortShotFlash::DrawLayer(layer); // with the same layers, whatever FIRE EFFECTS is set to
+    }
     if (!PortSettings::FireEffects() || !gGame_0x40 || !gGame_0x40->mDrawPlayer || layer < 1 || layer > 7)
     {
         Clear();
@@ -812,10 +815,12 @@ void DrawLayer(s32 layer)
             MakeEmberTexture();
             sEmberTexture = true;
         }
+        PORT_PROFILE(kSmokeUpdate);
         sSmoke = MakeSmokeTexture();
         Update(sSmoke);
     }
 #if defined(GTA2_PORT_SDL)
+    PORT_PROFILE(kSmokeDraw);
     const s32 puffs = sPuffStart[layer + 1] - sPuffStart[layer];
     if (sSmoke && puffs)
     {
