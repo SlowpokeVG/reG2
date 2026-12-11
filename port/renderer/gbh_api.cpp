@@ -2435,6 +2435,7 @@ void port_DrawParticles(s32 slot, s32 width, s32 height, const u32* pRgba, u32 v
         gParticleVersions[slot] = version;
     }
     const u32 flags = FLAG_VERTEX_DIFFUSE | (additive ? FLAG_BLEND_ADD : FLAG_BLEND_ALPHA | FLAG_LIGHTING | FLAG_TINTED);
+    DrawKindScope kind(PortProfile::kDrawSmoke);
     for (s32 q = 0; q < count; q++)
     {
         Vert v[8] = {};
@@ -2545,7 +2546,9 @@ void port_DrawLampPool(const f32* pXyw, f32 r, f32 g, f32 b)
         v.u = kUv[k][0];
         v.v = kUv[k][1];
     }
+    gRenderer->SetDrawKind(PortProfile::kDrawLamp);
     gRenderer->DrawTriangles(tris, 6 * passes, gLampTexture, RS_BLEND_LIGHT | RS_FILTER_LINEAR);
+    gRenderer->SetDrawKind(PortProfile::kDrawOther);
 }
 
 // The world corners of a lamp's pool (port_DrawLampPool) at (x, y), shining along (dx, dy) for range blocks: x, y each,

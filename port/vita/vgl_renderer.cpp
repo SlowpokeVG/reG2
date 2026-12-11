@@ -2346,6 +2346,21 @@ void VGLRenderer::CountForecast(const RTexture* pTex, u32 state)
     }
 }
 
+// PROFILER: the pixels of the target a batch's triangles cover, in the game's frame scaled to the target.
+unsigned long long VGLRenderer::CoveredPixels(const BatchVertex* pVerts, s32 count) const
+{
+    f32 twice = 0.0f;
+    for (s32 i = 0; i + 2 < count; i += 3)
+    {
+        const BatchVertex& a = pVerts[i];
+        const BatchVertex& b = pVerts[i + 1];
+        const BatchVertex& c = pVerts[i + 2];
+        twice += fabsf((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y));
+    }
+    const f32 scale = mLogicalW > 0 && mLogicalH > 0 ? (f32)mTargetW * mTargetH / ((f32)mLogicalW * mLogicalH) : 1.0f;
+    return (unsigned long long)(twice * 0.5f * scale);
+}
+
 void VGLRenderer::Flush()
 {
     const s32 reason = mFlushReason;
@@ -2399,6 +2414,10 @@ void VGLRenderer::Flush()
         glUniform4f(mShadow.mTexSize, (f32)mBatchTex->mWidth, (f32)mBatchTex->mHeight, mBatchTex == &mSprAtlas ? 1.0f : 0.0f, 0.0f);
     }
     const s32 count = mBatchCount;
+    if (PortProfile::gOn)
+    {
+        mStats.pixelsKind[mBatchKind] += CoveredPixels(&mBatch[0], count);
+    }
     SetAttributes(&mBatch[0]);
     glDrawArrays(GL_TRIANGLES, 0, count);
     mDrawCalls++;
@@ -2489,6 +2508,10 @@ void VGLRenderer::FinishFrame()
         return;
     }
     // Each texture as the scene's, its first row at v 0.
+    if (PortProfile::gOn)
+    {
+        mStats.postPixels += 3ull * mBloomW * mBloomH; // down, blur across, blur down
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, mBloomFbo[0]);
     glViewport(0, 0, mBloomW, mBloomH);
     glUseProgram(mDown);
@@ -2544,6 +2567,10 @@ void VGLRenderer::Present(s32 drawableW, s32 drawableH)
     Letterbox(mLogicalW, mLogicalH, drawableW, drawableH, &x, &y, &w, &h);
     glViewport(x, y, w, h);
     const bool exact = (w == mTargetW && h == mTargetH) || (w % mTargetW == 0 && h % mTargetH == 0);
+    if (PortProfile::gOn)
+    {
+        mStats.postPixels += (unsigned long long)w * h;
+    }
     // The target's first row is the frame's top.
     if (mBloomValid && mOptions.mBloom > 0.0f)
     {

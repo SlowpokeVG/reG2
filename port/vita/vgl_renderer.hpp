@@ -159,6 +159,7 @@ class VGLRenderer : public IRenderer
         f32 u, v;
     };
     void SetAttributes(const BatchVertex* pVerts);
+    unsigned long long CoveredPixels(const BatchVertex* pVerts, s32 count) const;
     // What a draw goes into the batch with (KeyOf): the texture and state the batch takes, the state CountForecast takes,
     // a soft shadow's, how its UVs move (mOffU + u * mScale where mMoved) and its colours change (rgba & mColourAnd |
     // mColourOr); a sprite's copy in the SPRITE ATLAS: its region (-1 for none), and whether the draw's UVs go past its

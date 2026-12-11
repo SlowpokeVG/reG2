@@ -73,6 +73,13 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   costs the same at any count (the AI 16 to 20 microseconds, the physics 19 to 23, a grid call 2.3 to 2.5, two a car a
   step), and what grows is how many cars have a physics object, the only ones whose AI and physics run: 21 of 92 a
   step, then 49 of 120, then 68 of 135. The grid looks at 0.9 sprites a query.
+  For the GPU, which has no clock of its own here: a line counts the frames past 17.5 ms, and of them those whose own
+  work was 15 ms or less, held in the flip by the GPU or the screen (`kLateNs`, `kHeldNs`); another the pixels a frame
+  the draws cover by kind (the batch's triangles, `CoveredPixels`, overdraw counted each time, off-screen parts too; the
+  lamp pools and FIRE EFFECTS' smoke are kinds of their own) and the bloom's passes with the last copy. In 1.3's log the
+  enhanced graphics, zoomed in and with the electro gun on a crowd at night, gave 45.6 to 60 fps in a 5 s period, and
+  the slowest frames had 5.6 to 9 ms of drawing and 17 to 21 ms in the flip: the classic graphics' slowest frames had
+  none in the flip.
 - **Uploads.** A texture with mips first has its transparent texels filled from their visible neighbours (`Dilate`),
   which skips the ones with none near (most of a sprite's slot): the cars' sprites with their damage or lights are
   uploaded each time one is made again. The original keeps 48 of them, 16 for sprites taller than 64 texels (the
@@ -230,7 +237,8 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
 - The menus show the Vita's buttons (`port/resources/prompts_atlas.py` draws L, R, SELECT and START from the
   PlayStation's pictures) and only the button bindings, without the PC's keyboard, window, VSYNC, SAFE AREA and 3D
   SOUND settings.
-- No network play: the netcode builds without `GTA2_NET_PLAY`, as on the web.
+- No network play: the netcode builds without `GTA2_NET_PLAY`, as on the web, and the main menu has no MULTIPLAYER line
+  (the original's three options) nor its page; the PEDESTRIANS and TRAFFIC help leaves out the network game.
 
 ## What the Vita needs
 

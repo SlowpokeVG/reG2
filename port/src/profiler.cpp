@@ -95,6 +95,12 @@ unsigned long long sQueueWaitNs;
 unsigned long long sPeriodStart;
 unsigned long long sLastFrame;
 unsigned long long sFrameMax;
+// Frames past a 60th of a second (kLateNs), and of them those whose own work left the flip waiting (kHeldNs or less
+// without it): held by the GPU or the screen, with their time in the flip
+const unsigned long long kLateNs = 17500000;
+const unsigned long long kHeldNs = 15000000;
+u32 sLate, sHeld;
+unsigned long long sHeldFlipNs;
 u32 sFrames;
 u32 sSteps;
 #if defined(__vita__)
@@ -122,6 +128,8 @@ void Reset(unsigned long long now)
     sTilesProbes = 0;
     sPeriodStart = now;
     sFrameMax = 0;
+    sLate = sHeld = 0;
+    sHeldFlipNs = 0;
     sFrames = 0;
     sSteps = 0;
 }
@@ -210,6 +218,11 @@ void Report(unsigned long long now)
         }
         Line(worst.c_str());
     }
+    snprintf(line, sizeof(line),
+             "frames over %.1f ms: %u of %u; of them held in the flip by the GPU or the screen, their own work %.0f ms or less: %u, "
+             "%.1f ms in the flip each",
+             kLateNs / 1e6, sLate, sFrames, kHeldNs / 1e6, sHeld, sHeld ? sHeldFlipNs / 1e6 / sHeld : 0.0);
+    Line(line);
     snprintf(line, sizeof(line),
              "a frame: %.0f sprites drawn, %.0f soft shadows, %.0f tiles of %.0f places looked at (%.0f with a block), %.1f car masks "
              "built; %u textures freed in %.1f s for memory",
@@ -327,11 +340,24 @@ void Report(unsigned long long now)
     d.sprWaiting = stats.sprWaiting;
     sLastStats = stats;
     snprintf(line, sizeof(line),
-             "draw calls a frame %.0f: tiles %.0f, sprites %.0f, shadows %.0f, the HUD's %.0f, other %.0f; %.0f vertices, %.0f textures, "
-             "%.0f blend changes",
+             "draw calls a frame %.0f: tiles %.0f, sprites %.0f, shadows %.0f, the HUD's %.0f, lamps %.0f, smoke %.0f, other %.0f; %.0f vertices, "
+             "%.0f textures, %.0f blend changes",
              d.calls / frames, d.callsKind[kDrawTile] / frames, d.callsKind[kDrawQuad] / frames, d.callsKind[kDrawShadow] / frames,
-             d.callsKind[kDrawHud] / frames, d.callsKind[kDrawOther] / frames, d.verts / frames, d.textures / frames,
-             d.blendSwitches / frames);
+             d.callsKind[kDrawHud] / frames, d.callsKind[kDrawLamp] / frames, d.callsKind[kDrawSmoke] / frames,
+             d.callsKind[kDrawOther] / frames, d.verts / frames, d.textures / frames, d.blendSwitches / frames);
+    Line(line);
+    // What the GPU fills, in thousands of pixels a frame: a screen of the target is about 520 (960 by 544).
+    unsigned long long pixels = d.postPixels;
+    for (int i = 0; i < kDrawKinds; i++)
+    {
+        pixels += d.pixelsKind[i];
+    }
+    snprintf(line, sizeof(line),
+             "pixels filled a frame, thousands: %.0f; tiles %.0f, sprites %.0f, shadows %.0f, the HUD's %.0f, lamps %.0f, smoke %.0f, other %.0f, "
+             "bloom and the last copy %.0f",
+             pixels / 1e3 / frames, d.pixelsKind[kDrawTile] / 1e3 / frames, d.pixelsKind[kDrawQuad] / 1e3 / frames,
+             d.pixelsKind[kDrawShadow] / 1e3 / frames, d.pixelsKind[kDrawHud] / 1e3 / frames, d.pixelsKind[kDrawLamp] / 1e3 / frames,
+             d.pixelsKind[kDrawSmoke] / 1e3 / frames, d.pixelsKind[kDrawOther] / 1e3 / frames, d.postPixels / 1e3 / frames);
     Line(line);
     snprintf(line, sizeof(line), "batches ended by: another texture %.0f, shadow to quad or back %.0f, other state %.0f, full %.0f, upload %.0f, clip and the rest %.0f",
              d.flush[kFlushTexture] / frames, d.flush[kFlushShadow] / frames, d.flush[kFlushState] / frames, d.flush[kFlushFull] / frames,
@@ -549,6 +575,16 @@ void FrameDrawn()
     if (!gOn)
     {
         return;
+    }
+    if (sLastFrame && now - sLastFrame > kLateNs)
+    {
+        const unsigned long long flip = sFrameTotal[kFlip] > 0 ? static_cast<unsigned long long>(sFrameTotal[kFlip]) : 0;
+        sLate++;
+        if (now - sLastFrame - (flip < now - sLastFrame ? flip : now - sLastFrame) <= kHeldNs)
+        {
+            sHeld++;
+            sHeldFlipNs += flip;
+        }
     }
     if (sLastFrame && now - sLastFrame > sFrameMax)
     {

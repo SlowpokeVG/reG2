@@ -83,6 +83,8 @@ enum DrawKind
     kDrawQuad, // the sprites
     kDrawShadow,
     kDrawHud, // the HUD's pictures and text (Hud::DrawGui's quads, port/src/draw_queue.hpp's PortHudScope)
+    kDrawLamp, // the Vita's lamp pools (port_DrawLampPool)
+    kDrawSmoke, // FIRE EFFECTS' smoke and embers (port_DrawParticles)
     kDrawOther,
     kDrawKinds
 };
@@ -108,6 +110,10 @@ struct RenderStats
     unsigned long long textures; // the textures drawn with, each counted once a frame
     unsigned long long uploads;
     unsigned long long callsKind[kDrawKinds];
+    // Pixels of the target each kind's triangles cover, overdraw counted each time and off-screen parts too; the bloom's
+    // passes and the frame's last copy
+    unsigned long long pixelsKind[kDrawKinds];
+    unsigned long long postPixels;
     unsigned long long flush[kFlushReasons];
     // Draw calls had the game's sprites and tiles been in one texture, and with the shadows drawn by the sprites' program
     unsigned long long forecastAtlas;
