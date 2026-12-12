@@ -85,19 +85,19 @@ const Id kGraphicsSettings[] = {kPreset,
 // On the web the page owns full screen, there are no display modes, the frames follow the browser's and
 // there is no OpenAL for 3D sound.
 #if defined(__EMSCRIPTEN__)
-const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea,
+const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kMainMenu, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea,
                                kMinimap, kMinimapSkin, kMinimapOnly};
 #elif defined(__ANDROID__)
 // Android: always full screen at the display's mode, and no OpenAL for 3D sound.
-const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kVsync, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera,
+const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kMainMenu, kVsync, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera,
                                kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin, kMinimapOnly,
                                kTouchGroup, kTouchControls, kTouchSize, kTouchOpacity};
 #elif defined(__vita__)
 // The Vita: always its whole screen at its refresh, which has no overscan to keep clear.
-const Id kDisplaySettings[] = {kScreenGroup, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale,
-                               kMinimap, kMinimapSkin, kMinimapOnly};
+const Id kDisplaySettings[] = {kScreenGroup, kMainMenu, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup,
+                               kHudScale, kMinimap, kMinimapSkin, kMinimapOnly};
 #else
-const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kDisplayMode, kAspectRatio, kVsync, kFrameLimit, kShowFps,
+const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kDisplayMode, kAspectRatio, kMainMenu, kVsync, kFrameLimit, kShowFps,
                                kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin,
                                kMinimapOnly};
 #endif
@@ -135,7 +135,7 @@ const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", 
                                        L"KEEP WEAPONS", L"ENDLESS AMMO", L"DOUBLE DAMAGE", L"INVISIBILITY", L"NO LOSS IF BUSTED",
                                        L"FREE CAR SHOPS", L"OPEN ALL CITIES", L"ONLY ELVISES", L"MUGGERS EVERYWHERE", L"NAKED PEDS",
                                        L"MINI CARS", L"MONEY", L"LIVES", L"MULTIPLIER", L"WANTED LEVEL", L"RESPECT", L"RESPECT",
-                                       L"RESPECT"};
+                                       L"RESPECT", L"MAIN MENU"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN",
                                                                   L"PERFORMANCE", L"PLAYER", L"STREETS", L"KILL FRENZIES", L"RESPECT"};
 
@@ -692,6 +692,10 @@ const Translation kTranslations[] = {
     {L"EVERY NEW PEDESTRIAN IS AN ELVIS", NULL, {L"CHAQUE NOUVEAU PIETON EST UN ELVIS", L"JEDER NEUE PASSANT IST EIN ELVIS", L"OGNI NUOVO PEDONE È UN ELVIS", L"CADA NUEVO PEATÓN ES UN ELVIS"}},
     {L"HALF THE NEW PEDESTRIANS ARE MUGGERS", NULL, {L"LA MOITIE DES NOUVEAUX PIETONS SONT DES VOLEURS", L"DIE HÄLFTE DER NEUEN PASSANTEN SIND RÄUBER", L"METÀ DEI NUOVI PEDONI SONO RAPINATORI", L"LA MITAD DE LOS NUEVOS PEATONES SON ATRACADORES"}},
     {L"NEW PEDESTRIANS WEAR NOTHING", NULL, {L"LES NOUVEAUX PIETONS NE PORTENT RIEN", L"NEUE PASSANTEN TRAGEN NICHTS", L"I NUOVI PEDONI NON INDOSSANO NULLA", L"LOS NUEVOS PEATONES NO LLEVAN NADA"}},
+    {L"MAIN MENU", NULL, {L"MENU PRINCIPAL", L"HAUPTMENÜ", L"MENU PRINCIPALE", L"MENÚ PRINCIPAL"}},
+    {L"NEW", NULL, {L"NOUVEAU", L"NEU", L"NUOVO", L"NUEVO"}},
+    {L"THE MAIN MENU ACROSS THE WHOLE SCREEN, WITH NEW PICTURES", NULL, {L"LE MENU PRINCIPAL SUR TOUT L'ECRAN, AVEC DE NOUVELLES IMAGES", L"DAS HAUPTMENÜ ÜBER DEN GANZEN BILDSCHIRM, MIT NEUEN BILDERN", L"IL MENU PRINCIPALE SU TUTTO LO SCHERMO, CON NUOVE IMMAGINI", L"EL MENÚ PRINCIPAL EN TODA LA PANTALLA, CON IMÁGENES NUEVAS"}},
+    {L"THE MAIN MENU OF 1999, IN 4:3", NULL, {L"LE MENU PRINCIPAL DE 1999, EN 4:3", L"DAS HAUPTMENÜ VON 1999, IN 4:3", L"IL MENU PRINCIPALE DEL 1999, IN 4:3", L"EL MENÚ PRINCIPAL DE 1999, EN 4:3"}},
     {L"NEW CARS ARE HALF THE SIZE", NULL, {L"LES NOUVELLES VOITURES SONT DEUX FOIS PLUS PETITES", L"NEUE AUTOS SIND HALB SO GROSS", L"LE NUOVE AUTO SONO GRANDI LA METÀ", L"LOS NUEVOS COCHES SON LA MITAD DE GRANDES"}},
 };
 const s32 kNumTranslations = sizeof(kTranslations) / sizeof(kTranslations[0]);
@@ -1038,6 +1042,10 @@ const RussianText kRussian[] = {
     {L"HALF THE NEW PEDESTRIANS ARE MUGGERS", L"ПОЛОВИНА НОВЫХ ПЕШЕХОДОВ: ГРАБИТЕЛИ"},
     {L"NEW PEDESTRIANS WEAR NOTHING", L"НОВЫЕ ПЕШЕХОДЫ БЕЗ ОДЕЖДЫ"},
     {L"NEW CARS ARE HALF THE SIZE", L"НОВЫЕ МАШИНЫ ВДВОЕ МЕНЬШЕ"},
+    {L"MAIN MENU", L"ГЛАВНОЕ МЕНЮ"},
+    {L"NEW", L"НОВОЕ"},
+    {L"THE MAIN MENU ACROSS THE WHOLE SCREEN, WITH NEW PICTURES", L"ГЛАВНОЕ МЕНЮ НА ВЕСЬ ЭКРАН, С НОВЫМИ КАРТИНКАМИ"},
+    {L"THE MAIN MENU OF 1999, IN 4:3", L"ГЛАВНОЕ МЕНЮ 1999 ГОДА, В 4:3"},
 };
 const s32 kNumRussian = sizeof(kRussian) / sizeof(kRussian[0]);
 
@@ -1264,6 +1272,8 @@ const char* ScreenName(Id id)
             return "port_naked_peds";
         case kMiniCars:
             return "port_mini_cars";
+        case kMainMenu:
+            return "port_main_menu";
         default:
             return "car_headlights";
     }
@@ -1313,7 +1323,7 @@ s32 ScreenDefault(Id id)
     {
         return 18;
     }
-    if (id == kVibration)
+    if (id == kVibration || id == kMainMenu)
     {
         return 1;
     }
@@ -1889,6 +1899,11 @@ bool ShowFps()
     return Screen(kShowFps) != 0;
 }
 
+bool NewMainMenu()
+{
+    return Screen(kMainMenu) != 0;
+}
+
 bool Autosave()
 {
     return Screen(kAutosave) != 0;
@@ -2051,6 +2066,7 @@ bool Shown(Id id)
     switch (id)
     {
         case kUpdateCheck:
+        case kMainMenu:
             return !port_GameRunning();
         case kOpenCities:
             return !port_GameRunning() && gPlyDat;
@@ -2200,6 +2216,8 @@ const wchar_t* Help(Id id)
         case kMinimapOnly:
             return Screen(id) ? L"THE GAME'S ARROWS HIDDEN: PHONES AND TARGETS ON THE MINIMAP ONLY"
                               : L"THE GAME'S ARROWS AS ALWAYS, WITH THE MINIMAP";
+        case kMainMenu:
+            return Screen(id) ? L"THE MAIN MENU ACROSS THE WHOLE SCREEN, WITH NEW PICTURES" : L"THE MAIN MENU OF 1999, IN 4:3";
         case kMinimapSkin:
             return MinimapSkin() ? L"A PLAIN ROUND RADAR, AS IN GTA3" : L"A POLICE SCANNER IN THE STYLE OF THE HUD";
         case kCarZoom:
@@ -2667,6 +2685,9 @@ void Value(Id id, wchar_t* pOut)
         case kMinimapSkin:
             wcscpy(pOut, Translate(kMinimapSkins[MinimapSkin()]));
             break;
+        case kMainMenu:
+            wcscpy(pOut, Translate(Screen(id) ? L"NEW" : L"ORIGINAL"));
+            break;
         case kTouchControls:
             wcscpy(pOut, Translate(kTouchModes[TouchControls()]));
             break;
@@ -2871,6 +2892,7 @@ void Change(Id id, s32 delta)
         case kGunEffects:
         case kMinimap:
         case kMinimapOnly:
+        case kMainMenu:
         case kGodMode:
         case kAllWeapons:
         case kProfiler:

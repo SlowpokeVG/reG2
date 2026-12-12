@@ -49,6 +49,9 @@ Get `reg2.vpk` from [Releases](../../releases).
 - **CLASSIC or ENHANCED graphics.** CLASSIC is the 1999 look. ENHANCED on the Vita has soft shadows, bloom, fire and
   smoke effects, true colour, trilinear filtering, car headlights and brake lights that light the road, new lighting
   and the day and night cycle. Each one can be switched on its own.
+- **A 16:9 main menu.** The frontend across the whole screen, in new pictures drawn from the original's: the
+  photo at the left, the logo in the middle, the bars out to the edge. DISPLAY, MAIN MENU: ORIGINAL brings back the
+  1999 menu in 4:3.
 - **Vita controls.** Twin stick on foot (aim with the right stick, attack on R or Cross). Driving on the left stick,
   on R and L, or on Cross and Square. Every button can be rebound in OPTIONS, CONTROLS, and the menus show the Vita's
   buttons.

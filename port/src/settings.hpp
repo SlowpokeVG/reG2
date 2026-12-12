@@ -90,6 +90,9 @@ enum Id
     kRespect1,
     kRespect2,
     kRespect3,
+    // DISPLAY's MAIN MENU: the frontend's screens across the whole frame with the port's pictures (frontend_art.cpp), or the
+    // original's 4:3.
+    kMainMenu,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -123,7 +126,7 @@ extern const s32 kNumCheatsSettings;
 extern const Id kMoneySettings[];
 extern const s32 kNumMoneySettings;
 
-// The page lists it: CHECK FOR UPDATES only out of a game, OPEN ALL CITIES only in the main menu, MONEY AND RESPECT's
+// The page lists it: CHECK FOR UPDATES and MAIN MENU only out of a game, OPEN ALL CITIES only in the main menu, MONEY AND RESPECT's
 // only in a game but a replay, a gang's RESPECT for the level's gangs.
 bool Shown(Id id);
 // A gang's RESPECT is named after the gang, as the game's job briefs write it: false for the others.
@@ -201,6 +204,8 @@ bool UpdateCheck();
 
 // SHOW FPS: the frames drawn per second in a corner of the HUD (frame_loop.hpp).
 bool ShowFps();
+// MAIN MENU on NEW: the frontend across the whole frame with the port's pictures (frontend_art.cpp).
+bool NewMainMenu();
 
 // AUTOSAVE: a save after each job and on quitting, beside the church's (autosave.hpp).
 bool Autosave();

@@ -53,6 +53,14 @@ void port_MouseEvent(const SDL_Event& e)
     }
 }
 
+// Taken from the pointer's x: MAIN MENU's NEW frontend draws its pages that much further right (port_SetDrawOffset).
+static float sPointerOffsetX;
+
+void port_SetPointerOffset(float dx)
+{
+    sPointerOffsetX = dx;
+}
+
 void port_MousePos(float* pX, float* pY)
 {
     // The frame is drawn at its aspect ratio, centred in the window (GLRenderer::Present).
@@ -72,7 +80,7 @@ void port_MousePos(float* pX, float* pY)
         const float scaleY = static_cast<float>(windowH) / frameH;
         scale = scaleX < scaleY ? scaleX : scaleY;
     }
-    *pX = (sX - (windowW - frameW * scale) / 2) / scale;
+    *pX = (sX - (windowW - frameW * scale) / 2) / scale - sPointerOffsetX;
     *pY = (sY - (windowH - frameH * scale) / 2) / scale;
 }
 

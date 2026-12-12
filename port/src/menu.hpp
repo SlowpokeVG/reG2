@@ -48,6 +48,8 @@ wchar_t KeyCap(s32 dik);
 
 // On the main page; in game it starts with RESUME and ends with QUIT GAME.
 void Open();
+// In the frontend, on a settings or CONTROLS page: its list starts higher, where the GTA2 logo was.
+bool CoversLogo();
 // After Open in game: RETRY above RESUME, or RESTART while the job or frenzy runs, with the job's title and giver,
 // the checkpoint's money and file time, selected or not.
 void OfferRetry(PortSaves::Checkpoint kind, s32 money, long long time, const PortSaves::JobName& job, bool selected, bool restart);

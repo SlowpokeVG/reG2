@@ -2,6 +2,7 @@
 #include "Draw.hpp"
 #include "Frontend.hpp"
 #include "Function.hpp"
+#include "frontend_art.hpp"
 #include "Globals.hpp"
 #include "InputRecorder_67F8B0.hpp"
 #include "KeyboardLayout.hpp"
@@ -1112,7 +1113,15 @@ bool HidesLogo()
 {
     return !port_GameRunning() && sPage >= kGamePage && sPage <= kControlsPage;
 }
+} // namespace
 
+bool CoversLogo()
+{
+    return HidesLogo();
+}
+
+namespace
+{
 f32 ListTop()
 {
     return port_GameRunning() ? kGameListTop : (HidesLogo() ? kNoLogoListTop : kListTop);
@@ -2060,7 +2069,7 @@ void Draw(f32 scale, f32 left, f32 top, bool panel)
     {
         Rect(layout.mPanelLeft, kGamePanelTop, layout.mPanelRight, hintsY + kGameListTop - kGamePanelTop, 0);
     }
-    if (HidesLogo())
+    if (HidesLogo() && !PortFrontendArt::Active())
     {
         // A pixel wider than the logo: the background's picture is scaled up filtered to a screen bigger than 640x480,
         // which blends the logo's edge into the black around it, and a cover only as big left a line of it showing

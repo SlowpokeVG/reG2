@@ -198,6 +198,15 @@ shadows, the day and night cycle, twin stick controls, AUTOSAVE, RETRY JOBS and 
 keys, the mouse or a pad (Left and Right, or LB and RB, as the hint under it shows); every setting can
 be changed later. `GTA2_WELCOME=1` shows the screen again.
 
+DISPLAY's MAIN MENU (`port_main_menu`, out of a game) is NEW at first: the frontend across the whole screen, its
+pictures in layers. The photo is at the left edge, the GTA2 logo in the middle, DMA's and Rockstar's logos in the
+bottom corners. The red and blue bars are drawn, rounded at the left, out to the right edge. The pages, laid out for
+640 across, sit in the middle (`port_SetDrawOffset`, the pointer with them: `port_SetPointerOffset`). The credits
+and GAME COMPLETE have a picture at each side. The pictures (`port/resources/menu`, about 1 MB) are new ones, drawn
+from the original's and sized for the Vita's 544 lines; `port/tools/menu_art.py` makes them from their sources. They
+are decoded on a thread of their own, each fading in once it is there, and freed when a game starts. ORIGINAL is the
+1999 menu in 4:3, with the game's own pictures.
+
 Russian (РУССКИЙ) is the text of Buka's translation (GTA2: Беспредел), from its files: `data/r.gxt`, and in
 `data/ru/` its styles, whose fonts have the Cyrillic letters (`fstyle.sty`, `bil.sty`, `ste.sty`, `wil.sty`). The
 language shows only with both, and only then are the styles read from `data/ru/`: the other languages keep the
@@ -210,7 +219,7 @@ to or from Russian (the city's style holds the fonts): the main menu does it, an
 
 OPTIONS has six pages: GAME (language, text speed, AUTOSAVE, RETRY JOBS, FRENZY RESPAWN, INFINITE LIVES, blood and BLOOD EFFECTS,
 PEDESTRIANS and TRAFFIC, lighting and the day and night cycle), GRAPHICS (with PERFORMANCE: MULTICORE and PROFILER), DISPLAY
-(full screen, frame rate, zoom, SHOW FPS, HUD), SOUND, CHEATS and CONTROLS.
+(full screen, MAIN MENU, frame rate, zoom, SHOW FPS, HUD), SOUND, CHEATS and CONTROLS.
 On GAME, BLOOD EFFECTS (`port_blood_effects`, on in ENHANCED, under BLOOD; from reG2) adds blood the original design
 document asked for and the game never had. A car that kills a ped at speed keeps a little of its blood where it hit;
 new blood covers the oldest a drop at a time, and a respray or a repair washes it off. Tyres and feet that go through a

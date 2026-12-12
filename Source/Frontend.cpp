@@ -36,6 +36,7 @@
 
 #if defined(GTA2_PORT)
 // Port: the settings menu in place of GTA2 Manager, the saves list and CHOOSE YOUR STYLE.
+#include "../port/src/frontend_art.hpp"
 #include "../port/src/options_menu.hpp"
 #include "../port/src/saves.hpp"
 #include "../port/src/welcome.hpp"
@@ -392,6 +393,9 @@ void __stdcall Frontend::destroy()
 
     if (gFrontend)
     {
+#if defined(GTA2_PORT)
+        PortFrontendArt::Shutdown();
+#endif
         GTA2_DELETE_AND_NULL(gFrontend);
     }
 
@@ -1513,6 +1517,12 @@ void Frontend::DrawCredits()
         }
     }
 
+#if defined(GTA2_PORT)
+    if (PortFrontendArt::DrawCreditsTop())
+    {
+        return;
+    }
+#endif
     if (pgbh_BlitImage(tgaArray[23].mImg, 0, 0, 451, 144, 85, 0) == -10)
     {
         Load_tga(23u);
@@ -3170,8 +3180,18 @@ void Frontend::Render()
 
     pgbh_BeginScene();
 #if defined(GTA2_PORT)
-    // Port: the first start's CHOOSE YOUR STYLE screen, drawn in place of the page while it shows.
-    if (!PortWelcome::Draw())
+    // Port: the first start's CHOOSE YOUR STYLE screen, drawn in place of the page while it shows; MAIN MENU's NEW
+    // layers across the whole frame, the page in its middle, in place of the 4:3 pictures.
+    if (PortWelcome::Draw())
+    {
+    }
+    else if (PortFrontendArt::DrawBackground(this))
+    {
+        PortFrontendArt::BeginPage();
+        DrawCurrentState();
+        PortFrontendArt::EndPage();
+    }
+    else
     {
         DrawBackground();
         DrawCurrentState();
