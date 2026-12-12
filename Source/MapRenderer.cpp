@@ -5,6 +5,7 @@
 // ambient occlusion and FIRE SMOKE.
 #include "../port/src/blood_effects.hpp"
 #include "../port/src/fire_smoke.hpp"
+#include "../port/src/gun_fx.hpp"
 #include "../port/src/frame_loop.hpp"
 #include "../port/src/lights.hpp"
 #include "../port/src/day_night.hpp"
@@ -3712,11 +3713,15 @@ void MapRenderer::Draw()
 #if defined(GTA2_PORT)
             // Port: BLOOD EFFECTS' tyre tracks at this height, drawn with its sprites (SpriteTree::Draw).
             PortBloodEffects::GroundLayer(zLayer);
+            // Port: GUN EFFECTS' casings on the ground, under the sprites at this height.
+            PortGunFx::DrawGround(zLayer);
 #endif
             gSpriteRenderer->Draw(zLayer); // draw all sprites at zLayer
 #if defined(GTA2_PORT)
             // Port: FIRE SMOKE at this height, with the sprites, so that the blocks drawn next hide it as they do them.
             PortFireSmoke::DrawLayer(zLayer);
+            // Port: GUN EFFECTS' smoke and the casings in the air, as the fire's.
+            PortGunFx::DrawLayer(zLayer);
             // Port: the Vita's lamps, on what is drawn so far at this height.
             PortLights::DrawLamps(zLayer);
 #endif
@@ -3890,11 +3895,13 @@ void MapRenderer::Draw()
     }
 #if defined(GTA2_PORT)
     PortBloodEffects::GroundLayer(7);
+    PortGunFx::DrawGround(7);
 #endif
     gSpriteRenderer->Draw(7);    // draw all sprites on the highest layer
 #if defined(GTA2_PORT)
     PortColumns::Forget();
     PortFireSmoke::DrawLayer(7);
+    PortGunFx::DrawLayer(7);
     PortLights::DrawLamps(7);
 #endif
 }

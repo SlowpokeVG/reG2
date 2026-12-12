@@ -50,12 +50,12 @@ inline unsigned long long Now()
 const char* const kNames[kZones] = {"step", "update", "players", "peds", "peds update", "peds spawn", "transport", "cars", "cars update",
                                     "car AI", "car physics", "car in the grid", "traffic", "objects", "scripts", "police", "particles", "hud update", "sound", "after step", "draw",
                                     "interp", "game draw", "collect", "map", "ambient occlusion", "lights submit", "blocks and tiles", "sprites",
-                                    "shadows", "quads", "blood", "lamps", "fire", "shot flashes", "smoke update", "smoke draw", "haze", "hud", "minimap", "end scene", "flip", "gl"};
+                                    "shadows", "quads", "blood", "lamps", "fire", "shot flashes", "smoke update", "smoke draw", "gun effects", "haze", "hud", "minimap", "end scene", "flip", "gl"};
 // Where a part is listed: under this one (kZones for none), as it is usually met.
 const Zone kParents[kZones] = {kZones,   kStep,     kUpdate,   kUpdate, kPeds,     kPeds,    kUpdate, kUpdate,  kCars,
                                kCarsUpdate, kCarsUpdate, kCarsUpdate, kCars,    kUpdate,   kUpdate,   kUpdate, kUpdate,   kUpdate,  kStep,   kZones,   kZones,
                                kDraw,    kDraw,     kGameDraw, kGameDraw, kMap,    kMap,     kMap,    kMap,     kSprites,
-                               kSprites, kSprites, kGameDraw, kGameDraw, kFire,   kFire,    kFire,     kGameDraw, kGameDraw, kHud,     kGameDraw, kDraw,
+                               kSprites, kSprites, kGameDraw, kGameDraw, kFire,   kFire,    kFire,     kGameDraw, kGameDraw, kGameDraw, kHud,     kGameDraw, kDraw,
                                kZones};
 static_assert(sizeof(kNames) / sizeof(kNames[0]) == kZones && sizeof(kParents) / sizeof(kParents[0]) == kZones, "a name and a place for each part");
 
@@ -183,7 +183,7 @@ void Report(unsigned long long now)
 {
     const f64 frames = sFrames ? sFrames : 1;
     const f64 seconds = (now - sPeriodStart) / 1e9;
-    char line[320];
+    char line[640]; // the frame's counts take some 400
     snprintf(line, sizeof(line), "%.1f s: %u frames drawn (%.1f fps), %u steps (%.2f a frame); frame %.1f ms on average, %.1f at most",
              seconds, sFrames, sFrames / seconds, sSteps, sSteps / frames, seconds * 1e3 / frames, sFrameMax / 1e6);
     Line(line);
@@ -225,12 +225,14 @@ void Report(unsigned long long now)
              kLateNs / 1e6, sLate, sFrames, kHeldNs / 1e6, sHeld, sHeld ? sHeldFlipNs / 1e6 / sHeld : 0.0);
     Line(line);
     snprintf(line, sizeof(line),
-             "a frame: %.0f sprites drawn, %.0f soft shadows, %.0f quads of blood (cars %.0f, tracks %.0f, prints %.0f, stains %.0f), %.0f tiles of %.0f places looked at (%.0f with a "
+             "a frame: %.0f sprites drawn, %.0f soft shadows, %.0f quads of blood (cars %.0f, tracks %.0f, prints %.0f, stains %.0f), %.0f of gun effects (smoke %.0f, casings %.0f), %.0f tiles of %.0f places looked at (%.0f with a "
              "block), %.1f car masks built; %u textures freed in %.1f s for memory; the rolling digits' textures %u converted, %u taken "
              "as converted before",
              gCounts[kSpritesDrawn] / frames, gCounts[kShadowsDrawn] / frames,
              (gCounts[kBloodCarQuads] + gCounts[kBloodTrackQuads] + gCounts[kBloodPrintQuads] + gCounts[kBloodStainQuads]) / frames,
-             gCounts[kBloodCarQuads] / frames, gCounts[kBloodTrackQuads] / frames, gCounts[kBloodPrintQuads] / frames, gCounts[kBloodStainQuads] / frames, gCounts[kTilesDrawn] / frames, gCounts[kBlocks] / frames,
+             gCounts[kBloodCarQuads] / frames, gCounts[kBloodTrackQuads] / frames, gCounts[kBloodPrintQuads] / frames, gCounts[kBloodStainQuads] / frames,
+             (gCounts[kGunSmokeQuads] + gCounts[kGunCasingQuads]) / frames, gCounts[kGunSmokeQuads] / frames, gCounts[kGunCasingQuads] / frames,
+             gCounts[kTilesDrawn] / frames, gCounts[kBlocks] / frames,
              gCounts[kBlocksFilled] / frames, gCounts[kMasksBuilt] / frames, gCounts[kTexturesFreed], seconds, gCounts[kMovedConverted],
              gCounts[kMovedReused]);
     Line(line);

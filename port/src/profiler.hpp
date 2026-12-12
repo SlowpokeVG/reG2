@@ -49,6 +49,7 @@ enum Zone
     kShotFlashes, // the shots' flashes (shot_flash.cpp), drawn with the fire's layers
     kSmokeUpdate, // the fire's smoke and embers moved, born and dying, their corners and light (fire_smoke.cpp's Update)
     kSmokeDraw, // their draws: the renderer's side, each corner lit on the CPU
+    kGunFx, // GUN EFFECTS (gun_fx.cpp): the guns' heat, the smoke's and the casings' moves, their draws
     kHaze,
     kHud,
     kMinimap, // the port's minimap on the HUD (PortMinimap::Draw)
@@ -83,6 +84,8 @@ enum Counter
     kBloodTrackQuads, // the tyres' tracks,
     kBloodPrintQuads, // the footprints, a quad a texel,
     kBloodStainQuads, // the shots' stains, a quad a texel
+    kGunSmokeQuads, // GUN EFFECTS' quads drawn: the smoke's puffs,
+    kGunCasingQuads, // the casings and the shadows of those in the air
     kCounters
 };
 

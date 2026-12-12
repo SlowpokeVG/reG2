@@ -68,11 +68,11 @@ const s32 kNumGameSettings = sizeof(kGameSettings) / sizeof(kGameSettings[0]);
 // The Vita's renderer (port/vita/vgl_renderer.cpp) has no per pixel lighting (5 frames a second at night), ambient
 // occlusion or anti-aliasing: its headlights are pools of light (port/src/lights.cpp), the other lights per vertex.
 const Id kGraphicsSettings[] = {kPreset,
-                                kLightingGroup, kShadows, kFireEffects, kHeadlights, kLightEffects, kBloom,
+                                kLightingGroup, kShadows, kFireEffects, kGunEffects, kHeadlights, kLightEffects, kBloom,
                                 kImageGroup, kTrueColour, kTextureFilter};
 #else
 const Id kGraphicsSettings[] = {kPreset,
-                                kLightingGroup, kPerPixelLighting, kShadows, kAmbientOcclusion, kFireEffects, kHeadlights,
+                                kLightingGroup, kPerPixelLighting, kShadows, kAmbientOcclusion, kFireEffects, kGunEffects, kHeadlights,
                                 kLightEffects, kBloom, kImageGroup, kTrueColour, kTextureFilter, kAntiAliasing};
 #endif
 // On the web the page owns full screen, there are no display modes, the frames follow the browser's and
@@ -117,7 +117,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC", L"PROFILER", L"MULTICORE", L"FRENZY TIME", L"FRENZY TARGETS", L"BLOOD EFFECTS"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC", L"PROFILER", L"MULTICORE", L"FRENZY TIME", L"FRENZY TARGETS", L"BLOOD EFFECTS", L"GUN EFFECTS"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -457,6 +457,10 @@ const Translation kTranslations[] = {
     {L"AMBIENT OCCLUSION", NULL, {L"OCCLUSION AMBIANTE", L"UMGEBUNGSVERDECKUNG", L"OCCLUSIONE AMBIENTALE", L"OCLUSIÓN AMBIENTAL"}},
     {L"FIRE EFFECTS", NULL, {L"EFFETS DE FEU", L"FEUEREFFEKTE", L"EFFETTI DEL FUOCO", L"EFECTOS DE FUEGO"}},
     {L"BLOOD EFFECTS", NULL, {L"EFFETS DE SANG", L"BLUTEFFEKTE", L"EFFETTI DEL SANGUE", L"EFECTOS DE SANGRE"}},
+    {L"GUN EFFECTS", NULL, {L"EFFETS DES ARMES", L"WAFFENEFFEKTE", L"EFFETTI DELLE ARMI", L"EFECTOS DE ARMAS"}},
+    {L"SPENT CASINGS, AND SMOKE FROM A GUN AFTER A LONG BURST", NULL,
+     {L"DOUILLES EJECTEES, ET FUMEE DU CANON APRES UNE LONGUE RAFALE", L"HÜLSEN, UND RAUCH AUS DER WAFFE NACH LANGEM DAUERFEUER",
+      L"BOSSOLI ESPULSI, E FUMO DALL'ARMA DOPO UNA LUNGA RAFFICA", L"CASQUILLOS, Y HUMO DEL ARMA TRAS UNA RÁFAGA LARGA"}},
     {L"CARS KEEP THE BLOOD OF THE PEDS THEY RUN OVER, AND TYRES, FEET AND SHOTS STAIN THE GROUND", NULL,
      {L"LES VOITURES GARDENT LE SANG DES PIETONS ECRASES, ET PNEUS, PAS ET TIRS TACHENT LE SOL",
       L"AUTOS BEHALTEN DAS BLUT ÜBERFAHRENER, UND REIFEN, SCHRITTE UND SCHÜSSE BEFLECKEN DEN BODEN",
@@ -818,6 +822,8 @@ const RussianText kRussian[] = {
     {L"AMBIENT OCCLUSION", L"ФОНОВОЕ ЗАТЕНЕНИЕ"},
     {L"FIRE EFFECTS", L"ЭФФЕКТЫ ОГНЯ"},
     {L"BLOOD EFFECTS", L"ЭФФЕКТЫ КРОВИ"},
+    {L"GUN EFFECTS", L"ЭФФЕКТЫ ОРУЖИЯ"},
+    {L"SPENT CASINGS, AND SMOKE FROM A GUN AFTER A LONG BURST", L"ГИЛЬЗЫ, А ПОСЛЕ ДОЛГОЙ ОЧЕРЕДИ ДЫМ ИЗ СТВОЛА"},
     {L"CARS KEEP THE BLOOD OF THE PEDS THEY RUN OVER, AND TYRES, FEET AND SHOTS STAIN THE GROUND",
      L"НА МАШИНАХ ОСТАЕТСЯ КРОВЬ СБИТЫХ, А ШИНЫ, НОГИ И ВЫСТРЕЛЫ ПАЧКАЮТ ЗЕМЛЮ"},
     {L"SOFT", L"МЯГКИЕ"},
@@ -1151,6 +1157,8 @@ const char* ScreenName(Id id)
             return "port_frenzy_targets";
         case kBloodEffects:
             return "port_blood_effects";
+        case kGunEffects:
+            return "port_gun_effects";
         default:
             return "car_headlights";
     }
@@ -1222,7 +1230,7 @@ s32 Screen(Id id)
 #if defined(__EMSCRIPTEN__)
     // The page's ?nofx (web/site/app.js): the ENHANCED rendering passes off for this session, to compare frame rates.
     static const bool sNoFx = getenv("GTA2_NOFX") != NULL;
-    if (sNoFx && (id == kPerPixelLighting || id == kShadows || id == kAmbientOcclusion || id == kFireEffects ||
+    if (sNoFx && (id == kPerPixelLighting || id == kShadows || id == kAmbientOcclusion || id == kFireEffects || id == kGunEffects ||
                   id == kBloom || id == kAntiAliasing))
     {
         return 0;
@@ -1432,12 +1440,12 @@ const s32 kEnhancedMsaa = 4;
 #endif
 #if defined(__vita__)
 const PresetValue kPresetValues[] = {{kTrueColour, {0, 1}}, {kBloom, {0, 2}},      {kTextureFilter, {0, 2}}, {kShadows, {0, 1}},
-                                     {kHeadlights, {0, 1}}, {kLightEffects, {0, 1}}, {kFireEffects, {0, 1}}, {kBloodEffects, {0, 1}}};
+                                     {kHeadlights, {0, 1}}, {kLightEffects, {0, 1}}, {kFireEffects, {0, 1}}, {kBloodEffects, {0, 1}}, {kGunEffects, {0, 1}}};
 #else
 const PresetValue kPresetValues[] = {{kTrueColour, {0, 1}},   {kBloom, {0, 2}},        {kPerPixelLighting, {0, 1}},
                                      {kTextureFilter, {0, 2}}, {kAntiAliasing, {0, kEnhancedMsaa}}, {kShadows, {0, 1}},
                                      {kHeadlights, {0, 1}},    {kLightEffects, {0, 1}}, {kAmbientOcclusion, {0, 1}},
-                                     {kFireEffects, {0, 1}}, {kBloodEffects, {0, 1}}};
+                                     {kFireEffects, {0, 1}}, {kBloodEffects, {0, 1}}, {kGunEffects, {0, 1}}};
 #endif
 const s32 kNumPresetValues = sizeof(kPresetValues) / sizeof(kPresetValues[0]);
 
@@ -1467,7 +1475,7 @@ bool OtherPresetValuesEnhanced()
 {
     for (s32 i = 0; i < kNumPresetValues; i++)
     {
-        if (kPresetValues[i].mId != kAmbientOcclusion && kPresetValues[i].mId != kFireEffects && kPresetValues[i].mId != kBloodEffects && kPresetValues[i].mId != kBloom && kPresetValues[i].mId != kAntiAliasing && PresetSetting(kPresetValues[i].mId) != PresetTarget(kPresetValues[i], kEnhanced))
+        if (kPresetValues[i].mId != kAmbientOcclusion && kPresetValues[i].mId != kFireEffects && kPresetValues[i].mId != kBloodEffects && kPresetValues[i].mId != kGunEffects && kPresetValues[i].mId != kBloom && kPresetValues[i].mId != kAntiAliasing && PresetSetting(kPresetValues[i].mId) != PresetTarget(kPresetValues[i], kEnhanced))
         {
             return false;
         }
@@ -1924,6 +1932,8 @@ const wchar_t* Help(Id id)
 #endif
         case kBloodEffects:
             return L"CARS KEEP THE BLOOD OF THE PEDS THEY RUN OVER, AND TYRES, FEET AND SHOTS STAIN THE GROUND";
+        case kGunEffects:
+            return L"SPENT CASINGS, AND SMOKE FROM A GUN AFTER A LONG BURST";
         case kMinimap:
             return L"A MAP OF THE STREETS AROUND YOU, WITH JOBS AND TARGETS";
         case kMinimapOnly:
@@ -2059,6 +2069,11 @@ bool FireEffects()
 bool BloodEffects()
 {
     return Screen(kBloodEffects) != 0;
+}
+
+bool GunEffects()
+{
+    return Screen(kGunEffects) != 0;
 }
 
 // The original's max_frame_rate is not read: off, it ran the game as fast as the machine.
@@ -2489,6 +2504,7 @@ void Change(Id id, s32 delta)
         case kAmbientOcclusion:
         case kFireEffects:
         case kBloodEffects:
+        case kGunEffects:
         case kMinimap:
         case kMinimapOnly:
         case kGodMode:

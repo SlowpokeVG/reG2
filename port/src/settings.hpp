@@ -68,6 +68,7 @@ enum Id
     kFrenzyTime,
     kFrenzyTargets,
     kBloodEffects,
+    kGunEffects,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -127,6 +128,8 @@ bool AmbientOcclusion();
 bool FireEffects();
 // BLOOD EFFECTS: blood on cars, bloody tyre tracks and footprints, bullet stains (blood_effects.hpp).
 bool BloodEffects();
+// GUN EFFECTS: spent casings and the smoke of a gun after a long burst (gun_fx.hpp).
+bool GunEffects();
 
 // LIGHTING's DAY-NIGHT CYCLE (day_night.hpp), its CYCLE LENGTH in minutes and its START TIME, the hour a
 // level starts at.

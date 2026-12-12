@@ -30,6 +30,12 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
     player's car, and 0.1 to 0.23 ms of the frame. Not measured on the Vita yet: at its main thread's ~4.2
     microseconds a quad (PROFILER, 609 quads a frame in 2.58 ms of their own) that most would be about 1.1 ms a frame;
     PROFILER's `blood` part and `quads of blood` give it. With no blood born in the last 28 seconds nothing is looked at.
+  - GUN EFFECTS: the smoke's puffs go through the draw queue as the sprites do (lit on the other cores, batched with
+    them), the casings through the particles' path, as FIRE EFFECTS' smoke (lit on the main thread, the queue emptied
+    first). Measured in the Linux build, a machine gun fired for 25 seconds: 25 to 45 puffs and up to 53 casing quads
+    a frame, the whole part 0.07 to 0.09 ms of a frame, the puffs 0.7 to 0.9 microseconds each (reG2's way 0.9 to 1.1).
+    Not measured on the Vita yet: at ~4.2 microseconds a quad, about 0.4 ms a frame at the most; PROFILER's
+    `gun effects` part and its quads give it. Nothing is looked at with no gun fired for a while and no casing left.
   - SOFT SHADOWS: the shadow's alpha blurred over 3 x 3 bilinear taps and drawn straight into the scene (overlaps
     darken twice, as the original's).
   - TRUE COLOUR, and TRILINEAR filtering in place of anisotropic: vitaGL makes the mip levels (`glGenerateMipmap`).

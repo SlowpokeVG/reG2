@@ -18,6 +18,7 @@ reG2 for PS Vita: the whole of GTA2 running natively on the Vita, with reG2's ex
 - The GTA2 logo no longer shows a line of its edge around the settings pages' title, on a screen bigger than 640x480 (the Vita's included).
 - A church save keeps the armour, the jail card and the timed power-ups: the game read them back from a save but never wrote them.
 - BLOOD EFFECTS (GAME, under BLOOD, on in ENHANCED; from reG2): cars keep the blood of the peds they run over, and tyres, feet and shots stain the ground. Footprints and stains are drawn one quad each, where reG2 draws them a quad a texel: a quarter of the quads in a massacre.
+- GUN EFFECTS (GRAPHICS, on in ENHANCED; from reG2): guns throw out spent casings, and a machine gun smokes after a long burst. The smoke is drawn in one batch with the sprites, where reG2 draws each puff as a sprite of its own.
 
 ## New in 1.3
 

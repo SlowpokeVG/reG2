@@ -262,6 +262,13 @@ On GRAPHICS, AMBIENT OCCLUSION (`gl_ambient_occlusion`, on in ENHANCED) softly s
 walls, worked out from the map's blocks, in every LIGHTING mode.
 FIRE EFFECTS (`gl_fire_effects`, on in ENHANCED) adds heat haze over the flames and a plume of smoke, drawn from the
 game's own smoke frames and lit by the fires, with a few embers, over burning cars, wrecks and fires.
+GUN EFFECTS (`port_gun_effects`, on in ENHANCED; from reG2) adds two effects the original design document planned but
+the game never had: guns throw out spent casings, a few brass pixels that bounce and lie a while, and a machine gun
+smokes after about 30 shots in a row, in the game's own texel of smoke (a cigarette's). reG2 draws each puff as a
+sprite of its own (`Sprite::Draw`) and works its drift out again from the start every frame; here each tick of it is
+worked out once and the puffs go to the renderer one after another, the same corners, texture and flags (checked
+against reG2's to 0.005 of a pixel), in one batch: a quarter less time a puff in the Linux build. Display only: the game
+steps the same with it on or off. PROFILER's `gun effects` part and its quads (smoke, casings) give what it costs.
 TEXTURE FILTERING (`gl_texture_filter`) is BILINEAR as the original, ANISOTROPIC (mipmaps, on in ENHANCED),
 PIXELATED: the game's textures drawn as sharp squares of texels, the menus left smooth, or SHARP BILINEAR: the same squares with their edges blended over one screen pixel, so they keep an even size as the camera moves.
 Their settings are grouped under small titles, and the less common ones say under the page what they
