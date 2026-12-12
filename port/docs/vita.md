@@ -60,7 +60,7 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
     each).
   The timers read the clock only while SHOW FPS is on. The column is anchored at the top as one: its lower lines
   would otherwise move with the middle of the layout and over the ones above (`PortUiTop`).
-- CHEATS' PROFILER (`port/src/profiler.hpp`) writes to `reG2.log` every 5 seconds: each part of the step and of the
+- GRAPHICS' PROFILER (`port/src/profiler.hpp`) writes to `reG2.log` every 5 seconds: each part of the step and of the
   frame (its whole time, its own, vitaGL's inside it, in ms a frame drawn), the draw calls by kind (tiles, sprites,
   soft shadows, the HUD's, the port's own) and by why each batch ended (another texture, a soft shadow after a sprite or the other way, other state, a clip), the draw calls there
   would be with the game's sprites and tiles in one texture and with the shadows in the sprites' program as well,
@@ -249,7 +249,7 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
   (`LightCtx`: the near lights, a LIGHT CACHE of its own, the counts); the lit colours go to its output alone
   (`CornerLight`), not to the game's corners (the game reads none back; drawn at once, they still do). The same colours, order and draw calls as on one core: a host test drew scenes
   of thousands of tiles, sprites, shadows and lights both ways and compared every call into the renderer to the byte,
-  under ThreadSanitizer and AddressSanitizer as well. CHEATS' MULTICORE (on by default) turns it off from the next
+  under ThreadSanitizer and AddressSanitizer as well. GRAPHICS' MULTICORE (on by default) turns it off from the next
   frame, to compare. PROFILER's `the draw queue` line gives the primitives lit a frame, each core's share, their time
   each (timed 1 in 8) and the main thread's wait for the cores; the tiles' line splits the main thread's part of a
   queued tile (set up, handed to the cores, batched once lit).

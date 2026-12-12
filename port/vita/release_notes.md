@@ -19,6 +19,8 @@ reG2 for PS Vita: the whole of GTA2 running natively on the Vita, with reG2's ex
 - A church save keeps the armour, the jail card and the timed power-ups: the game read them back from a save but never wrote them.
 - BLOOD EFFECTS (GAME, under BLOOD, on in ENHANCED; from reG2): cars keep the blood of the peds they run over, and tyres, feet and shots stain the ground. Footprints and stains are drawn one quad each, where reG2 draws them a quad a texel: a quarter of the quads in a massacre.
 - GUN EFFECTS (GRAPHICS, on in ENHANCED; from reG2): guns throw out spent casings, and a machine gun smokes after a long burst. The smoke is drawn in one batch with the sprites, where reG2 draws each puff as a sprite of its own.
+- CHEATS holds the original's cheat codes, named by what they do and switched on or off at any time: KEEP WEAPONS, ENDLESS AMMO (electro gun, flamethrower or both), DOUBLE DAMAGE, INVISIBILITY, NO LOSS IF BUSTED, FREE CAR SHOPS, OPEN ALL CITIES (from the main menu), ONLY ELVISES, MUGGERS EVERYWHERE, NAKED PEDS, MINI CARS. In a game its MONEY AND RESPECT page sets the money, lives, multiplier, wanted level and the gangs' respect.
+- PEDESTRIANS and TRAFFIC moved to GAME, PROFILER and MULTICORE to GRAPHICS; CAMERA ZOOM and SHOW FPS are on DISPLAY only.
 
 ## New in 1.3
 
@@ -49,7 +51,8 @@ The first start compiles the shaders for a few seconds; they are kept after that
 - CLASSIC or ENHANCED graphics (soft shadows, bloom, fire and smoke effects, true colour, headlights that light the road, new lighting, day and night).
 - Twin stick on foot, driving on the stick, on R and L or on Cross and Square, every button rebindable.
 - Autosave, job retry, frenzy respawn, infinite lives.
-- OPTIONS, CHEATS: god mode, all weapons, camera zoom, crowds and traffic up to X8, fps counter, profiler.
+- OPTIONS, CHEATS: god mode, all weapons and the rest of the original's cheats, money, lives, wanted level and respect.
+- Crowds and traffic up to X2 on GAME, the profiler on GRAPHICS, camera zoom and fps counter on DISPLAY.
 
 ## Known
 
@@ -58,6 +61,6 @@ The first start compiles the shaders for a few seconds; they are kept after that
 
 ## Reporting
 
-Open an issue with what happened and `ux0:data/reG2/reG2.log`; after a crash also the newest `ux0:data/psp2core-*.psp2dmp`. For a slow scene, switch on OPTIONS, CHEATS, PROFILER, play it for a minute and attach the log.
+Open an issue with what happened and `ux0:data/reG2/reG2.log`; after a crash also the newest `ux0:data/psp2core-*.psp2dmp`. For a slow scene, switch on OPTIONS, GRAPHICS, PROFILER, play it for a minute and attach the log.
 
 Based on reG2, https://github.com/reG2-project/reG2.

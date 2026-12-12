@@ -208,8 +208,9 @@ a `fstyle.sty` given font 7's letters in font 6's colours keeps them red (`port/
 Buka's: md5 `b1cac5cb31e0f09988e5c2fdc945066e` in, `962b2d7d3788828ebdcfc024644dd409` out). In a game the language does not change
 to or from Russian (the city's style holds the fonts): the main menu does it, and reloads `fstyle.sty`.
 
-OPTIONS has six pages: GAME (language, text speed, AUTOSAVE, RETRY JOBS, FRENZY RESPAWN, INFINITE LIVES, blood and BLOOD EFFECTS, lighting and the
-day and night cycle), GRAPHICS, DISPLAY (full screen, frame rate, zoom, HUD), SOUND, CHEATS and CONTROLS.
+OPTIONS has six pages: GAME (language, text speed, AUTOSAVE, RETRY JOBS, FRENZY RESPAWN, INFINITE LIVES, blood and BLOOD EFFECTS,
+PEDESTRIANS and TRAFFIC, lighting and the day and night cycle), GRAPHICS (with PERFORMANCE: MULTICORE and PROFILER), DISPLAY
+(full screen, frame rate, zoom, SHOW FPS, HUD), SOUND, CHEATS and CONTROLS.
 On GAME, BLOOD EFFECTS (`port_blood_effects`, on in ENHANCED, under BLOOD; from reG2) adds blood the original design
 document asked for and the game never had. A car that kills a ped at speed keeps a little of its blood where it hit;
 new blood covers the oldest a drop at a time, and a respray or a repair washes it off. Tyres and feet that go through a
@@ -233,7 +234,26 @@ Whatever these are set to, a car blown up by another car's explosion counts for 
 (`BonusTracker::FindMatchingRule`); the original counted it only for the explosives' (bomb, mine, grenade, molotov,
 rocket), so the electro gun's "20 cop cars" took each one shocked by hand. The blast already credits the player whose
 car it was (`Explosion::ApplyBlastDamage`).
-PEDESTRIANS and TRAFFIC (`port_ped_density`, `port_traffic_density`, in quarters: 4 X1 to 8 X2; the
+The original's other cheat codes (`Frontend::HandleCheatCode`, typed as the player's name) are rows of CHEATS named by
+what they do, under PLAYER and STREETS (`port/src/cheats.cpp`), switched at any time of a single player game: KEEP
+WEAPONS (`port_keep_weapons`, ARSESTAR: the weapons kept after a death), ENDLESS AMMO (`port_endless_ammo`: OFF,
+ELECTROGUN, FLAMETHROWER, BOTH; VOLTFEST and FLAMEON: the weapon with endless ammo, its ammo given back as it was when
+switched off), DOUBLE DAMAGE and INVISIBILITY (`port_double_damage`, `port_invisibility`, SCHURULZ and HUNSRUS: the
+power-up held, its time stopped), NO LOSS IF BUSTED (`port_jail_card`, the code 0x45118 whose name the source doesn't
+give: a jail card held and never used up, so a bust takes no weapons, power-ups or multiplier), FREE CAR SHOPS
+(`port_free_shopping`, EATSOUP: the resprays, bombs and guns of the car shops at no cost), ONLY ELVISES, MUGGERS
+EVERYWHERE, NAKED PEDS (`port_only_elvis`, `port_muggers`, `port_naked_peds`; LASVEGAS, BUCKFAST, NEKKID: the new
+peds, as the codes do; with ONLY ELVISES on, the other two show nothing, as in the original) and MINI CARS
+(`port_mini_cars`, FISHFLAP: the new cars at half the size). A code typed in the main menu still works as well: the
+setting adds to it and switching it off leaves the code's on. In the main menu only, OPEN ALL CITIES opens the three
+cities for the player chosen on PLAY (UKGAMER, GINGERRR, TUMYFROG), shown as how many are open (1/3 to 3/3). DAVEMOON
+(the basic weapons' full ammo) does nothing in the 10.5 exe and has no row. GOREFEST and COCKTART are GAME's BLOOD and
+EXPLODING SCORES.
+In a game, MONEY AND RESPECT (a page of CHEATS) changes the player's at once, where CUTIE1, SEGARULZ, IAMDAVEJ, DANISGOD
+and MADEMAN set them as a level starts: MONEY ($0 to $9,999,999, in steps that grow), LIVES (0 to 99), MULTIPLIER (1
+to 99), WANTED LEVEL (0 to 6 cop heads: the points the game's own thresholds start at; the original has no code for
+it) and RESPECT for each of the level's gangs, named and ordered as the HUD's bars (-100 to 100 in tens).
+PEDESTRIANS and TRAFFIC (on GAME; `port_ped_density`, `port_traffic_density`, in quarters: 4 X1 to 8 X2; the
 X1 to X8 of before read as X1 to X2): the people and cars the original has, as dense in however much of the streets
 the view holds, times the setting. The original's limits are a count in its view whatever its size (a zone's walkers
 on screen, 16 traffic cars), so a wider screen or a zoom out had them thinner: they are scaled by the view's area over
@@ -242,7 +262,7 @@ out, as the original leaves it; 1.32 on the Vita's 960x544, 5.4 at -6) and the s
 in `port/src/settings.cpp`). The traffic already spawns for the view's size; its limit is 128 at most and the people
 400, the traffic's drivers among them. A trace at 960x544: at -6 the walkers on screen went from ~24 to 80 to 138 and
 the traffic in view from ~4 to ~9.5 (2.2 at zoom 0: as dense); at X2 there the traffic stays as it is, a try spawning
-every time already. With them CAMERA ZOOM and SHOW FPS, for a test of the frame rate. For them the port has more
+every time already. For them the port has more
 room than the original (`Source/Pool.hpp`): 600 people (200), 512 cars (306), 6144 sprites (5031), 4096 sprites drawn
 a frame (1000), 256 cars' sprites with their damage or lights (48: with more cars in view each draw made one again and
 uploaded it), and its walkers counted past 255. Above the original's, PEDESTRIANS also fills the streets in view once at a
@@ -250,7 +270,7 @@ level's start, before its first frames (`PortPrefillDummies` in `Source/Char_Poo
 only past the screen's edges and walk in, so the crowd took a while to come. At X1 it is the original's. The scripts, police and crews keep ~180 people, more than the
 original's ~144; what doesn't fit is still not created, and the log says so. The sprites drawn go in the same order
 as the original's, without its walk past every sprite at the same height for each one more (`port/src/sprite_tree.hpp`).
-PROFILER (`port_profiler`, on the same page) writes where the frame's time goes to the log every 5 seconds, lines that
+PROFILER (`port_profiler`, on GRAPHICS under PERFORMANCE, with MULTICORE) writes where the frame's time goes to the log every 5 seconds, lines that
 start with `PROFILE` (`port/src/profiler.hpp`): the game's steps and the drawing split into their parts (players,
 peds, cars, traffic, scripts, police, the sprites in view put in order, the map, the sprites, their shadows, lamps,
 fire, HUD, the flip...), each one's whole time, its own and the calls into the renderer inside it, in milliseconds a

@@ -69,6 +69,27 @@ enum Id
     kFrenzyTargets,
     kBloodEffects,
     kGunEffects,
+    // CHEATS: the original's cheat codes (Frontend::HandleCheatCode) as settings, for a single player game but a replay
+    // (cheats.hpp).
+    kKeepWeapons,
+    kEndlessAmmo,
+    kDoubleDamage,
+    kInvisibility,
+    kJailCard,
+    kFreeShopping,
+    kOpenCities,
+    kOnlyElvis,
+    kMuggers,
+    kNakedPeds,
+    kMiniCars,
+    // MONEY AND RESPECT: the player's in game, changed at once.
+    kMoney,
+    kLives,
+    kMultiplier,
+    kWanted,
+    kRespect1,
+    kRespect2,
+    kRespect3,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -80,6 +101,11 @@ enum Id
     kViewGroup,
     kHudGroup,
     kTouchGroup,
+    kPerformanceGroup,
+    kPlayerGroup,
+    kStreetsGroup,
+    kFrenziesGroup,
+    kRespectGroup,
     kGroupsEnd,
 };
 
@@ -94,6 +120,14 @@ extern const Id kSoundSettings[];
 extern const s32 kNumSoundSettings;
 extern const Id kCheatsSettings[];
 extern const s32 kNumCheatsSettings;
+extern const Id kMoneySettings[];
+extern const s32 kNumMoneySettings;
+
+// The page lists it: CHECK FOR UPDATES only out of a game, OPEN ALL CITIES only in the main menu, MONEY AND RESPECT's
+// only in a game but a replay, a gang's RESPECT for the level's gangs.
+bool Shown(Id id);
+// A gang's RESPECT is named after the gang, as the game's job briefs write it: false for the others.
+bool GangName(Id id, wchar_t* pOut, s32 size);
 
 // The port's menu texts in the language of the loaded text table, from their English text.
 const wchar_t* Translate(const wchar_t* pEnglish);
@@ -190,6 +224,19 @@ const s32 kMinDensity = 4;
 const s32 kMaxDensity = 8;
 bool GodMode();
 bool AllWeapons();
+// The original's cheats (Frontend::HandleCheatCode): KEEP WEAPONS ARSESTAR, ENDLESS AMMO VOLTFEST and FLAMEON (1 the
+// electrogun, 2 the flamethrower, 3 both), DOUBLE DAMAGE SCHURULZ, INVISIBILITY HUNSRUS, NO LOSS IF BUSTED the unlimited jail
+// card, FREE CAR SHOPS EATSOUP, ONLY ELVISES LASVEGAS, MUGGERS EVERYWHERE BUCKFAST, NAKED PEDS NEKKID, MINI CARS FISHFLAP.
+bool KeepWeapons();
+s32 EndlessAmmo();
+bool DoubleDamage();
+bool Invisibility();
+bool JailCard();
+bool FreeShopping();
+bool OnlyElvis();
+bool Muggers();
+bool NakedPeds();
+bool MiniCars();
 // FRENZY TIME and FRENZY TARGETS: a kill frenzy's time, in percent of the script's (100, 150, 200, 300), and how many it
 // asks for (100, 75, 50, 25), its timer and counter with them (ScriptThread.cpp: START_BASIC_KF). 100 in a network game
 // or a replay.

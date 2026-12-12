@@ -5,8 +5,13 @@
 #include "Frontend.hpp"
 #include "Function.hpp"
 #include "Game.hpp"
+#include "GameSession.hpp"
+#include "Gang.hpp"
 #include "Globals.hpp"
 #include "Hud.hpp"
+#include "Ped.hpp"
+#include "Player.hpp"
+#include "PlyDat.hpp"
 #include "TextTable.hpp"
 #include "TextureCache.hpp"
 #include "gtx_0x106C.hpp"
@@ -52,6 +57,7 @@ const Id kGameSettings[] = {kLanguage, kTextSpeed, kExplodingScores, kBlood,
 #if defined(GTA2_PORT_SDL)
                             kBloodEffects,
 #endif
+                            kPedDensity, kTrafficDensity,
 #if defined(GTA2_UPDATE_CHECK)
                             kUpdateCheck,
 #endif
@@ -69,11 +75,12 @@ const s32 kNumGameSettings = sizeof(kGameSettings) / sizeof(kGameSettings[0]);
 // occlusion or anti-aliasing: its headlights are pools of light (port/src/lights.cpp), the other lights per vertex.
 const Id kGraphicsSettings[] = {kPreset,
                                 kLightingGroup, kShadows, kFireEffects, kGunEffects, kHeadlights, kLightEffects, kBloom,
-                                kImageGroup, kTrueColour, kTextureFilter};
+                                kImageGroup, kTrueColour, kTextureFilter, kPerformanceGroup, kMulticore, kProfiler};
 #else
 const Id kGraphicsSettings[] = {kPreset,
                                 kLightingGroup, kPerPixelLighting, kShadows, kAmbientOcclusion, kFireEffects, kGunEffects, kHeadlights,
-                                kLightEffects, kBloom, kImageGroup, kTrueColour, kTextureFilter, kAntiAliasing};
+                                kLightEffects, kBloom, kImageGroup, kTrueColour, kTextureFilter, kAntiAliasing, kPerformanceGroup, kMulticore,
+                                kProfiler};
 #endif
 // On the web the page owns full screen, there are no display modes, the frames follow the browser's and
 // there is no OpenAL for 3D sound.
@@ -95,7 +102,7 @@ const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kDisplayMode, kAspectR
                                kMinimapOnly};
 #endif
 #else
-const Id kGraphicsSettings[] = {kHeadlights, kLightEffects};
+const Id kGraphicsSettings[] = {kHeadlights, kLightEffects, kPerformanceGroup, kMulticore, kProfiler};
 const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale,
                                kSafeArea};
 #endif
@@ -108,17 +115,29 @@ const Id kSoundSettings[] = {kSfxVolume, kMusicVolume};
 const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, k3dSound};
 #endif
 const s32 kNumSoundSettings = sizeof(kSoundSettings) / sizeof(kSoundSettings[0]);
-// Their own page, with the view's settings that make a test of the frame rate: what is drawn, and how fast.
-const Id kCheatsSettings[] = {kGodMode, kAllWeapons, kFrenzyTime, kFrenzyTargets, kPedDensity, kTrafficDensity, kViewGroup, kZoom, kShowFps, kProfiler, kMulticore};
+// The original's cheats and the port's, by what they do. In a game the page has MONEY AND RESPECT above them (menu.cpp):
+// the pause menu's 15 lines at most, from under the HUD's gang bars to the hints.
+const Id kCheatsSettings[] = {kPlayerGroup, kGodMode, kAllWeapons, kKeepWeapons, kEndlessAmmo, kDoubleDamage, kInvisibility, kJailCard,
+                              kFreeShopping, kOpenCities, kStreetsGroup, kOnlyElvis, kMuggers, kNakedPeds, kMiniCars, kFrenziesGroup,
+                              kFrenzyTime, kFrenzyTargets};
 const s32 kNumCheatsSettings = sizeof(kCheatsSettings) / sizeof(kCheatsSettings[0]);
+// MONEY AND RESPECT, under CHEATS in a game: the original's money, lives, multiplier and respect cheats as the values they set,
+// and the wanted level.
+const Id kMoneySettings[] = {kMoney, kLives, kMultiplier, kWanted, kRespectGroup, kRespect1, kRespect2, kRespect3};
+const s32 kNumMoneySettings = sizeof(kMoneySettings) / sizeof(kMoneySettings[0]);
 
 namespace
 {
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC", L"PROFILER", L"MULTICORE", L"FRENZY TIME", L"FRENZY TARGETS", L"BLOOD EFFECTS", L"GUN EFFECTS"};
-const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC", L"PROFILER", L"MULTICORE", L"FRENZY TIME", L"FRENZY TARGETS", L"BLOOD EFFECTS", L"GUN EFFECTS",
+                                       L"KEEP WEAPONS", L"ENDLESS AMMO", L"DOUBLE DAMAGE", L"INVISIBILITY", L"NO LOSS IF BUSTED",
+                                       L"FREE CAR SHOPS", L"OPEN ALL CITIES", L"ONLY ELVISES", L"MUGGERS EVERYWHERE", L"NAKED PEDS",
+                                       L"MINI CARS", L"MONEY", L"LIVES", L"MULTIPLIER", L"WANTED LEVEL", L"RESPECT", L"RESPECT",
+                                       L"RESPECT"};
+const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN",
+                                                                  L"PERFORMANCE", L"PLAYER", L"STREETS", L"KILL FRENZIES", L"RESPECT"};
 
 struct Language
 {
@@ -641,6 +660,39 @@ const Translation kTranslations[] = {
     {L"CARS ON THE ROADS, TIMES THE ORIGINAL'S", NULL,
      {L"VOITURES SUR LES ROUTES, FOIS CELLES DE L'ORIGINAL", L"AUTOS AUF DEN STRASSEN, MAL DIE DES ORIGINALS",
       L"AUTO PER STRADA, VOLTE QUELLE DELL'ORIGINALE", L"COCHES EN LA CALLE, VECES LOS DEL ORIGINAL"}},
+    {L"KEEP WEAPONS", NULL, {L"GARDER LES ARMES", L"WAFFEN BEHALTEN", L"TIENI LE ARMI", L"CONSERVAR ARMAS"}},
+    {L"ENDLESS AMMO", NULL, {L"MUNITIONS INFINIES", L"ENDLOSE MUNITION", L"MUNIZIONI INFINITE", L"MUNICIÓN INFINITA"}},
+    {L"DOUBLE DAMAGE", NULL, {L"DEGATS DOUBLES", L"DOPPELTER SCHADEN", L"DANNI DOPPI", L"DOBLE DAÑO"}},
+    {L"INVISIBILITY", NULL, {L"INVISIBILITE", L"UNSICHTBARKEIT", L"INVISIBILITÀ", L"INVISIBILIDAD"}},
+    {L"NO LOSS IF BUSTED", NULL, {L"ARRETE SANS PERTE", L"VERHAFTET OHNE VERLUST", L"ARRESTO SENZA PERDITE", L"ARRESTO SIN PÉRDIDAS"}},
+    {L"FREE CAR SHOPS", NULL, {L"GARAGES GRATUITS", L"GRATIS-WERKSTÄTTEN", L"OFFICINE GRATIS", L"TALLERES GRATIS"}},
+    {L"OPEN ALL CITIES", NULL, {L"OUVRIR TOUTES LES VILLES", L"ALLE STÄDTE ÖFFNEN", L"APRI TUTTE LE CITTÀ", L"ABRIR TODAS LAS CIUDADES"}},
+    {L"ONLY ELVISES", NULL, {L"QUE DES ELVIS", L"NUR ELVISSE", L"SOLO ELVIS", L"SOLO ELVIS"}},
+    {L"MUGGERS EVERYWHERE", NULL, {L"VOLEURS PARTOUT", L"ÜBERALL RÄUBER", L"RAPINATORI OVUNQUE", L"ATRACADORES EN TODAS PARTES"}},
+    {L"NAKED PEDS", NULL, {L"PIETONS NUS", L"NACKTE PASSANTEN", L"PEDONI NUDI", L"PEATONES DESNUDOS"}},
+    {L"MINI CARS", NULL, {L"MINI VOITURES", L"MINI-AUTOS", L"MINI AUTO", L"MINICOCHES"}},
+    {L"LIVES", NULL, {L"VIES", L"LEBEN", L"VITE", L"VIDAS"}},
+    {L"MULTIPLIER", NULL, {L"MULTIPLICATEUR", L"MULTIPLIKATOR", L"MOLTIPLICATORE", L"MULTIPLICADOR"}},
+    {L"WANTED LEVEL", NULL, {L"NIVEAU DE RECHERCHE", L"FAHNDUNGSSTUFE", L"LIVELLO RICERCATO", L"NIVEL DE BÚSQUEDA"}},
+    {L"RESPECT", NULL, {L"RESPECT", L"RESPEKT", L"RISPETTO", L"RESPETO"}},
+    {L"PERFORMANCE", NULL, {L"PERFORMANCES", L"LEISTUNG", L"PRESTAZIONI", L"RENDIMIENTO"}},
+    {L"STREETS", NULL, {L"RUES", L"STRASSEN", L"STRADE", L"CALLES"}},
+    {L"KILL FRENZIES", NULL, {L"FRENESIES", L"AMOKLÄUFE", L"FRENESIE", L"FRENESÍES"}},
+    {L"MONEY AND RESPECT", NULL, {L"ARGENT ET RESPECT", L"GELD UND RESPEKT", L"SOLDI E RISPETTO", L"DINERO Y RESPETO"}},
+    {L"ELECTROGUN", NULL, {L"ELECTROFUSIL", L"ELEKTROGEWEHR", L"ELETTROFUCILE", L"ELECTROARMA"}},
+    {L"FLAMETHROWER", NULL, {L"LANCE-FLAMMES", L"FLAMMENWERFER", L"LANCIAFIAMME", L"LANZALLAMAS"}},
+    {L"BOTH", NULL, {L"LES DEUX", L"BEIDE", L"ENTRAMBI", L"AMBOS"}},
+    {L"DEAD OR BUSTED, YOU KEEP YOUR WEAPONS AND POWER-UPS", NULL, {L"MORT OU ARRETE, VOUS GARDEZ ARMES ET BONUS", L"TOT ODER VERHAFTET, DU BEHÄLTST WAFFEN UND EXTRAS", L"MORTO O ARRESTATO, TIENI ARMI E POTENZIAMENTI", L"MUERTO O ARRESTADO, CONSERVAS ARMAS Y MEJORAS"}},
+    {L"THE ELECTROGUN, THE FLAMETHROWER OR BOTH NEVER RUN OUT", NULL, {L"L'ELECTROFUSIL, LE LANCE-FLAMMES OU LES DEUX NE S'EPUISENT JAMAIS", L"ELEKTROGEWEHR, FLAMMENWERFER ODER BEIDE GEHEN NIE LEER", L"L'ELETTROFUCILE, IL LANCIAFIAMME O ENTRAMBI NON SI SCARICANO MAI", L"LA ELECTROARMA, EL LANZALLAMAS O AMBOS NUNCA SE AGOTAN"}},
+    {L"THE DOUBLE DAMAGE POWER-UP, FOR AS LONG AS THIS IS ON", NULL, {L"LE BONUS DEGATS DOUBLES, TANT QUE CECI EST ACTIVE", L"DAS EXTRA DOPPELTER SCHADEN, SOLANGE DIES AN IST", L"IL POTENZIAMENTO DANNI DOPPI, FINCHÉ È ATTIVO", L"LA MEJORA DOBLE DAÑO, MIENTRAS ESTÉ ACTIVADO"}},
+    {L"THE INVISIBILITY POWER-UP, FOR AS LONG AS THIS IS ON", NULL, {L"LE BONUS INVISIBILITE, TANT QUE CECI EST ACTIVE", L"DAS EXTRA UNSICHTBARKEIT, SOLANGE DIES AN IST", L"IL POTENZIAMENTO INVISIBILITÀ, FINCHÉ È ATTIVO", L"LA MEJORA INVISIBILIDAD, MIENTRAS ESTÉ ACTIVADO"}},
+    {L"BUSTED, YOU KEEP WEAPONS, POWER-UPS AND MULTIPLIER", NULL, {L"ARRETE, VOUS GARDEZ ARMES, BONUS ET MULTIPLICATEUR", L"VERHAFTET BEHÄLTST DU WAFFEN, EXTRAS UND MULTIPLIKATOR", L"ARRESTATO, TIENI ARMI, POTENZIAMENTI E MOLTIPLICATORE", L"ARRESTADO, CONSERVAS ARMAS, MEJORAS Y MULTIPLICADOR"}},
+    {L"RESPRAYS, NEW PLATES AND CAR WEAPONS COST NOTHING", NULL, {L"PEINTURE, PLAQUES ET ARMES DE VOITURE GRATUITES", L"LACKIEREN, NEUE KENNZEICHEN UND AUTOWAFFEN KOSTENLOS", L"VERNICIATURA, TARGHE E ARMI PER AUTO GRATIS", L"PINTURA, MATRÍCULAS Y ARMAS DE COCHE GRATIS"}},
+    {L"EVERY CITY AND BONUS LEVEL, FOR THE LAST PLAYER CHOSEN", NULL, {L"CHAQUE VILLE ET NIVEAU BONUS, POUR LE DERNIER JOUEUR CHOISI", L"JEDE STADT UND BONUSSTUFE, FÜR DEN ZULETZT GEWÄHLTEN SPIELER", L"OGNI CITTÀ E LIVELLO BONUS, PER L'ULTIMO GIOCATORE SCELTO", L"CADA CIUDAD Y NIVEL EXTRA, PARA EL ÚLTIMO JUGADOR ELEGIDO"}},
+    {L"EVERY NEW PEDESTRIAN IS AN ELVIS", NULL, {L"CHAQUE NOUVEAU PIETON EST UN ELVIS", L"JEDER NEUE PASSANT IST EIN ELVIS", L"OGNI NUOVO PEDONE È UN ELVIS", L"CADA NUEVO PEATÓN ES UN ELVIS"}},
+    {L"HALF THE NEW PEDESTRIANS ARE MUGGERS", NULL, {L"LA MOITIE DES NOUVEAUX PIETONS SONT DES VOLEURS", L"DIE HÄLFTE DER NEUEN PASSANTEN SIND RÄUBER", L"METÀ DEI NUOVI PEDONI SONO RAPINATORI", L"LA MITAD DE LOS NUEVOS PEATONES SON ATRACADORES"}},
+    {L"NEW PEDESTRIANS WEAR NOTHING", NULL, {L"LES NOUVEAUX PIETONS NE PORTENT RIEN", L"NEUE PASSANTEN TRAGEN NICHTS", L"I NUOVI PEDONI NON INDOSSANO NULLA", L"LOS NUEVOS PEATONES NO LLEVAN NADA"}},
+    {L"NEW CARS ARE HALF THE SIZE", NULL, {L"LES NOUVELLES VOITURES SONT DEUX FOIS PLUS PETITES", L"NEUE AUTOS SIND HALB SO GROSS", L"LE NUOVE AUTO SONO GRANDI LA METÀ", L"LOS NUEVOS COCHES SON LA MITAD DE GRANDES"}},
 };
 const s32 kNumTranslations = sizeof(kTranslations) / sizeof(kTranslations[0]);
 
@@ -953,6 +1005,39 @@ const RussianText kRussian[] = {
     {L"CARS ON THE ROADS, TIMES THE ORIGINAL'S. NOT IN A NETWORK GAME", L"МАШИНЫ НА ДОРОГАХ: ВО СКОЛЬКО РАЗ БОЛЬШЕ ОРИГИНАЛА. НЕ В СЕТЕВОЙ ИГРЕ"},
     {L"PEOPLE IN THE STREETS, TIMES THE ORIGINAL'S", L"ЛЮДИ НА УЛИЦАХ: ВО СКОЛЬКО РАЗ БОЛЬШЕ ОРИГИНАЛА"},
     {L"CARS ON THE ROADS, TIMES THE ORIGINAL'S", L"МАШИНЫ НА ДОРОГАХ: ВО СКОЛЬКО РАЗ БОЛЬШЕ ОРИГИНАЛА"},
+    {L"KEEP WEAPONS", L"ОРУЖИЕ ОСТАЕТСЯ"},
+    {L"ENDLESS AMMO", L"БЕСКОНЕЧНЫЙ ЗАРЯД"},
+    {L"DOUBLE DAMAGE", L"ДВОЙНОЙ УРОН"},
+    {L"INVISIBILITY", L"НЕВИДИМОСТЬ"},
+    {L"NO LOSS IF BUSTED", L"АРЕСТ БЕЗ ПОТЕРЬ"},
+    {L"FREE CAR SHOPS", L"БЕСПЛАТНЫЕ МАСТЕРСКИЕ"},
+    {L"OPEN ALL CITIES", L"ОТКРЫТЬ ВСЕ ГОРОДА"},
+    {L"ONLY ELVISES", L"ОДНИ ЭЛВИСЫ"},
+    {L"MUGGERS EVERYWHERE", L"ВЕЗДЕ ГРАБИТЕЛИ"},
+    {L"NAKED PEDS", L"ГОЛЫЕ ПЕШЕХОДЫ"},
+    {L"MINI CARS", L"МИНИ-МАШИНЫ"},
+    {L"LIVES", L"ЖИЗНИ"},
+    {L"MULTIPLIER", L"МНОЖИТЕЛЬ"},
+    {L"WANTED LEVEL", L"РОЗЫСК"},
+    {L"RESPECT", L"АВТОРИТЕТ"},
+    {L"PERFORMANCE", L"ПРОИЗВОДИТЕЛЬНОСТЬ"},
+    {L"STREETS", L"УЛИЦЫ"},
+    {L"KILL FRENZIES", L"ЖАЖДА СМЕРТИ"},
+    {L"MONEY AND RESPECT", L"ДЕНЬГИ И АВТОРИТЕТ"},
+    {L"ELECTROGUN", L"ЭЛЕКТРОШОК"},
+    {L"FLAMETHROWER", L"ОГНЕМЕТ"},
+    {L"BOTH", L"ОБА"},
+    {L"DEAD OR BUSTED, YOU KEEP YOUR WEAPONS AND POWER-UPS", L"ПОСЛЕ СМЕРТИ И АРЕСТА ОРУЖИЕ И БОНУСЫ ОСТАЮТСЯ"},
+    {L"THE ELECTROGUN, THE FLAMETHROWER OR BOTH NEVER RUN OUT", L"ЭЛЕКТРОШОК, ОГНЕМЕТ ИЛИ ОБА НИКОГДА НЕ РАЗРЯЖАЮТСЯ"},
+    {L"THE DOUBLE DAMAGE POWER-UP, FOR AS LONG AS THIS IS ON", L"БОНУС ДВОЙНОГО УРОНА, ПОКА ВКЛЮЧЕНО"},
+    {L"THE INVISIBILITY POWER-UP, FOR AS LONG AS THIS IS ON", L"БОНУС НЕВИДИМОСТИ, ПОКА ВКЛЮЧЕНО"},
+    {L"BUSTED, YOU KEEP WEAPONS, POWER-UPS AND MULTIPLIER", L"ПРИ АРЕСТЕ ОРУЖИЕ, БОНУСЫ И МНОЖИТЕЛЬ ОСТАЮТСЯ"},
+    {L"RESPRAYS, NEW PLATES AND CAR WEAPONS COST NOTHING", L"ПОКРАСКА, НОМЕРА И ОРУЖИЕ ДЛЯ МАШИНЫ БЕСПЛАТНО"},
+    {L"EVERY CITY AND BONUS LEVEL, FOR THE LAST PLAYER CHOSEN", L"ВСЕ ГОРОДА И БОНУСНЫЕ УРОВНИ ДЛЯ ПОСЛЕДНЕГО ВЫБРАННОГО ИГРОКА"},
+    {L"EVERY NEW PEDESTRIAN IS AN ELVIS", L"ВСЕ НОВЫЕ ПЕШЕХОДЫ: ЭЛВИСЫ"},
+    {L"HALF THE NEW PEDESTRIANS ARE MUGGERS", L"ПОЛОВИНА НОВЫХ ПЕШЕХОДОВ: ГРАБИТЕЛИ"},
+    {L"NEW PEDESTRIANS WEAR NOTHING", L"НОВЫЕ ПЕШЕХОДЫ БЕЗ ОДЕЖДЫ"},
+    {L"NEW CARS ARE HALF THE SIZE", L"НОВЫЕ МАШИНЫ ВДВОЕ МЕНЬШЕ"},
 };
 const s32 kNumRussian = sizeof(kRussian) / sizeof(kRussian[0]);
 
@@ -1159,6 +1244,26 @@ const char* ScreenName(Id id)
             return "port_blood_effects";
         case kGunEffects:
             return "port_gun_effects";
+        case kKeepWeapons:
+            return "port_keep_weapons";
+        case kEndlessAmmo:
+            return "port_endless_ammo";
+        case kDoubleDamage:
+            return "port_double_damage";
+        case kInvisibility:
+            return "port_invisibility";
+        case kJailCard:
+            return "port_jail_card";
+        case kFreeShopping:
+            return "port_free_shopping";
+        case kOnlyElvis:
+            return "port_only_elvis";
+        case kMuggers:
+            return "port_muggers";
+        case kNakedPeds:
+            return "port_naked_peds";
+        case kMiniCars:
+            return "port_mini_cars";
         default:
             return "car_headlights";
     }
@@ -1829,6 +1934,162 @@ bool AllWeapons()
     return Screen(kAllWeapons) != 0;
 }
 
+bool KeepWeapons()
+{
+    return Screen(kKeepWeapons) != 0;
+}
+
+s32 EndlessAmmo()
+{
+    return Clamp(Screen(kEndlessAmmo), 0, 3);
+}
+
+bool DoubleDamage()
+{
+    return Screen(kDoubleDamage) != 0;
+}
+
+bool Invisibility()
+{
+    return Screen(kInvisibility) != 0;
+}
+
+bool JailCard()
+{
+    return Screen(kJailCard) != 0;
+}
+
+bool FreeShopping()
+{
+    return Screen(kFreeShopping) != 0;
+}
+
+bool OnlyElvis()
+{
+    return Screen(kOnlyElvis) != 0;
+}
+
+bool Muggers()
+{
+    return Screen(kMuggers) != 0;
+}
+
+bool NakedPeds()
+{
+    return Screen(kNakedPeds) != 0;
+}
+
+bool MiniCars()
+{
+    return Screen(kMiniCars) != 0;
+}
+
+namespace
+{
+// MONEY AND RESPECT's player: the local one of a single player game but a replay, NULL otherwise.
+Player* EditedPlayer()
+{
+    Player* pPlayer = gGame_0x40 && port_GameRunning() && !IsNetworkGame() && !PortSaves::Replaying() ? gGame_0x40->mLocalPlayer : NULL;
+    return pPlayer && pPlayer->mPlayerPed ? pPlayer : NULL;
+}
+
+// The level's gangs in the HUD's order (Hud_GangRespectBars), the first of RESPECT's three for kRespect1.
+Gang* RespectGang(Id id)
+{
+    if (id < kRespect1 || id > kRespect3 || !gGangPool_CA8)
+    {
+        return NULL;
+    }
+    s32 n = id - kRespect1;
+    for (s32 i = 0; i < GTA2_COUNTOF_S(gGangPool_CA8->mGangList); i++)
+    {
+        Gang* pGang = &gGangPool_CA8->mGangList[i];
+        if (pGang->mUsed && pGang->HasKillRespectChange() && !n--)
+        {
+            return pGang;
+        }
+    }
+    return NULL;
+}
+
+// MONEY's steps, the original's cheats' 200,000 and 9,999,999 among them.
+const s32 kMoneySteps[] = {0, 1000, 5000, 10000, 25000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 9999999};
+const s32 kNumMoneySteps = sizeof(kMoneySteps) / sizeof(kMoneySteps[0]);
+
+// WANTED LEVEL's points for each number of stars (Ped::get_wanted_star_count).
+const s16 kWantedPoints[] = {cop_level_ped_enum::cop_0_stars, cop_level_ped_enum::cop_1_stars, cop_level_ped_enum::cop_2_stars,
+                             cop_level_ped_enum::cop_3_stars, cop_level_ped_enum::cop_4_stars, cop_level_ped_enum::cop_5_stars,
+                             cop_level_ped_enum::cop_6_stars};
+const s32 kMaxStars = 6;
+
+// OPEN ALL CITIES' player: the one the frontend's PLAY page opens with (plyrslot, Frontend.cpp).
+u8 CitiesSlot()
+{
+    const s32 slot = static_cast<s32>(gRegistry.Get_Player_Setting("plyrslot"));
+    return static_cast<u8>(Clamp(slot, 0, GTA2_COUNTOF_S(gPlyDat->mPlyrStats) - 1));
+}
+
+// The main cities open for that player, of the three.
+s32 OpenCities()
+{
+    if (!gPlyDat)
+    {
+        return 0;
+    }
+    const PlySlot& slot = gPlyDat->mPlyrStats[CitiesSlot()];
+    s32 open = 0;
+    for (s32 i = 0; i < 3; i++)
+    {
+        open += slot.mPlyrStageStats[i][0].mIsStageUnlocked != 0;
+    }
+    return open;
+}
+} // namespace
+
+bool Shown(Id id)
+{
+    switch (id)
+    {
+        case kUpdateCheck:
+            return !port_GameRunning();
+        case kOpenCities:
+            return !port_GameRunning() && gPlyDat;
+        case kMoney:
+        case kLives:
+        case kMultiplier:
+        case kWanted:
+            return EditedPlayer() != NULL;
+        case kRespect1:
+        case kRespect2:
+        case kRespect3:
+            return EditedPlayer() && RespectGang(id);
+        default:
+            return true;
+    }
+}
+
+bool GangName(Id id, wchar_t* pOut, s32 size)
+{
+    const Gang* pGang = RespectGang(id);
+    if (!pGang || size < 4)
+    {
+        return false;
+    }
+    char key[16];
+    snprintf(key, sizeof(key), "ganga%d", pGang->mArrowColour);
+    if (gText_0x14 && gText_0x14->KeyExists(key))
+    {
+        wcsncpy(pOut, gText_0x14->Find(key), size - 1);
+        pOut[size - 1] = 0;
+        gText_0x14->StrToUpper(pOut);
+    }
+    else
+    {
+        wcscpy(pOut, pGang->GetNameWide());
+    }
+    return pOut[0] != 0;
+}
+
 s32 FrenzyTimePercent()
 {
     return IsNetworkGame() || PortSaves::Replaying() ? 100 : kFrenzyTimes[Clamp(Screen(kFrenzyTime), 0, kNumFrenzySteps - 1)];
@@ -1996,6 +2257,28 @@ const wchar_t* Help(Id id)
             return L"WHERE THE FRAME'S TIME GOES, IN THE LOG EVERY 5 SECONDS";
         case kMulticore:
             return L"THE MAP'S LIGHTING ON ALL THREE CORES. OFF: ON ONE, AS BEFORE";
+        case kKeepWeapons:
+            return L"DEAD OR BUSTED, YOU KEEP YOUR WEAPONS AND POWER-UPS";
+        case kEndlessAmmo:
+            return L"THE ELECTROGUN, THE FLAMETHROWER OR BOTH NEVER RUN OUT";
+        case kDoubleDamage:
+            return L"THE DOUBLE DAMAGE POWER-UP, FOR AS LONG AS THIS IS ON";
+        case kInvisibility:
+            return L"THE INVISIBILITY POWER-UP, FOR AS LONG AS THIS IS ON";
+        case kJailCard:
+            return L"BUSTED, YOU KEEP WEAPONS, POWER-UPS AND MULTIPLIER";
+        case kFreeShopping:
+            return L"RESPRAYS, NEW PLATES AND CAR WEAPONS COST NOTHING";
+        case kOpenCities:
+            return L"EVERY CITY AND BONUS LEVEL, FOR THE LAST PLAYER CHOSEN";
+        case kOnlyElvis:
+            return L"EVERY NEW PEDESTRIAN IS AN ELVIS";
+        case kMuggers:
+            return L"HALF THE NEW PEDESTRIANS ARE MUGGERS";
+        case kNakedPeds:
+            return L"NEW PEDESTRIANS WEAR NOTHING";
+        case kMiniCars:
+            return L"NEW CARS ARE HALF THE SIZE";
         default:
             return NULL;
     }
@@ -2150,6 +2433,45 @@ bool Range(Id id, s32* pMin, s32* pMax, s32* pValue)
             *pMax = 23;
             *pValue = StartTime();
             return true;
+        case kLives:
+        case kMultiplier:
+        case kWanted:
+        case kRespect1:
+        case kRespect2:
+        case kRespect3:
+        {
+            const Player* pPlayer = EditedPlayer();
+            if (!pPlayer)
+            {
+                return false;
+            }
+            if (id == kLives || id == kMultiplier)
+            {
+                *pMin = id == kLives ? 0 : 1;
+                *pMax = 99;
+                *pValue = (id == kLives ? pPlayer->mLives : pPlayer->mMultipliers).get_value();
+            }
+            else if (id == kWanted)
+            {
+                *pMin = 0;
+                *pMax = kMaxStars;
+                *pValue = pPlayer->mPlayerPed->get_wanted_star_count();
+            }
+            else
+            {
+                // In tens, -100 to 100.
+                const Gang* pGang = RespectGang(id);
+                if (!pGang)
+                {
+                    return false;
+                }
+                const s32 respect = pGang->GetRespectForPlayer(pPlayer->get_idx());
+                *pMin = -10;
+                *pMax = 10;
+                *pValue = (respect < 0 ? respect - 5 : respect + 5) / 10;
+            }
+            return true;
+        }
         default:
             return false;
     }
@@ -2297,6 +2619,48 @@ void Value(Id id, wchar_t* pOut)
         case kHudScale:
             swprintf(pOut, L"%d", HudScalePercent());
             break;
+        case kEndlessAmmo:
+        {
+            static const wchar_t* const kAmmoNames[] = {L"OFF", L"ELECTROGUN", L"FLAMETHROWER", L"BOTH"};
+            wcscpy(pOut, Translate(kAmmoNames[EndlessAmmo()]));
+            break;
+        }
+        case kOpenCities:
+            swprintf(pOut, L"%d/3", OpenCities());
+            break;
+        case kMoney:
+        case kLives:
+        case kMultiplier:
+        case kWanted:
+        case kRespect1:
+        case kRespect2:
+        case kRespect3:
+        {
+            const Player* pPlayer = EditedPlayer();
+            const Gang* pGang = RespectGang(id);
+            if (!pPlayer)
+            {
+                break;
+            }
+            if (id == kMoney)
+            {
+                const s32 money = pPlayer->mScores.mMoney.get_value();
+                swprintf(pOut, money < 0 ? L"-$%d" : L"$%d", money < 0 ? -money : money);
+            }
+            else if (id == kLives || id == kMultiplier)
+            {
+                swprintf(pOut, L"%d", (id == kLives ? pPlayer->mLives : pPlayer->mMultipliers).get_value());
+            }
+            else if (id == kWanted)
+            {
+                swprintf(pOut, L"%d", pPlayer->mPlayerPed->get_wanted_star_count());
+            }
+            else if (pGang)
+            {
+                swprintf(pOut, L"%d", pGang->GetRespectForPlayer(pPlayer->get_idx()));
+            }
+            break;
+        }
         case kSafeArea:
             swprintf(pOut, L"%d", SafeAreaPercent());
             break;
@@ -2511,8 +2875,84 @@ void Change(Id id, s32 delta)
         case kAllWeapons:
         case kProfiler:
         case kMulticore:
+        case kKeepWeapons:
+        case kDoubleDamage:
+        case kInvisibility:
+        case kJailCard:
+        case kFreeShopping:
+        case kOnlyElvis:
+        case kMuggers:
+        case kNakedPeds:
+        case kMiniCars:
             gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);
             break;
+        case kEndlessAmmo:
+            gRegistry.Set_Screen_Setting(ScreenName(id), Wrap(EndlessAmmo() + delta, 4));
+            break;
+        case kOpenCities:
+            // TUMYFROG's, for the player the PLAY page shows; it lays its stages out again as it opens (Frontend::UpdateMenuForCurrPlayer).
+            if (gPlyDat && !inGame)
+            {
+                gGameSession.SetPlySlotIdx(static_cast<char_type>(CitiesSlot()));
+                gPlyDat->UnlockAllStages();
+            }
+            break;
+        case kMoney:
+        case kLives:
+        case kMultiplier:
+        case kWanted:
+        case kRespect1:
+        case kRespect2:
+        case kRespect3:
+        {
+            Player* pPlayer = EditedPlayer();
+            if (!pPlayer)
+            {
+                break;
+            }
+            if (id == kMoney)
+            {
+                // The next step up or down from the money there is.
+                const s32 money = pPlayer->mScores.mMoney.get_value();
+                s32 target = delta > 0 ? kMoneySteps[kNumMoneySteps - 1] : kMoneySteps[0];
+                for (s32 i = 0; i < kNumMoneySteps; i++)
+                {
+                    const s32 step = kMoneySteps[delta > 0 ? i : kNumMoneySteps - 1 - i];
+                    if (delta > 0 ? step > money : step < money)
+                    {
+                        target = step;
+                        break;
+                    }
+                }
+                pPlayer->mScores.SetMoney(target);
+                break;
+            }
+            s32 min;
+            s32 max;
+            s32 value;
+            if (!Range(id, &min, &max, &value))
+            {
+                break;
+            }
+            value = Clamp(value + delta, min, max);
+            if (id == kLives)
+            {
+                pPlayer->mLives.SetValueClamped(value);
+            }
+            else if (id == kMultiplier)
+            {
+                pPlayer->mMultipliers.SetValueClamped(value);
+            }
+            else if (id == kWanted)
+            {
+                pPlayer->mPlayerPed->mWantedPoints = kWantedPoints[value];
+            }
+            else
+            {
+                RespectGang(id)->SetRespect(pPlayer->get_idx(), static_cast<char_type>(value * 10));
+            }
+            break;
+        }
         case kInfiniteLives:
             gRegistry.Set_Screen_Setting(ScreenName(id), Screen(id) ? 0 : 1);
             // In a game at once; a network game keeps its cleared debug flags, a replay those it was recorded with.

@@ -1001,6 +1001,8 @@ EXPORT void __stdcall InitializeGame()
     {
 #if defined(GTA2_PORT)
         PortRetry::LoadLap(NULL);
+        // Port: the CHEATS' flags before the level's first peds and cars (cheats.hpp).
+        PortCheats::BeforeGame();
 #endif
         gGame_0x40 = new Game(1, 0);
 #if defined(GTA2_PORT)

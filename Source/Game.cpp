@@ -90,6 +90,7 @@
 #include "../port/src/twin_stick.hpp"
 // Port: BLOOD EFFECTS and GUN EFFECTS forgotten at the game's end (Reset).
 #include "../port/src/blood_effects.hpp"
+#include "../port/src/cheats.hpp"
 #include "../port/src/gun_fx.hpp"
 // Port: the level's loading timed in the log (LoadGameFiles).
 #include "../port/src/retry.hpp"
@@ -1414,6 +1415,7 @@ Game::~Game()
     PortTwinStick::FreeSplits();
     PortBloodEffects::Reset();
     PortGunFx::Reset();
+    PortCheats::Reset();
 #endif
 
     GTA2_DELETE_AND_NULL(gpRng);

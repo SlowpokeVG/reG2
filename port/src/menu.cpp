@@ -62,6 +62,7 @@ enum Page
     kLoadPage,
     kQuitPage,
     kPlayersPage,
+    kMoneyPage, // MONEY AND RESPECT, under CHEATS in a game
     kNumPages,
 };
 
@@ -94,7 +95,8 @@ struct Item
 
 const s32 kMaxItems = 21;
 const wchar_t* const kTitles[kNumPages] = {L"OPTIONS", L"GAME", L"GRAPHICS", L"DISPLAY", L"SOUND", L"CHEATS", L"CONTROLS", L"STATISTICS",
-                                           L"MISSION TRANSCRIPT", L"MAP", L"LOAD GAME", L"LOAD GAME", L"QUIT GAME", L"PLAYERS"};
+                                           L"MISSION TRANSCRIPT", L"MAP", L"LOAD GAME", L"LOAD GAME", L"QUIT GAME", L"PLAYERS",
+                                           L"MONEY AND RESPECT"};
 
 // The game's 12 controls; SCORES: held, a network game's scoreboard (compat/src/pad.cpp), its pad input Back; then the
 // radio's, which the pause menu takes (StationKey).
@@ -214,7 +216,7 @@ struct KeyName
 };
 std::vector<KeyName> sKeyNames;
 
-// A page of settings, each group's title over its first one, then BACK. A group without settings shows nothing.
+// A page of settings, each group's title over its first one shown, then BACK. A group without settings shows nothing.
 s32 SettingsPage(Item* pItems, const PortSettings::Id* pIds, s32 count)
 {
     s32 n = 0;
@@ -225,7 +227,7 @@ s32 SettingsPage(Item* pItems, const PortSettings::Id* pIds, s32 count)
         {
             pTitle = PortSettings::Name(pIds[i]);
         }
-        else
+        else if (PortSettings::Shown(pIds[i]))
         {
             pItems[n++] = Item{kSetting, pIds[i], false, pTitle};
             pTitle = NULL;
@@ -302,7 +304,14 @@ s32 Items(Page page, Item* pItems)
         case kSoundPage:
             return SettingsPage(pItems, PortSettings::kSoundSettings, PortSettings::kNumSoundSettings);
         case kCheatsPage:
-            return SettingsPage(pItems, PortSettings::kCheatsSettings, PortSettings::kNumCheatsSettings);
+            // MONEY AND RESPECT over the cheats while there is a player to change.
+            if (PortSettings::Shown(PortSettings::kMoney))
+            {
+                pItems[n++] = Item{kGoTo, kMoneyPage, false};
+            }
+            return n + SettingsPage(pItems + n, PortSettings::kCheatsSettings, PortSettings::kNumCheatsSettings);
+        case kMoneyPage:
+            return SettingsPage(pItems, PortSettings::kMoneySettings, PortSettings::kNumMoneySettings);
         case kStatsPage:
         case kTranscriptPage:
         case kPlayersPage:
@@ -426,6 +435,11 @@ const wchar_t* ItemName(const Item& item)
     {
         swprintf(sName, Translate(L"BEFORE: %ls"), title);
         FitText(sName, sSaveNameWidth);
+        return sName;
+    }
+    // A gang's RESPECT by the gang's name.
+    if (item.mKind == kSetting && PortSettings::GangName(static_cast<PortSettings::Id>(item.mArg), sName, kTextLength))
+    {
         return sName;
     }
 #if defined(GTA2_PORT_SDL)
@@ -655,7 +669,7 @@ Result Back()
     {
         return kClosed;
     }
-    sPage = kMainPage;
+    sPage = sPage == kMoneyPage ? kCheatsPage : kMainPage;
     return kWentBack;
 }
 

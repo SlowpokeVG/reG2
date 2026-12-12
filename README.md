@@ -53,10 +53,15 @@ Get `reg2.vpk` from [Releases](../../releases).
   on R and L, or on Cross and Square. Every button can be rebound in OPTIONS, CONTROLS, and the menus show the Vita's
   buttons.
 - **reG2's comforts.** Autosave, job retry, frenzy respawn, infinite lives, a real options menu, HUD scale.
-- **CHEATS page** (OPTIONS, CHEATS): GOD MODE, ALL WEAPONS, FRENZY TIME (a kill frenzy's time X1.5 to X3) and
-  FRENZY TARGETS (how many it asks for, X0.75 to X0.25), CAMERA ZOOM (up to twice as wide), PEDESTRIANS and
-  TRAFFIC (as dense as the original's in however much the view holds, up to twice that), SHOW FPS, PROFILER, which
-  writes where each frame's time goes to the log, and MULTICORE (on), the map's lighting on all three cores.
+- **CHEATS page** (OPTIONS, CHEATS): every cheat code of the original, named by what it does and switched on or
+  off at any time: GOD MODE, ALL WEAPONS, KEEP WEAPONS, ENDLESS AMMO (electro gun, flamethrower or both), DOUBLE
+  DAMAGE, INVISIBILITY, NO LOSS IF BUSTED, FREE CAR SHOPS, OPEN ALL CITIES (from the main menu), ONLY ELVISES,
+  MUGGERS EVERYWHERE, NAKED PEDS and MINI CARS; FRENZY TIME (a kill frenzy's time X1.5 to X3) and FRENZY TARGETS
+  (how many it asks for, X0.75 to X0.25). In a game, MONEY AND RESPECT sets the money, lives, multiplier, wanted
+  level and each of the city's gangs' respect.
+- PEDESTRIANS and TRAFFIC (as dense as the original's in however much the view holds, up to twice that) are on
+  GAME; PROFILER, which writes where each frame's time goes to the log, and MULTICORE (on), the map's lighting on all
+  three cores, are on GRAPHICS; CAMERA ZOOM (up to twice as wide) and SHOW FPS on DISPLAY.
 - Not on the Vita: multiplayer, touch controls, per pixel lighting, ambient occlusion, anti-aliasing, heat haze.
 
 ## Install
@@ -78,9 +83,9 @@ Settings (`gta2_registry.ini`), saves (`player/`) and the log (`reG2.log`) go to
 
 At the default camera the game is meant to run at 60 fps, and most of the time it does. It drops below that when
 there is much more to draw than the original ever had on screen at once: the camera zoomed all the way out, a city at
-night full of lights, a fight with many explosions, or crowds and traffic raised in CHEATS.
+night full of lights, a fight with many explosions, or crowds and traffic raised on GAME.
 
-To help, switch on OPTIONS, CHEATS, PROFILER, play the scene that slows down for a minute, and attach
+To help, switch on OPTIONS, GRAPHICS, PROFILER, play the scene that slows down for a minute, and attach
 `ux0:data/reG2/reG2.log` to an issue. Every 5 seconds it writes where the time of a frame goes.
 
 ## Reporting bugs
