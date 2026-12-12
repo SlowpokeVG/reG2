@@ -49,6 +49,9 @@ namespace PortSettings
 {
 // No DAY-NIGHT CYCLE without SDL: its settings would stay greyed.
 const Id kGameSettings[] = {kLanguage, kTextSpeed, kExplodingScores, kBlood,
+#if defined(GTA2_PORT_SDL)
+                            kBloodEffects,
+#endif
 #if defined(GTA2_UPDATE_CHECK)
                             kUpdateCheck,
 #endif
@@ -114,7 +117,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC", L"PROFILER", L"MULTICORE", L"FRENZY TIME", L"FRENZY TARGETS"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC", L"PROFILER", L"MULTICORE", L"FRENZY TIME", L"FRENZY TARGETS", L"BLOOD EFFECTS"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -453,6 +456,12 @@ const Translation kTranslations[] = {
     {L"SHADOWS", NULL, {L"OMBRES", L"SCHATTEN", L"OMBRE", L"SOMBRAS"}},
     {L"AMBIENT OCCLUSION", NULL, {L"OCCLUSION AMBIANTE", L"UMGEBUNGSVERDECKUNG", L"OCCLUSIONE AMBIENTALE", L"OCLUSIÓN AMBIENTAL"}},
     {L"FIRE EFFECTS", NULL, {L"EFFETS DE FEU", L"FEUEREFFEKTE", L"EFFETTI DEL FUOCO", L"EFECTOS DE FUEGO"}},
+    {L"BLOOD EFFECTS", NULL, {L"EFFETS DE SANG", L"BLUTEFFEKTE", L"EFFETTI DEL SANGUE", L"EFECTOS DE SANGRE"}},
+    {L"CARS KEEP THE BLOOD OF THE PEDS THEY RUN OVER, AND TYRES, FEET AND SHOTS STAIN THE GROUND", NULL,
+     {L"LES VOITURES GARDENT LE SANG DES PIETONS ECRASES, ET PNEUS, PAS ET TIRS TACHENT LE SOL",
+      L"AUTOS BEHALTEN DAS BLUT ÜBERFAHRENER, UND REIFEN, SCHRITTE UND SCHÜSSE BEFLECKEN DEN BODEN",
+      L"LE AUTO TENGONO IL SANGUE DEI PEDONI INVESTITI, E GOMME, PASSI E SPARI MACCHIANO IL SUOLO",
+      L"LOS COCHES GUARDAN LA SANGRE DE LOS ATROPELLADOS, Y RUEDAS, PASOS Y DISPAROS MANCHAN EL SUELO"}},
     {L"SOFT", NULL, {L"DOUCES", L"WEICH", L"MORBIDE", L"SUAVES"}},
     {L"PRESET", NULL, {L"PRESET", L"VOREINSTELLUNG", L"PRESET", L"PREAJUSTE"}},
     {L"CLASSIC", NULL, {L"CLASSIQUE", L"KLASSISCH", L"CLASSICO", L"CLÁSICO"}},
@@ -808,6 +817,9 @@ const RussianText kRussian[] = {
     {L"SHADOWS", L"ТЕНИ"},
     {L"AMBIENT OCCLUSION", L"ФОНОВОЕ ЗАТЕНЕНИЕ"},
     {L"FIRE EFFECTS", L"ЭФФЕКТЫ ОГНЯ"},
+    {L"BLOOD EFFECTS", L"ЭФФЕКТЫ КРОВИ"},
+    {L"CARS KEEP THE BLOOD OF THE PEDS THEY RUN OVER, AND TYRES, FEET AND SHOTS STAIN THE GROUND",
+     L"НА МАШИНАХ ОСТАЕТСЯ КРОВЬ СБИТЫХ, А ШИНЫ, НОГИ И ВЫСТРЕЛЫ ПАЧКАЮТ ЗЕМЛЮ"},
     {L"SOFT", L"МЯГКИЕ"},
     {L"PRESET", L"ПРЕСЕТ"},
     {L"CLASSIC", L"КЛАССИКА"},
@@ -1137,6 +1149,8 @@ const char* ScreenName(Id id)
             return "port_frenzy_time";
         case kFrenzyTargets:
             return "port_frenzy_targets";
+        case kBloodEffects:
+            return "port_blood_effects";
         default:
             return "car_headlights";
     }
@@ -1418,12 +1432,12 @@ const s32 kEnhancedMsaa = 4;
 #endif
 #if defined(__vita__)
 const PresetValue kPresetValues[] = {{kTrueColour, {0, 1}}, {kBloom, {0, 2}},      {kTextureFilter, {0, 2}}, {kShadows, {0, 1}},
-                                     {kHeadlights, {0, 1}}, {kLightEffects, {0, 1}}, {kFireEffects, {0, 1}}};
+                                     {kHeadlights, {0, 1}}, {kLightEffects, {0, 1}}, {kFireEffects, {0, 1}}, {kBloodEffects, {0, 1}}};
 #else
 const PresetValue kPresetValues[] = {{kTrueColour, {0, 1}},   {kBloom, {0, 2}},        {kPerPixelLighting, {0, 1}},
                                      {kTextureFilter, {0, 2}}, {kAntiAliasing, {0, kEnhancedMsaa}}, {kShadows, {0, 1}},
                                      {kHeadlights, {0, 1}},    {kLightEffects, {0, 1}}, {kAmbientOcclusion, {0, 1}},
-                                     {kFireEffects, {0, 1}}};
+                                     {kFireEffects, {0, 1}}, {kBloodEffects, {0, 1}}};
 #endif
 const s32 kNumPresetValues = sizeof(kPresetValues) / sizeof(kPresetValues[0]);
 
@@ -1453,7 +1467,7 @@ bool OtherPresetValuesEnhanced()
 {
     for (s32 i = 0; i < kNumPresetValues; i++)
     {
-        if (kPresetValues[i].mId != kAmbientOcclusion && kPresetValues[i].mId != kFireEffects && kPresetValues[i].mId != kBloom && kPresetValues[i].mId != kAntiAliasing && PresetSetting(kPresetValues[i].mId) != PresetTarget(kPresetValues[i], kEnhanced))
+        if (kPresetValues[i].mId != kAmbientOcclusion && kPresetValues[i].mId != kFireEffects && kPresetValues[i].mId != kBloodEffects && kPresetValues[i].mId != kBloom && kPresetValues[i].mId != kAntiAliasing && PresetSetting(kPresetValues[i].mId) != PresetTarget(kPresetValues[i], kEnhanced))
         {
             return false;
         }
@@ -1690,6 +1704,10 @@ Id Requirement(Id id)
     {
         return kMinimap;
     }
+    if (id == kBloodEffects)
+    {
+        return kBlood;
+    }
     return id == kAimCamera || id == kStrafeAnimation || id == kCrosshair ? kControls : kCount;
 }
 
@@ -1904,6 +1922,8 @@ const wchar_t* Help(Id id)
 #else
             return L"HEAT HAZE, SMOKE AND EMBERS AROUND FIRES";
 #endif
+        case kBloodEffects:
+            return L"CARS KEEP THE BLOOD OF THE PEDS THEY RUN OVER, AND TYRES, FEET AND SHOTS STAIN THE GROUND";
         case kMinimap:
             return L"A MAP OF THE STREETS AROUND YOU, WITH JOBS AND TARGETS";
         case kMinimapOnly:
@@ -2034,6 +2054,11 @@ bool AmbientOcclusion()
 bool FireEffects()
 {
     return Screen(kFireEffects) != 0;
+}
+
+bool BloodEffects()
+{
+    return Screen(kBloodEffects) != 0;
 }
 
 // The original's max_frame_rate is not read: off, it ran the game as fast as the machine.
@@ -2463,6 +2488,7 @@ void Change(Id id, s32 delta)
         case kKfRespawn:
         case kAmbientOcclusion:
         case kFireEffects:
+        case kBloodEffects:
         case kMinimap:
         case kMinimapOnly:
         case kGodMode:

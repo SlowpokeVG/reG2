@@ -208,8 +208,17 @@ a `fstyle.sty` given font 7's letters in font 6's colours keeps them red (`port/
 Buka's: md5 `b1cac5cb31e0f09988e5c2fdc945066e` in, `962b2d7d3788828ebdcfc024644dd409` out). In a game the language does not change
 to or from Russian (the city's style holds the fonts): the main menu does it, and reloads `fstyle.sty`.
 
-OPTIONS has six pages: GAME (language, text speed, AUTOSAVE, RETRY JOBS, FRENZY RESPAWN, INFINITE LIVES, blood, lighting and the
+OPTIONS has six pages: GAME (language, text speed, AUTOSAVE, RETRY JOBS, FRENZY RESPAWN, INFINITE LIVES, blood and BLOOD EFFECTS, lighting and the
 day and night cycle), GRAPHICS, DISPLAY (full screen, frame rate, zoom, HUD), SOUND, CHEATS and CONTROLS.
+On GAME, BLOOD EFFECTS (`port_blood_effects`, on in ENHANCED, under BLOOD; from reG2) adds blood the original design
+document asked for and the game never had. A car that kills a ped at speed keeps a little of its blood where it hit;
+new blood covers the oldest a drop at a time, and a respray or a repair washes it off. Tyres and feet that go through a
+pool of blood leave a short red track or a few footprints, and some of the blood a bullet throws off a ped stays where
+it lands. All of it dries after a while. A slow knock leaves no blood on the car. It needs BLOOD on. Here a footprint or
+a stain is one quad of a texture made once for the level's style (`blood_effects.cpp`'s PRINTS AND STAINS IN ONE
+TEXTURE), where reG2 draws it a quad a texel: running a crowd over on the pavement, 977 quads of blood a frame there,
+271 here, the same texels drawn unfiltered. PROFILER's `blood` part and its `quads of blood` (cars, tracks, prints,
+stains) give what it costs.
 CAMERA ZOOM goes from 5 steps closer to 12 further (each 9/8 of the next): at -12 the view is 4 times as wide (the
 Vita's to -6, twice as wide: [docs/vita.md](docs/vita.md)).
 CHEATS, not in a network game (nor in a replay, which plays as recorded): GOD MODE (`port_god_mode`, nothing hurts the

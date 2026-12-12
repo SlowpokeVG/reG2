@@ -25,6 +25,11 @@ Status: builds to a VPK (`port/vita`) and plays on a Vita at 60 frames per secon
     own: vitaGL gives a framebuffer one scene a frame, and a second one waits there for the GPU to finish the first.
   - FIRE EFFECTS: half the smoke's wisps, each as opaque as two over each other, and each quad cut to its frame's
     texels, for half the overdraw or less; no heat haze.
+  - BLOOD EFFECTS: as everywhere, a footprint or a stain one quad (README's BLOOD EFFECTS). Measured in the Linux build,
+    running a crowd over on the pavement: at most 271 quads of blood a frame (reG2's way: 977), 96 of them the
+    player's car, and 0.1 to 0.23 ms of the frame. Not measured on the Vita yet: at its main thread's ~4.2
+    microseconds a quad (PROFILER, 609 quads a frame in 2.58 ms of their own) that most would be about 1.1 ms a frame;
+    PROFILER's `blood` part and `quads of blood` give it. With no blood born in the last 28 seconds nothing is looked at.
   - SOFT SHADOWS: the shadow's alpha blurred over 3 x 3 bilinear taps and drawn straight into the scene (overlaps
     darken twice, as the original's).
   - TRUE COLOUR, and TRILINEAR filtering in place of anisotropic: vitaGL makes the mip levels (`glGenerateMipmap`).

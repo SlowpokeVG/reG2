@@ -88,6 +88,8 @@
 #include "../port/src/heat_haze.hpp"
 // Port: TWIN STICK split frames freed with the game's palettes (FreeSplits).
 #include "../port/src/twin_stick.hpp"
+// Port: BLOOD EFFECTS forgotten at the game's end (Reset).
+#include "../port/src/blood_effects.hpp"
 // Port: the level's loading timed in the log (LoadGameFiles).
 #include "../port/src/retry.hpp"
 #define PORT_LOAD_LAP(part) PortRetry::LoadLap(part)
@@ -1409,6 +1411,7 @@ Game::~Game()
     // the next game's first logic step, before Game::Draw sets it again.
     gViewCamera = NULL;
     PortTwinStick::FreeSplits();
+    PortBloodEffects::Reset();
 #endif
 
     GTA2_DELETE_AND_NULL(gpRng);

@@ -3,6 +3,7 @@
 #if defined(GTA2_PORT)
 // Port: frames between logic steps, the port's lights (headlights, light effects), the day and night cycle,
 // ambient occlusion and FIRE SMOKE.
+#include "../port/src/blood_effects.hpp"
 #include "../port/src/fire_smoke.hpp"
 #include "../port/src/frame_loop.hpp"
 #include "../port/src/lights.hpp"
@@ -3708,6 +3709,10 @@ void MapRenderer::Draw()
     {
         if (zLayer != 0)
         {
+#if defined(GTA2_PORT)
+            // Port: BLOOD EFFECTS' tyre tracks at this height, drawn with its sprites (SpriteTree::Draw).
+            PortBloodEffects::GroundLayer(zLayer);
+#endif
             gSpriteRenderer->Draw(zLayer); // draw all sprites at zLayer
 #if defined(GTA2_PORT)
             // Port: FIRE SMOKE at this height, with the sprites, so that the blocks drawn next hide it as they do them.
@@ -3883,6 +3888,9 @@ void MapRenderer::Draw()
             }
         }
     }
+#if defined(GTA2_PORT)
+    PortBloodEffects::GroundLayer(7);
+#endif
     gSpriteRenderer->Draw(7);    // draw all sprites on the highest layer
 #if defined(GTA2_PORT)
     PortColumns::Forget();

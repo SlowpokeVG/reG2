@@ -43,6 +43,7 @@ enum Zone
     kSprites, // SpriteRenderer's sprites of a layer
     kShadows, // the sprites' soft shadows (shadows.cpp)
     kQuads, // the renderer's side of a sprite or a picture (gbh_DrawQuad)
+    kBlood, // BLOOD EFFECTS' draws (blood_effects.cpp): the cars' drops, the tracks, prints and stains on the ground
     kLamps,
     kFire,
     kShotFlashes, // the shots' flashes (shot_flash.cpp), drawn with the fire's layers
@@ -78,6 +79,10 @@ enum Counter
     kGridQueries, // the collision grid's queries (SpriteGrid: what collides with a sprite or a rect, the nearest sprite)
     kGridLinks, // the sprites looked at in them, a cell's each
     kGridCells, // the grid's cells stepped over to reach a query's, an add's or a removal's (a row is a list)
+    kBloodCarQuads, // BLOOD EFFECTS' quads drawn: the cars' drops,
+    kBloodTrackQuads, // the tyres' tracks,
+    kBloodPrintQuads, // the footprints, a quad a texel,
+    kBloodStainQuads, // the shots' stains, a quad a texel
     kCounters
 };
 
