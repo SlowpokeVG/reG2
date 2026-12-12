@@ -340,10 +340,11 @@ f32 ArtHeight(Art art)
     return sPictures[art].mHeight * PictureScale(art);
 }
 
-// Its fade in, from its upload.
+// Its fade in, from its upload: 0 to 1. Unclamped it grew past 1 with time, and a photo's fade over the one before,
+// multiplied by it, ended in a frame or two: the old photo flashed between the two pages.
 f32 Shown(Art art)
 {
-    return (SDL_GetTicks() - sPictures[art].mShownAt) / kFadeMs;
+    return SDL_min((SDL_GetTicks() - sPictures[art].mShownAt) / kFadeMs, 1.0f);
 }
 
 struct Vertex
