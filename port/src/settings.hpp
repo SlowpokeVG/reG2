@@ -65,6 +65,8 @@ enum Id
     kTrafficDensity,
     kProfiler,
     kMulticore,
+    kFrenzyTime,
+    kFrenzyTargets,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -182,6 +184,11 @@ const s32 kMinDensity = 4;
 const s32 kMaxDensity = 8;
 bool GodMode();
 bool AllWeapons();
+// FRENZY TIME and FRENZY TARGETS: a kill frenzy's time, in percent of the script's (100, 150, 200, 300), and how many it
+// asks for (100, 75, 50, 25), its timer and counter with them (ScriptThread.cpp: START_BASIC_KF). 100 in a network game
+// or a replay.
+s32 FrenzyTimePercent();
+s32 FrenzyTargetPercent();
 s32 PedDensity();
 s32 TrafficDensity();
 // PROFILER (profiler.hpp): where the frame's time goes, in the log every 5 seconds.

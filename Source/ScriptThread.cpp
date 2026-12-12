@@ -61,6 +61,7 @@
 #include "../port/src/retry.hpp"
 #include "../port/src/saves.hpp"
 #include "../port/src/net_hooks.hpp" // a network client's level start (gPortScriptCommandRuns)
+#include "../port/src/settings.hpp" // FRENZY TIME, FRENZY TARGETS
 #endif
 // Back to force inline
 #define INLINE_MODE __forceinline
@@ -5361,6 +5362,30 @@ void ScriptThread::Handle_CHAR_SUNK()
     ScriptThread::Next(gBasePtr);
 }
 
+#if defined(GTA2_PORT)
+// Port: FRENZY TIME and FRENZY TARGETS (settings.hpp). A kill frenzy is START_BASIC_KF, START_BONUS and DO_BASIC_KF one
+// after the other (all 60 of the three cities'); its START_BASIC_KF names the START_BONUS whose rule they scale, and
+// keeps the time's percent for its DO_BASIC_KF's timer. The scripts' other bonuses (jobs, bonus levels) are left.
+static s16 sPortFrenzyBonusCmd = -1;
+static s32 sPortFrenzyTimePercent = 100;
+
+static void PortScaleFrenzyBonus(s32* pTimeLimit, s32* pTargetCount)
+{
+    if (gBasePtr->mCmdThis != sPortFrenzyBonusCmd)
+    {
+        return;
+    }
+    sPortFrenzyBonusCmd = -1;
+    if (*pTimeLimit != 0xFFFF)
+    {
+        *pTimeLimit = *pTimeLimit * sPortFrenzyTimePercent / 100;
+    }
+    const s32 share = PortSettings::FrenzyTargetPercent();
+    const s32 target = (*pTargetCount * share + 99) / 100;
+    *pTargetCount = target < 1 ? 1 : target;
+}
+#endif
+
 MATCH_FUNC(0x50df10)
 void ScriptThread::StartBonus()
 {
@@ -5431,6 +5456,23 @@ void ScriptThread::StartBonus()
         gMap_0x370->FindZoneByName(gScriptManager->FindStringById(pCmd->mZoneStrId)->get_name());
     }
 
+#if defined(GTA2_PORT)
+    s32 time_limit = pCmd->mTimeLimit;
+    s32 target_count = static_cast<u8>(pCmd->mTargetCount);
+    PortScaleFrenzyBonus(&time_limit, &target_count);
+    pPointer->mCounter = gGame_0x40->mLocalPlayer->mScores.mBonuses.AllocRule(event_type,
+                                                                            car_model,
+                                                                            occupation,
+                                                                            gang_idx,
+                                                                            pCmd->mRemap,
+                                                                            pCmd->mDeathCause,
+                                                                            alt_car_model,
+                                                                            time_limit,
+                                                                            check_mode,
+                                                                            static_cast<u8>(target_count),
+                                                                            pCmd->mReward,
+                                                                            NULL);
+#else
     pPointer->mCounter = gGame_0x40->mLocalPlayer->mScores.mBonuses.AllocRule(event_type,
                                                                                                                    car_model,
                                                                                                                    occupation,
@@ -5443,6 +5485,7 @@ void ScriptThread::StartBonus()
                                                                                                                    pCmd->mTargetCount,
                                                                                                                    pCmd->mReward,
                                                                                                                    NULL);
+#endif
 
     ScriptThread::Next(gBasePtr);
 }
@@ -6723,6 +6766,9 @@ void ScriptThread::Handle_START_BASIC_KF() // START_BASIC_KF_TEMPLATE
 #if defined(GTA2_PORT)
         // Port: RETRY JOBS, the checkpoint written as a kill frenzy starts, before anything marks it started.
         PortRetry::BeforeStart(PortSaves::kBeforeFrenzy);
+        // Port: FRENZY TIME and FRENZY TARGETS, for the bonus this frenzy starts next
+        sPortFrenzyBonusCmd = gBasePtr->mCmdNext;
+        sPortFrenzyTimePercent = PortSettings::FrenzyTimePercent();
 #endif
         gScriptManager->SetKillFrenzyActive(true);
         ScriptThread::DisableThread(pCmd->mTriggername);
@@ -6777,7 +6823,12 @@ void ScriptThread::Handle_DO_BASIC_KF()
     if (!mCmdInitialised)
     {
         pTimerIDPointer = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(pCmd->mTimername));
+#if defined(GTA2_PORT)
+        // Port: FRENZY TIME, the timer as long as its bonus (StartBonus)
+        pTimerIDPointer->mIndex = gHud_2B00->mPagers.CreateTimer(pCmd->mTimeLimit * sPortFrenzyTimePercent / 100);
+#else
         pTimerIDPointer->mIndex = gHud_2B00->mPagers.CreateTimer(pCmd->mTimeLimit);
+#endif
         SCR_POINTER* pOnScreenCounter = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(pCmd->mOnscreenname));
         SCR_POINTER* pCounter = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(pCmd->mCountername));
         pOnScreenCounter->mIndex = gHud_2B00->mPagers.AddOnScreenCounter(&pCounter->mCounter);
@@ -6789,8 +6840,14 @@ void ScriptThread::Handle_DO_BASIC_KF()
         {
             SCR_POINTER* pBonusType = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(pCmd->mBonusname));
             SCR_POINTER* pCounter = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(pCmd->mCountername));
+#if defined(GTA2_PORT)
+            // Port: FRENZY TARGETS, the count left from its bonus's own target (the script's total in all 60 frenzies)
+            pCounter->mCounter = gGame_0x40->mLocalPlayer->mScores.mBonuses.GetTargetCount(pBonusType->mIndex) -
+                gGame_0x40->mLocalPlayer->mScores.mBonuses.GetProgressCount(pBonusType->mIndex);
+#else
             pCounter->mCounter = pCmd->mTargetTotal -
                 gGame_0x40->mLocalPlayer->mScores.mBonuses.GetProgressCount(pBonusType->mIndex);
+#endif
 
             Ped* pPed = pPlayerPedCmdPointer->mChar;
 

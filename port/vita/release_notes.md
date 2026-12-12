@@ -11,6 +11,7 @@ reG2 for PS Vita: the whole of GTA2 running natively on the Vita, with reG2's ex
 - A script command on a character or car the game had no room to create does nothing, where it crashed (as the 11.43 fan patch does for one of them).
 - "Sink or Swim" (Residential): the job is no longer lost when the crane brings the taxi over the water from the side.
 - A car dropped onto a crusher where nobody has seen it no longer crashes the game.
+- CHEATS: FRENZY TIME (a kill frenzy's time X1.5, X2 or X3) and FRENZY TARGETS (X0.75, X0.5 or X0.25 of what it asks for), its timer and counter with them.
 - A church saves the game again for a player who walks out of it by any side and comes back; it did only after leaving to the west or the south.
 
 ## New in 1.3

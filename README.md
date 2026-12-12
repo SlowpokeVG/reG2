@@ -53,7 +53,8 @@ Get `reg2.vpk` from [Releases](../../releases).
   on R and L, or on Cross and Square. Every button can be rebound in OPTIONS, CONTROLS, and the menus show the Vita's
   buttons.
 - **reG2's comforts.** Autosave, job retry, frenzy respawn, infinite lives, a real options menu, HUD scale.
-- **CHEATS page** (OPTIONS, CHEATS): GOD MODE, ALL WEAPONS, CAMERA ZOOM (up to twice as wide), PEDESTRIANS and
+- **CHEATS page** (OPTIONS, CHEATS): GOD MODE, ALL WEAPONS, FRENZY TIME (a kill frenzy's time X1.5 to X3) and
+  FRENZY TARGETS (how many it asks for, X0.75 to X0.25), CAMERA ZOOM (up to twice as wide), PEDESTRIANS and
   TRAFFIC (as dense as the original's in however much the view holds, up to twice that), SHOW FPS, PROFILER, which
   writes where each frame's time goes to the log, and MULTICORE (on), the map's lighting on all three cores.
 - Not on the Vita: multiplayer, touch controls, per pixel lighting, ambient occlusion, anti-aliasing, heat haze.

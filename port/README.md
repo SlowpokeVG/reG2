@@ -214,7 +214,13 @@ CAMERA ZOOM goes from 5 steps closer to 12 further (each 9/8 of the next): at -1
 Vita's to -6, twice as wide: [docs/vita.md](docs/vita.md)).
 CHEATS, not in a network game (nor in a replay, which plays as recorded): GOD MODE (`port_god_mode`, nothing hurts the
 player: the RSJABBER cheat's invulnerability), ALL WEAPONS (`port_all_weapons`: the GODOFGTA cheat's weapons, their
-ammo kept full), PEDESTRIANS and TRAFFIC (`port_ped_density`, `port_traffic_density`, in quarters: 4 X1 to 8 X2; the
+ammo kept full), FRENZY TIME and FRENZY TARGETS (`port_frenzy_time`, `port_frenzy_targets`: 0 to 3, a kill frenzy's
+time X1, X1.5, X2, X3 and how many it asks for X1, X0.75, X0.5, X0.25, rounded up). A frenzy is START_BASIC_KF,
+START_BONUS and DO_BASIC_KF one after the other in all 60 of the three cities; the second's bonus rule is what passes
+or fails it, with its own time in ticks, and the third only shows a timer and counter. Both are scaled, so the timer
+runs out with the rule (a script with only the timer's seconds changed still fails at the rule's time, with that much
+left on the clock: measured on a Residential frenzy). The jobs' and bonus levels' bonuses are left as they are.
+PEDESTRIANS and TRAFFIC (`port_ped_density`, `port_traffic_density`, in quarters: 4 X1 to 8 X2; the
 X1 to X8 of before read as X1 to X2): the people and cars the original has, as dense in however much of the streets
 the view holds, times the setting. The original's limits are a count in its view whatever its size (a zone's walkers
 on screen, 16 traffic cars), so a wider screen or a zoom out had them thinner: they are scaled by the view's area over

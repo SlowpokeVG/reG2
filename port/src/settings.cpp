@@ -106,7 +106,7 @@ const Id kSoundSettings[] = {kSfxVolume, kMusicVolume, k3dSound};
 #endif
 const s32 kNumSoundSettings = sizeof(kSoundSettings) / sizeof(kSoundSettings[0]);
 // Their own page, with the view's settings that make a test of the frame rate: what is drawn, and how fast.
-const Id kCheatsSettings[] = {kGodMode, kAllWeapons, kPedDensity, kTrafficDensity, kViewGroup, kZoom, kShowFps, kProfiler, kMulticore};
+const Id kCheatsSettings[] = {kGodMode, kAllWeapons, kFrenzyTime, kFrenzyTargets, kPedDensity, kTrafficDensity, kViewGroup, kZoom, kShowFps, kProfiler, kMulticore};
 const s32 kNumCheatsSettings = sizeof(kCheatsSettings) / sizeof(kCheatsSettings[0]);
 
 namespace
@@ -114,7 +114,7 @@ namespace
 const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", L"TEXT SPEED", L"LANGUAGE",
                                        L"FULL SCREEN", L"BRIGHTNESS", L"LIGHTING", L"EXPLODING SCORES", L"FRAME LIMIT",
                                        L"TRUE COLOUR", L"BLOOM", L"PIXEL LIGHTING", L"CAR HEADLIGHTS",
-                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC", L"PROFILER", L"MULTICORE"};
+                                       L"VSYNC", L"DISPLAY MODE", L"CAMERA ZOOM", L"HUD SCALE", L"SAFE AREA", L"LIGHT EFFECTS", L"TEXTURE FILTERING", L"ANTI-ALIASING", L"SHADOWS", L"PRESET", L"CYCLE LENGTH", L"START TIME", L"CLOCK", L"CONTROLS", L"AIM CAMERA", L"STRAFE ANIMATION", L"VIBRATION", L"BLOOD", L"CHECK FOR UPDATES", L"SHOW FPS", L"AUTOSAVE", L"RETRY JOBS", L"FRENZY RESPAWN", L"INFINITE LIVES", L"AMBIENT OCCLUSION", L"FIRE EFFECTS", L"CROSSHAIR", L"MINIMAP", L"MINIMAP ONLY", L"MINIMAP STYLE", L"CAR CAMERA", L"CAR ZOOM", L"TOUCH CONTROLS", L"SIZE", L"OPACITY", L"ASPECT RATIO", L"DRIVING", L"GOD MODE", L"ALL WEAPONS", L"PEDESTRIANS", L"TRAFFIC", L"PROFILER", L"MULTICORE", L"FRENZY TIME", L"FRENZY TARGETS"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN"};
 
 struct Language
@@ -145,6 +145,12 @@ const wchar_t* const kMinimapSkins[] = {L"SCANNER", L"RADAR"};
 const s32 kNumMinimapSkins = sizeof(kMinimapSkins) / sizeof(kMinimapSkins[0]);
 // In the order of PortCarCameraMode.
 const wchar_t* const kCarCameras[] = {L"ORIGINAL", L"CENTRED", L"LOCKED"};
+// FRENZY TIME and FRENZY TARGETS, in percent of the script's; the first shows as ORIGINAL.
+const s32 kFrenzyTimes[] = {100, 150, 200, 300};
+const s32 kFrenzyTargetShares[] = {100, 75, 50, 25};
+const wchar_t* const kFrenzyTimeNames[] = {L"X1", L"X1.5", L"X2", L"X3"};
+const wchar_t* const kFrenzyTargetNames[] = {L"X1", L"X0.75", L"X0.5", L"X0.25"};
+const s32 kNumFrenzySteps = sizeof(kFrenzyTimes) / sizeof(kFrenzyTimes[0]);
 const s32 kNumCarCameras = sizeof(kCarCameras) / sizeof(kCarCameras[0]);
 // In the order of port_aspect_ratio's values (video_port.cpp's FitAspect).
 const wchar_t* const kAspectRatios[] = {L"AUTO", L"4:3", L"16:10", L"16:9", L"21:9"};
@@ -590,6 +596,14 @@ const Translation kTranslations[] = {
     {L"TRAFFIC", NULL, {L"CIRCULATION", L"VERKEHR", L"TRAFFICO", L"TRÁFICO"}},
     {L"PROFILER", NULL, {L"PROFILEUR", L"PROFILER", L"PROFILER", L"PERFILADOR"}},
     {L"MULTICORE", NULL, {L"MULTICOEUR", L"MEHRKERN", L"MULTICORE", L"MULTINÚCLEO"}},
+    {L"FRENZY TIME", NULL, {L"TEMPS DES FRENESIES", L"AMOKLAUF-ZEIT", L"TEMPO FRENESIE", L"TIEMPO DE FRENESÍES"}},
+    {L"FRENZY TARGETS", NULL, {L"CIBLES DES FRENESIES", L"AMOKLAUF-ZIELE", L"BERSAGLI FRENESIE", L"OBJETIVOS DE FRENESÍES"}},
+    {L"A KILL FRENZY'S TIME, TIMES THE ORIGINAL'S", NULL,
+     {L"LE TEMPS D'UNE FRENESIE, FOIS CELUI DE L'ORIGINAL", L"DIE ZEIT EINES AMOKLAUFS, MAL DIE DES ORIGINALS",
+      L"IL TEMPO DI UNA FRENESIA, PER QUELLO DELL'ORIGINALE", L"EL TIEMPO DE UN FRENESÍ, POR EL DEL ORIGINAL"}},
+    {L"HOW MANY A KILL FRENZY ASKS FOR, TIMES THE ORIGINAL'S", NULL,
+     {L"CE QU'UNE FRENESIE DEMANDE, FOIS CE QUE DEMANDE L'ORIGINAL", L"WIE VIELE EIN AMOKLAUF VERLANGT, MAL DIE DES ORIGINALS",
+      L"QUANTI NE CHIEDE UNA FRENESIA, PER QUELLI DELL'ORIGINALE", L"CUÁNTOS PIDE UN FRENESÍ, POR LOS DEL ORIGINAL"}},
     {L"THE MAP'S LIGHTING ON ALL THREE CORES. OFF: ON ONE, AS BEFORE", NULL,
      {L"L'ECLAIRAGE DE LA CARTE SUR LES TROIS COEURS. NON : SUR UN SEUL, COMME AVANT",
       L"DIE BELEUCHTUNG DER KARTE AUF ALLEN DREI KERNEN. AUS: AUF EINEM, WIE ZUVOR",
@@ -909,6 +923,10 @@ const RussianText kRussian[] = {
     {L"TRAFFIC", L"МАШИНЫ"},
     {L"PROFILER", L"ПРОФАЙЛЕР"},
     {L"MULTICORE", L"МНОГОЯДЕРНОСТЬ"},
+    {L"FRENZY TIME", L"ВРЕМЯ ЖАЖДЫ СМЕРТИ"},
+    {L"FRENZY TARGETS", L"ЦЕЛИ ЖАЖДЫ СМЕРТИ"},
+    {L"A KILL FRENZY'S TIME, TIMES THE ORIGINAL'S", L"ВРЕМЯ ЖАЖДЫ СМЕРТИ: ВО СКОЛЬКО РАЗ БОЛЬШЕ ОРИГИНАЛА"},
+    {L"HOW MANY A KILL FRENZY ASKS FOR, TIMES THE ORIGINAL'S", L"СКОЛЬКО ЖАЖДА СМЕРТИ ТРЕБУЕТ: ДОЛЯ ОТ ОРИГИНАЛА"},
     {L"THE MAP'S LIGHTING ON ALL THREE CORES. OFF: ON ONE, AS BEFORE", L"ОСВЕЩЕНИЕ КАРТЫ НА ВСЕХ ТРЕХ ЯДРАХ. ВЫКЛ: НА ОДНОМ, КАК РАНЬШЕ"},
     {L"WHERE THE FRAME'S TIME GOES, IN THE LOG EVERY 5 SECONDS", L"КУДА УХОДИТ ВРЕМЯ КАДРА, В ЛОГ КАЖДЫЕ 5 СЕКУНД"},
     {L"NOTHING HURTS YOU", L"ТЕБЕ НИЧТО НЕ ВРЕДИТ"},
@@ -1115,6 +1133,10 @@ const char* ScreenName(Id id)
             return "port_profiler";
         case kMulticore:
             return "port_multicore";
+        case kFrenzyTime:
+            return "port_frenzy_time";
+        case kFrenzyTargets:
+            return "port_frenzy_targets";
         default:
             return "car_headlights";
     }
@@ -1781,6 +1803,17 @@ bool AllWeapons()
     return Screen(kAllWeapons) != 0;
 }
 
+s32 FrenzyTimePercent()
+{
+    return IsNetworkGame() || PortSaves::Replaying() ? 100 : kFrenzyTimes[Clamp(Screen(kFrenzyTime), 0, kNumFrenzySteps - 1)];
+}
+
+s32 FrenzyTargetPercent()
+{
+    return IsNetworkGame() || PortSaves::Replaying() ? 100
+                                                      : kFrenzyTargetShares[Clamp(Screen(kFrenzyTargets), 0, kNumFrenzySteps - 1)];
+}
+
 bool Profiler()
 {
     return Screen(kProfiler) != 0;
@@ -1913,6 +1946,10 @@ const wchar_t* Help(Id id)
             return L"NOTHING HURTS YOU";
         case kAllWeapons:
             return L"EVERY WEAPON, ITS AMMO KEPT FULL";
+        case kFrenzyTime:
+            return L"A KILL FRENZY'S TIME, TIMES THE ORIGINAL'S";
+        case kFrenzyTargets:
+            return L"HOW MANY A KILL FRENZY ASKS FOR, TIMES THE ORIGINAL'S";
 #if defined(__vita__)
         // The Vita has no network game.
         case kPedDensity:
@@ -2200,6 +2237,20 @@ void Value(Id id, wchar_t* pOut)
             else
             {
                 wcscpy(pOut, Translate(L"ORIGINAL"));
+            }
+            break;
+        }
+        case kFrenzyTime:
+        case kFrenzyTargets:
+        {
+            const s32 step = Clamp(Screen(id), 0, kNumFrenzySteps - 1);
+            if (step == 0)
+            {
+                wcscpy(pOut, Translate(L"ORIGINAL"));
+            }
+            else
+            {
+                wcscpy(pOut, id == kFrenzyTime ? kFrenzyTimeNames[step] : kFrenzyTargetNames[step]);
             }
             break;
         }
@@ -2497,6 +2548,10 @@ void Change(Id id, s32 delta)
             break;
         case kCarCamera:
             gRegistry.Set_Screen_Setting(ScreenName(id), Wrap(CarCamera() + delta, kNumCarCameras));
+            break;
+        case kFrenzyTime:
+        case kFrenzyTargets:
+            gRegistry.Set_Screen_Setting(ScreenName(id), Wrap(Clamp(Screen(id), 0, kNumFrenzySteps - 1) + delta, kNumFrenzySteps));
             break;
         case kPedDensity:
             gRegistry.Set_Screen_Setting(ScreenName(id), Clamp(PedDensity() + delta, kMinDensity, kMaxDensity));

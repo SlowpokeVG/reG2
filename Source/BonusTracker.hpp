@@ -49,6 +49,14 @@ class BonusTracker
         return mBonuses[idx].mProgressCount;
     }
 
+#if defined(GTA2_PORT)
+    // Port: what the rule counts to (FRENZY TARGETS, ScriptThread.cpp)
+    inline u8 GetTargetCount(u16 idx) const
+    {
+        return mBonuses[idx].mTargetCount;
+    }
+#endif
+
     // 9.6f 0x476680
     inline void DeactivateBonus(u16 idx)
     {
