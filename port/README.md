@@ -276,7 +276,8 @@ The bottom right corner shows the player's position in the map's blocks (X, Y an
 
 Saves are kept per city, in `player/`:
 
-- A church save goes to `plyslotN.svg`, as in the original, and to a copy for its city.
+- A church save goes to `plyslotN.svg`, as in the original, and to a copy for its city. It keeps the power-ups (armour,
+  the jail card, the timed ones), which the original read back from a save but never wrote.
 - AUTOSAVE (`port_autosave`) saves the city after each job or kill frenzy, once the player is safe, and
   as he leaves it through the exit arrow (a few steps back from it). SAVING shows at the top of the
   screen, SAVE FAILED in red if the file could not be written; the game goes on. With it on, the pause

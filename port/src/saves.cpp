@@ -596,17 +596,19 @@ void FillSave(SaveData* pSave)
     pSave->mPad4E = 0;
     pSave->mPad4F = 0;
     pSave->mUnused50 = 0;
+    // The power-ups' timers (armour, the jail card, the timed ones): Player::RestorePowerUpsFromSave reads them, but the
+    // original never wrote them (CopyPlayerDataToSave), so a church save lost the armour. Every save keeps them.
+    Player* pPlayer = gGame_0x40->mLocalPlayer;
+    for (s32 i = 0; i < GTA2_COUNTOF_S(stats.mPowerUps); i++)
+    {
+        stats.mPowerUps[i] = pPlayer->mPowerUpTimers[i];
+    }
     if (sWriting == kWritingChurchSave)
     {
         return;
     }
     pSave->mPad4F = static_cast<char_type>(sWriting == kWritingCheckpoint ? sWritingCheckpoint : kNoCheckpoint);
-    Player* pPlayer = gGame_0x40->mLocalPlayer;
     pSave->mUnused50 = kExactSpawn;
-    for (s32 i = 0; i < GTA2_COUNTOF_S(stats.mPowerUps); i++)
-    {
-        stats.mPowerUps[i] = pPlayer->mPowerUpTimers[i];
-    }
     Spot spot;
     if (sWriting == kWritingCheckpoint || sAutosaveAtSpot)
     {
