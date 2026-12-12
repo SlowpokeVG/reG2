@@ -12,6 +12,7 @@ class Sprite;
 class Hud_ArrowTargets;
 
 void port_DrawMinimap(s32 slot, s32 width, s32 height, const u32* pRgba, u32 version, const f32* pXyuv, const u32* pColours, s32 count);
+void port_ReadyMinimap(s32 slot, s32 width, s32 height, const u32* pRgba, u32 version);
 void port_ClipMinimap(const f32* pRect);
 void port_AddMinimap(bool add);
 
@@ -121,6 +122,8 @@ const Sprite* ReadySprite();
 void Step();
 // The MAP's picture, from the map and the territories.
 void BuildStyled();
+// BuildStyled on the first frame the gangs' territories are known, once a level: true if it made the picture then.
+bool PrepareStyled();
 // A gang's colour from the player's style (its respect meter's pip); false if it has none.
 bool GangColour(s32 arrowColour, f32* pRgb);
 // Where the level is played, in blocks (left, top, right, bottom): its largest stretch of land. The MAP opens on it

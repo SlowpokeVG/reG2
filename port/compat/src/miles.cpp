@@ -608,12 +608,21 @@ Limiter sLimiter;
 
 // port_MovieSoundOpen's stream, converted to the mix's format and rate.
 SDL_AudioStream* sMovieSound;
+// Mixes that found the movie's sound run out once it had begun, and more came after: each a gap heard, the movie's
+// frames late. Those after its last sound are its end.
+int sMovieShort;
+int sMovieShortSince; // since the last sound queued
+bool sMovieFed;
 
 void MixMovieSound(float* out, int frames)
 {
     static std::vector<float> sBuf;
     sBuf.resize((size_t)frames * 2);
     const int got = SDL_GetAudioStreamData(sMovieSound, sBuf.data(), (int)(sBuf.size() * sizeof(float)));
+    if (sMovieFed && got < (int)(sBuf.size() * sizeof(float)))
+    {
+        sMovieShortSince++;
+    }
     const float vol = sDriver->mMasterVolume / 127.0f;
     for (int i = 0; i < got / (int)sizeof(float); i++)
     {
@@ -1185,6 +1194,9 @@ bool port_MovieSoundOpen(int rate, int channels)
     const SDL_AudioSpec src = {SDL_AUDIO_S16, channels, rate};
     const SDL_AudioSpec dst = {SDL_AUDIO_F32, 2, kOutRate};
     sMovieSound = SDL_CreateAudioStream(&src, &dst);
+    sMovieShort = 0;
+    sMovieShortSince = 0;
+    sMovieFed = false;
     if (!sMovieSound)
     {
         SDL_Log("Movie sound: %s", SDL_GetError());
@@ -1198,12 +1210,19 @@ void port_MovieSoundQueue(const void* pPcm, int bytes)
     if (sMovieSound)
     {
         SDL_PutAudioStreamData(sMovieSound, pPcm, bytes);
+        sMovieFed = true;
+        sMovieShort += sMovieShortSince;
+        sMovieShortSince = 0;
     }
 }
 
 void port_MovieSoundClose()
 {
     LOCK;
+    if (sMovieSound && sMovieFed)
+    {
+        SDL_Log("Movie sound: %d mixes ran out of it before its end", sMovieShort);
+    }
     SDL_DestroyAudioStream(sMovieSound);
     sMovieSound = NULL;
 }

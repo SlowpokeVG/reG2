@@ -26,6 +26,7 @@
 #include <string.h>
 #include <algorithm>
 #include <array>
+#include <SDL3/SDL.h>
 #endif
 
 namespace PortMinimap
@@ -820,8 +821,14 @@ void ToggleWaypoint(f32 x, f32 y, f32 radius)
     sWaypointY = MinF(MaxF(y, 0.0f), static_cast<f32>(kMapBlocks));
 }
 
+// What the styled map was last made from (BuildStyled): the gangs' territories and colours, and the map's version.
+static std::vector<f32> sStyledFrom;
+static u32 sStyledMapVersion;
+static bool sStyledMade;
+
 // The map's own colours, each gang's territory tinted with the gang's colour and edged with it, as San Andreas shows
-// the territories of its gang wars.
+// the territories of its gang wars. Made again only when the territories or their colours changed: the MAP opens with
+// every pause, and the million texels and their upload took a moment on the Vita.
 void BuildStyled()
 {
     static s8 sTurf[kMapBlocks][kMapBlocks]; // index in sGangs and colours, -1 none
@@ -837,6 +844,26 @@ void BuildStyled()
         }
         colours.push_back(rgb);
     }
+    std::vector<f32> from;
+    for (const Turf& turf : sTurfs)
+    {
+        from.push_back(static_cast<f32>(std::find(sGangs.begin(), sGangs.end(), turf.mGang) - sGangs.begin()));
+        from.insert(from.end(), turf.mRect, turf.mRect + 4);
+    }
+    for (const std::array<f32, 4>& rgb : colours)
+    {
+        from.insert(from.end(), rgb.begin(), rgb.end());
+    }
+    const Picture& map = sPictures[kMapSlot][0];
+    Picture& styled = sPictures[kStyledSlot][0];
+    if (sStyledMade && from == sStyledFrom && map.mVersion == sStyledMapVersion && !styled.mPixels.empty())
+    {
+        return;
+    }
+    sStyledMade = true;
+    sStyledFrom.swap(from);
+    sStyledMapVersion = map.mVersion;
+
     memset(sTurf, -1, sizeof(sTurf));
     for (const Turf& turf : sTurfs)
     {
@@ -850,39 +877,59 @@ void BuildStyled()
         }
     }
     const auto turfAt = [](s32 x, s32 y) { return x < 0 || y < 0 || x >= kMapBlocks || y >= kMapBlocks ? -1 : sTurf[y][x]; };
-    Picture& styled = sPictures[kStyledSlot][0];
-    styled.mPixels = sPictures[kMapSlot][0].mPixels;
+    styled.mPixels = map.mPixels;
     styled.mWidth = styled.mHeight = kMapTexels;
     styled.mVersion++;
-    for (s32 ty = 0; ty < kMapTexels; ty++)
+    // By block: the blocks of no territory (most of a city) left as the map has them.
+    for (s32 by = 0; by < kMapBlocks; by++)
     {
-        for (s32 tx = 0; tx < kMapTexels; tx++)
+        for (s32 bx = 0; bx < kMapBlocks; bx++)
         {
-            const s32 bx = tx / kTexelsPerBlock, by = ty / kTexelsPerBlock;
             const s32 g = sTurf[by][bx];
             if (g < 0 || sWater[by][bx] || colours[static_cast<size_t>(g)][0] < 0)
             {
                 continue;
             }
             const f32* tint = colours[static_cast<size_t>(g)].data();
-            // The territory's edge: the outer texel of a block next to another territory or none.
-            const s32 sx = tx % kTexelsPerBlock, sy = ty % kTexelsPerBlock;
-            const bool edge = (sx == 0 && turfAt(bx - 1, by) != g) || (sx == kTexelsPerBlock - 1 && turfAt(bx + 1, by) != g) ||
-                (sy == 0 && turfAt(bx, by - 1) != g) || (sy == kTexelsPerBlock - 1 && turfAt(bx, by + 1) != g);
-            u32& c = styled.mPixels[static_cast<size_t>(ty) * kMapTexels + tx];
-            const f32 rgb[3] = {(c & 0xFF) / 255.0f, ((c >> 8) & 0xFF) / 255.0f, ((c >> 16) & 0xFF) / 255.0f};
-            const f32 lum = 0.30f * rgb[0] + 0.59f * rgb[1] + 0.11f * rgb[2];
-            const f32 k = edge ? 0.85f : 0.4f;
-            f32 out[3];
-            for (s32 i = 0; i < 3; i++)
+            // The territory's edge: the outer texels of a block next to another territory or none.
+            const bool edgeLeft = turfAt(bx - 1, by) != g, edgeRight = turfAt(bx + 1, by) != g;
+            const bool edgeTop = turfAt(bx, by - 1) != g, edgeBottom = turfAt(bx, by + 1) != g;
+            for (s32 sy = 0; sy < kTexelsPerBlock; sy++)
             {
-                // The tint keeps the map's light and shade: the gang's colour at the texel's brightness, lighter if pale.
-                const f32 tinted = tint[i] * (0.3f + 1.1f * lum + (0.5f - 0.6f * lum) * tint[3]);
-                out[i] = rgb[i] + (tinted - rgb[i]) * k;
+                u32* row = &styled.mPixels[static_cast<size_t>(by * kTexelsPerBlock + sy) * kMapTexels + bx * kTexelsPerBlock];
+                for (s32 sx = 0; sx < kTexelsPerBlock; sx++)
+                {
+                    const bool edge = (sx == 0 && edgeLeft) || (sx == kTexelsPerBlock - 1 && edgeRight) || (sy == 0 && edgeTop) ||
+                        (sy == kTexelsPerBlock - 1 && edgeBottom);
+                    u32& c = row[sx];
+                    const f32 rgb[3] = {(c & 0xFF) / 255.0f, ((c >> 8) & 0xFF) / 255.0f, ((c >> 16) & 0xFF) / 255.0f};
+                    const f32 lum = 0.30f * rgb[0] + 0.59f * rgb[1] + 0.11f * rgb[2];
+                    const f32 k = edge ? 0.85f : 0.4f;
+                    f32 out[3];
+                    for (s32 i = 0; i < 3; i++)
+                    {
+                        // The tint keeps the map's light and shade: the gang's colour at the texel's brightness, lighter if pale.
+                        const f32 tinted = tint[i] * (0.3f + 1.1f * lum + (0.5f - 0.6f * lum) * tint[3]);
+                        out[i] = rgb[i] + (tinted - rgb[i]) * k;
+                    }
+                    c = Rgba(out[0], out[1], out[2], 1.0f);
+                }
             }
-            c = Rgba(out[0], out[1], out[2], 1.0f);
         }
     }
+}
+
+bool PrepareStyled()
+{
+    if (sStyledMade || sTurfs.empty())
+    {
+        return false;
+    }
+    const Uint64 start = SDL_GetTicksNS();
+    BuildStyled();
+    SDL_Log("Minimap: the MAP's picture tinted with %d gangs' territories in %.1f ms", static_cast<int>(sGangs.size()),
+            (SDL_GetTicksNS() - start) / 1e6);
+    return true;
 }
 
 void LandBounds(f32* pRect)
@@ -945,6 +992,7 @@ void Reset()
     sDistricts.clear();
     sWaypoint = false;
     memset(sGangColourRead, 0, sizeof(sGangColourRead));
+    sStyledMade = false;
     ResetCityMap();
     // Built while the level loads, not on the first frame that shows it; the MAP and the minimap are off in a network game.
     if (!IsNetworkGame() && gGtx_0x106C && gMap_0x370 && gMap_0x370->mpDmap && gMap_0x370->mpDmap->mBlock && Load())

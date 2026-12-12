@@ -2596,6 +2596,17 @@ void port_DrawMinimap(s32 slot, s32 width, s32 height, const u32* pRgba, u32 ver
     }
 }
 
+// A minimap texture uploaded ahead of its first drawing, with nothing drawn.
+void port_ReadyMinimap(s32 slot, s32 width, s32 height, const u32* pRgba, u32 version)
+{
+    if (!gRenderer || slot < 0 || slot >= kNumMinimapTextures)
+    {
+        return;
+    }
+    SyncDeferred();
+    Picture(kFirstMinimapTexture + slot, width, height, pRgba, version);
+}
+
 // What the minimap draws next adds to the screen (glows) instead of covering it.
 void port_AddMinimap(bool add)
 {

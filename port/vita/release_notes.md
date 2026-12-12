@@ -24,6 +24,8 @@ reG2 for PS Vita: the whole of GTA2 running natively on the Vita, with reG2's ex
 - A 16:9 main menu: the frontend across the whole screen, in new pictures drawn from the original's, sized for the Vita. The photo is at the left, the GTA2 logo in the middle, DMA's and Rockstar's logos in the corners, the red and blue bars out to the right edge; the credits and GAME COMPLETE have a picture at each side. DISPLAY, MAIN MENU: ORIGINAL brings back the 1999 menu in 4:3.
 - A new pause menu: the game stays behind a dark shade, PAUSED with the district's name at the top, the menu in a column on the left and beside it what the chosen line opens: the city map at once (moved with the sticks once MAP is chosen), PROGRESS (the money against the city's target, jobs, kill frenzies and tokens with bars, lives, multiplier, wanted level, each gang's jobs and respect, the crimes so far), the mission messages, and SETTINGS and CHEATS under tabs (L and R change them). DISPLAY, PAUSE MENU: CLASSIC keeps the old list.
 - The map shows the garages by what they sell: respray, car bombs, machine guns, oil slicks and car mines.
+- The intro movie is decoded ahead on a core of its own, where decoding, converting and showing each frame on the main core could take longer than the movie's 15th of a second, and the sound, queued as the pictures were shown, stuttered once they fell behind.
+- The pause menu opens without the wait for the MAP's gang territories: they are tinted once, as the level starts, where every pause tinted the whole map again and uploaded it.
 
 ## New in 1.3
 

@@ -577,6 +577,12 @@ void Draw()
     {
         return;
     }
+    // The MAP's tinted picture made and uploaded as the level starts, not when the pause first opens the MAP.
+    if (ReadySprite() && PrepareStyled())
+    {
+        const Picture& styled = sPictures[kStyledSlot][0];
+        port_ReadyMinimap(kStyledSlot * 2, styled.mWidth, styled.mHeight, styled.mPixels.data(), styled.mVersion);
+    }
     const Sprite* pSprite = PortSettings::Minimap() && gViewCamera ? ReadySprite() : NULL;
     if (!pSprite)
     {
