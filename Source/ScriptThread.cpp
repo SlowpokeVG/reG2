@@ -5115,10 +5115,21 @@ void ScriptThread::Handle_DO_SAVE_GAME()
         SCR_DO_SAVE_GAME* pCmd = reinterpret_cast<SCR_DO_SAVE_GAME*>(gBasePtr);
 
         // This doesn't look right, but it matches. Might be a missing parens bug in the OG game?
+#if defined(GTA2_PORT)
+        // Port: it is. With && binding first the save point came back only to a player who left it to the west or the
+        // south (or the north-east corner): one who walked out east or north and back in got no save, measured at
+        // Downtown's church. The player out of the area by any side brings it back.
+        const bool bLeftArea = pPlayerPed->get_cam_x() < pCmd->mRect.mPos.x - pCmd->mRect.mSize.mX ||
+            pPlayerPed->get_cam_x() > pCmd->mRect.mPos.x + pCmd->mRect.mSize.mX ||
+            pPlayerPed->get_cam_y() < pCmd->mRect.mPos.y - pCmd->mRect.mSize.mY ||
+            pPlayerPed->get_cam_y() > pCmd->mRect.mPos.y + pCmd->mRect.mSize.mY;
+        if (bLeftArea)
+#else
         if (pPlayerPed->get_cam_x() < pCmd->mRect.mPos.x - pCmd->mRect.mSize.mX ||
             pPlayerPed->get_cam_x() > pCmd->mRect.mPos.x + pCmd->mRect.mSize.mX &&
                 pPlayerPed->get_cam_y() < pCmd->mRect.mPos.y - pCmd->mRect.mSize.mY ||
             pPlayerPed->get_cam_y() > pCmd->mRect.mPos.y + pCmd->mRect.mSize.mY)
+#endif
         {
             ScriptThread::EnableThread(pCmd->mTriggername);
             ScriptThread::Next(gBasePtr);

@@ -308,7 +308,13 @@ char_type* TextTable::Wide2PesudoAscii(const wchar_t* pText)
     const wchar_t* pSrc = pText;
     // Signed index and limit: the original compares them with jge
     s32 dstIdx = 0;
+#if defined(GTA2_PORT)
+    // Port: the loop stops at the string's end. The original's while (pSrc) went on past it up to 79 characters,
+    // reading what lies after the string; its 0 was copied too, so the text came out the same and still does.
+    while (*pSrc)
+#else
     while (pSrc) // bug: should be *pSrc
+#endif
     {
         if (dstIdx >= static_cast<s32>(sizeof(sTmpWide2AsciiStr) - 1))
         {

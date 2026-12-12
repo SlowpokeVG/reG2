@@ -1028,7 +1028,13 @@ void Hud_Arrow::DrawArrow()
                     return;
                 default:
                     // BUG: colour_related - un-inited?
+#if defined(GTA2_PORT)
+                    // Port: an arrow colour the game has no mark for (only 1-5 are set by the game, none by the
+                    // shipped scripts) draws no mark, as 4 and 5, not one picked by what the stack held.
+                    return;
+#else
                     break;
+#endif
             }
 
             const s32 palette_type = palette_types_enum::sprites_2;
