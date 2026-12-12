@@ -2719,6 +2719,18 @@ void ScriptThread::Handle_CAR_IN_AREA()
     Fix16 lz = pCmd->mRect.mPos.z - kFpHalf_6F75F0;
     gScriptManager->mAreaRect.SetHiLowZ(lz, hz);
 
+#if defined(GTA2_PORT)
+    // Port: a car's collision corners are brought up to date only by collision tests, and a car on a crane's hook takes
+    // none, so they stay where the crane picked it up. "Sink or Swim" (ste_se1) tells the taxi is over the water by
+    // them: brought from the side its areas don't reach, the taxi sank before the script saw it there, and the job was
+    // lost as a wrecked taxi (found testing reG2 issue #155). The test now sees the car where it is.
+    if (pPointer->mCar != NULL && pPointer->mCar->mDespawnStatus != car_despawn_status::despawned_6 &&
+        pPointer->mCar->mCarSprite->mpCollisionShape != NULL)
+    {
+        pPointer->mCar->mCarSprite->UpdateCollisionBoundsIfNeeded();
+    }
+#endif
+
     if (pPointer->mCar != NULL && pPointer->mCar->mDespawnStatus != car_despawn_status::despawned_6 &&
         (pPointer->mCar->mCarSprite->IntersectsRectSAT(&gScriptManager->mAreaRect) ||
          gScriptManager->mAreaRect.IntersectsSpriteRenderingRect(pPointer->mCar->mCarSprite)))
@@ -6919,6 +6931,69 @@ void ScriptThread::SCRCMD_SAVE_RESTORE_RESPECT()
     ScriptThread::Next(gBasePtr);
 }
 
+#if defined(GTA2_PORT)
+// Port: commands that act on the char or car their first argument names, which the original reads without a check
+// (and MAKE_LEADER, ADD_CHAR_TO_GROUP, REMOVE_CHAR on their second char too). A script's CREATE_CHAR or CREATE_CAR
+// leaves its variable NULL when the pools have no room (PortRoomForPeds), and the official scripts give the new char
+// a weapon, a threat reaction, an objective or an arrow right after it. vike's 11.43 made GIVE_WEAPON do nothing on a
+// missing target (PUT_CAR_ON_TRAILER checks its own); these do nothing too. Commands that test something are left.
+static bool PortScriptSlotEmpty(u16 idx)
+{
+    const SCR_POINTER* pSlot = static_cast<SCR_POINTER*>(gScriptManager->GetBasePointer(idx));
+    // mChar and mCar share the slot
+    return pSlot == NULL || !pSlot->mChar;
+}
+
+static bool PortScriptTargetMissing(ScriptThread* pThread, const SCR_CMD_HEADER* pCmd)
+{
+    const SCR_TWO_PARAMS* pArgs = static_cast<const SCR_TWO_PARAMS*>(pCmd);
+    switch (pCmd->mType)
+    {
+        case SCRCMD_MAKE_LEADER:
+        case SCRCMD_ADD_CHAR_TO_GROUP:
+        case SCRCMD_REMOVE_CHAR:
+            return PortScriptSlotEmpty(pArgs->mUnsigned1) || PortScriptSlotEmpty(pArgs->mUnsigned2);
+        case SCRCMD_GIVE_WEAPON1:
+        case SCRCMD_GIVE_WEAPON2:
+        case SCRCMD_SET_THREAT_REACT:
+        case SCRCMD_SET_THREAT_SEARCH:
+        case SCRCMD_ADD_GROUP:
+        case SCRCMD_SET_CHAR_OBJ1:
+        case SCRCMD_SET_CHAR_OBJ2:
+        case SCRCMD_SET_CHAR_OBJ_FOLLOW:
+        case SCRCMD_ADD_CHAR_TO_GANG:
+        case SCRCMD_ADD_PATROL_POINT:
+        case SCRCMD_SET_FAV_CAR:
+        case SCRCMD_SET_GROUP_TYPE:
+        case SCRCMD_SET_MIN_ALIVE:
+        case SCRCMD_CHAR_DRIVE_AGGR:
+        case SCRCMD_SET_CHAR_OCCUPATION:
+        case SCRCMD_CAR_DRIVE_AWAY:
+        case SCRCMD_CHANGE_CAR_REMAP:
+        case SCRCMD_CHANGE_CAR_LOCK:
+        case SCRCMD_CAR_BULLETPROOF:
+        case SCRCMD_CAR_ROCKETPROOF:
+        case SCRCMD_CAR_FLAMEPROOF:
+            return PortScriptSlotEmpty(pArgs->mUnsigned1);
+        case SCRCMD_POINT_ARROW_AT:
+        {
+            // Its target can be a crane or a conveyor too, whose slot holds no char or car
+            const SCR_CMD_HEADER* pTarget = gScriptManager->GetBasePointer(pArgs->mUnsigned1);
+            if (pTarget == NULL)
+            {
+                return true;
+            }
+            const u8 type = pThread->GetEntityTypeOfCommand(pTarget->mType);
+            return (type == script_entity_type::char_1 || type == script_entity_type::car_2 ||
+                    type == script_entity_type::object_3) &&
+                PortScriptSlotEmpty(pArgs->mUnsigned1);
+        }
+        default:
+            return false;
+    }
+}
+#endif
+
 MATCH_FUNC(0x5108d0)
 void ScriptThread::PreExecOpCode()
 {
@@ -6932,6 +7007,12 @@ void ScriptThread::PreExecOpCode()
 #if defined(GTA2_PORT)
         // Port: a network client steps over what the server's script makes or changes for everyone (port/net)
         if (gPortScriptCommandRuns && !gPortScriptCommandRuns(pCmd->mType))
+        {
+            ScriptThread::Next(gBasePtr);
+            return;
+        }
+        // Port: a command on a char or car that isn't there does nothing (11.43 style)
+        if (PortScriptTargetMissing(this, pCmd))
         {
             ScriptThread::Next(gBasePtr);
             return;

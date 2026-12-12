@@ -3788,6 +3788,16 @@ MATCH_FUNC(0x43dc00)
 bool Car::IsSpriteShrunk() const
 {
     car_info* pInfo = gGtx_0x106C->get_car_info_5AA3B0(mCarInfoIdx);
+#if defined(GTA2_PORT)
+    // Port: a sprite gets its visual shape when drawn, so a car nobody has seen has none: a car dropped onto a crusher
+    // off screen (always on a network server, which draws nothing) crashed here on its NULL width (reG2 issue #154).
+    // It gets the shape a draw would give it; with the pool out of shapes it was never shrunk either.
+    mCarSprite->EnsureVisualShape();
+    if (mCarSprite->mpVisualShape == NULL)
+    {
+        return false;
+    }
+#endif
     if (IsMaxDamage())
     {
         SpriteShape* pShape = mCarSprite->mpCollisionShape;

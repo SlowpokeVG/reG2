@@ -3,6 +3,15 @@
 
 reG2 for PS Vita: the whole of GTA2 running natively on the Vita, with reG2's extras.
 
+## Since 1.3
+
+- Russian: the Buka release's text and styles, with the port's own menus translated.
+- The camera zooms out further (to -6); each car's headlights light the road as one pool; PEDESTRIANS and TRAFFIC scale with how much of the city the camera shows.
+- Fixes from reG2: turning on EXPLODING SCORES during a game no longer crashes; the arrows point at targets at every camera zoom; the MAP can be moved over the whole city; far 3D sounds are no longer louder than near ones; a car's emptied weapon no longer stays in the player's hand.
+- A script command on a character or car the game had no room to create does nothing, where it crashed (as the 11.43 fan patch does for one of them).
+- "Sink or Swim" (Residential): the job is no longer lost when the crane brings the taxi over the water from the side.
+- A car dropped onto a crusher where nobody has seen it no longer crashes the game.
+
 ## New in 1.3
 
 - The game's sprites and their soft shadows drawn from one texture, in far fewer draw calls.
