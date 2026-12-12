@@ -209,7 +209,10 @@ DISPLAY > MINIMAP, off by default and in both styles: it adds what the original 
   SWAT, FBI, army, guards, roadblocks) in blue only while the player is wanted.
 - **Pins:** the design study's badges (`port/resources/minimap`, from `tools/fullmap.py`'s `badge`): the church
   (the `THREAD_DECLARE5` trigger whose thread starts with `DO_SAVE_GAME`), the garages (`car_shop_130` objects
-  the level's script declares or the object pool holds; a garage's row of bays, one pin), the train stations
+  the level's script declares or the object pool holds; a garage's row of bays, one pin) by what they sell, as
+  `Car::HandleShops` reads the object's value: RESPRAY (a drop of paint on pink), CAR BOMBS (a bomb on red),
+  MACHINE GUNS (a gun sight on blue), OIL SLICKS (a drop of oil on black), CAR MINES (a mine on olive), and the
+  plain garage for the plates' and any other kind; the train stations
   (platform zones within 8 blocks grouped) and the cranes (`gCranePool_D9C`, at their rotors). As on GTA3's
   radar, a pin up to twice the map's size away already shows on its edge, fading.
 - **Found as you play** (`explored.cpp`): the city in cells of 4x4 blocks, each marked once it has been in the
@@ -241,7 +244,9 @@ DISPLAY > MINIMAP, off by default and in both styles: it adds what the original 
   waypoint, elsewhere moves it, on it clears it; both maps show it (a badge in the pins' style, a flag on a
   diamond in the arrow's blue, `tools/fullmap.py` `badge`) until the player reaches it, and while the game's
   arrows show, the game's job arrow, recoloured in the waypoint's blue from the player's style, points to it from
-  beside the player. It works with MINIMAP off. On the web a tap is a click, so the buttons zoom.
+  beside the player. It works with MINIMAP off. On the web a tap is a click, so the buttons zoom. The MODERN pause
+  menu shows it in its panel, as the menu opens, its key in a strip under it (`FeedCityInput`: the menu takes the
+  mouse, and the keys move the map only once MAP is chosen).
 
 Behaviour (which blips, phones only off a job, the fade past the edge, the height markers) follows the
 radar mods below; none of their code or tiles is used.

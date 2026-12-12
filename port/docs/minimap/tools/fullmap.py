@@ -96,6 +96,11 @@ G5 = {
     'G': [".###.", "#....", "#.###", "#...#", ".###."],
     'crane': ["#####", ".#..#", ".#..#", ".#.##", "###.."],
     'flag': ["####.", "#####", "####.", "#....", "#...."],
+    # The garages by what they sell (Car::HandleShops): a drop of paint, a bomb, a gun's sight, a drop of oil, a mine.
+    'drop': ["..#..", "..#..", ".###.", ".###.", "#####", "#####", ".###."],
+    'bomb': ["...##", "..#..", ".###.", "#####", "#####", "#####", ".###."],
+    'sight': ["..#..", ".###.", "#.#.#", "#####", "#.#.#", ".###.", "..#.."],
+    'mine': ["#.#.#", ".###.", "#####", ".###.", "#.#.#"],
 }
 
 
@@ -119,7 +124,11 @@ def badge(kind, scale):
             'phone_green': ('disc', '#2c9c34', 'receiver', '#f0f0e8'), 'phone_yellow': ('disc', '#e8b414', 'receiver', '#141414'),
             'phone_red': ('disc', '#c82018', 'receiver', '#f0f0e8'), 'phone_info': ('disc', '#2858c8', 'receiver', '#f0f0e8'),
             # The waypoint set on the MAP, in the blue of its arrow beside the player.
-            'waypoint': ('diamond', '#40d8ff', 'flag', '#141414')}[kind]
+            'waypoint': ('diamond', '#40d8ff', 'flag', '#141414'),
+            # The garages that sell one thing (the others, 'garage'): respray, car bombs, machine guns, oil, mines.
+            'respray': ('square', '#d8409c', 'drop', '#f0f0f0'), 'bomb_shop': ('square', '#c82018', 'bomb', '#141414'),
+            'gun_shop': ('square', '#3c64c0', 'sight', '#f0f0f0'), 'oil_shop': ('square', '#2c2c30', 'drop', '#e8a820'),
+            'mine_shop': ('square', '#647830', 'mine', '#141414')}[kind]
     shape, col, gl, gcol = spec
     # The waypoint a little larger than the pins, the diamond's middle being smaller than a disc's.
     n = 15 if shape == 'diamond' else 13
@@ -281,7 +290,8 @@ def main(out):
     os.makedirs(out, exist_ok=True)
     pins = os.path.join(out, 'pins'); os.makedirs(pins, exist_ok=True)
     for k in (1, 2):
-        for b in ('save', 'garage', 'station', 'crane', 'phone_green', 'phone_yellow', 'phone_red', 'phone_info', 'waypoint'):
+        for b in ('save', 'garage', 'station', 'crane', 'phone_green', 'phone_yellow', 'phone_red', 'phone_info', 'waypoint',
+                  'respray', 'bomb_shop', 'gun_shop', 'oil_shop', 'mine_shop'):
             badge(b, k).save(os.path.join(pins, '%s_%dx.png' % (b, k)))
     d = parse()
     full = render(d, 4, 1.0)

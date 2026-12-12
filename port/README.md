@@ -310,6 +310,20 @@ buttons: PlayStation's symbols on a PlayStation pad, otherwise Xbox's pictures w
 printed on the pad (a Nintendo pad's bottom button is B), from SDL's pad type and button labels.
 The bottom right corner shows the player's position in the map's blocks (X, Y and Z, his car's in one).
 
+DISPLAY's PAUSE MENU (`port_pause_menu`, SDL builds, not in a network game) is MODERN at first
+(`pause_modern.cpp`): the game stays behind a dark shade, PAUSED (the game's own word) at the top with the district's
+name in yellow and, on the right, the player's place and ON FOOT or IN A CAR. The menu's lines are a column on the
+left; beside them a panel shows what the chosen line opens, at once: the MAP for RESUME, RETRY and MAP (its key in a
+strip under it, the zoom buttons in its corner; the mouse moves and zooms it there, the keys once MAP is chosen),
+PROGRESS, MESSAGES (the mission transcript), or the pages of SETTINGS (GAME, GRAPHICS, DISPLAY, SOUND, CONTROLS) and
+CHEATS (PLAYER, STREETS, KILL FRENZIES, MONEY AND RESPECT) under tabs, dim until Enter or a click opens them.
+Q and E, Page Up and Down or the pad's LB and RB change the tab, the mouse clicks one. PROGRESS shows the money
+against the city's target, the jobs, the kill frenzies and the GTA2 tokens with a bar each, the lives, multiplier
+and wanted level, each gang's icon and name with its jobs done and the respect for the player on a bar from its
+middle, and the crimes as the city's end lists them, in the game's words (`carjack`, `car_cst`, `run_ovr`,
+`murder`, `cop_kl` but in French, `gng_kl`). The pages' settings take effect at once: CAMERA ZOOM shows behind
+the shade. CLASSIC keeps the list of before.
+
 Saves are kept per city, in `player/`:
 
 - A church save goes to `plyslotN.svg`, as in the original, and to a copy for its city. It keeps the power-ups (armour,

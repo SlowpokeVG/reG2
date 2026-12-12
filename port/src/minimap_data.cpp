@@ -4,6 +4,7 @@
 #include "minimap_internal.hpp"
 #if defined(GTA2_PORT_SDL)
 #include "Cranes.hpp"
+#include "car_shop_type.hpp"
 #include "Game.hpp"
 #include "Gang.hpp"
 #include "Hud.hpp"
@@ -88,6 +89,36 @@ const unsigned char kGarage1x[] = {
 const unsigned char kGarage2x[] = {
 #embed "../resources/minimap/garage_2x.png"
 };
+const unsigned char kResprayShop1x[] = {
+#embed "../resources/minimap/respray_1x.png"
+};
+const unsigned char kResprayShop2x[] = {
+#embed "../resources/minimap/respray_2x.png"
+};
+const unsigned char kBombShop1x[] = {
+#embed "../resources/minimap/bomb_shop_1x.png"
+};
+const unsigned char kBombShop2x[] = {
+#embed "../resources/minimap/bomb_shop_2x.png"
+};
+const unsigned char kGunShop1x[] = {
+#embed "../resources/minimap/gun_shop_1x.png"
+};
+const unsigned char kGunShop2x[] = {
+#embed "../resources/minimap/gun_shop_2x.png"
+};
+const unsigned char kOilShop1x[] = {
+#embed "../resources/minimap/oil_shop_1x.png"
+};
+const unsigned char kOilShop2x[] = {
+#embed "../resources/minimap/oil_shop_2x.png"
+};
+const unsigned char kMineShop1x[] = {
+#embed "../resources/minimap/mine_shop_1x.png"
+};
+const unsigned char kMineShop2x[] = {
+#embed "../resources/minimap/mine_shop_2x.png"
+};
 const unsigned char kStation1x[] = {
 #embed "../resources/minimap/station_1x.png"
 };
@@ -169,6 +200,11 @@ const Art kArt[] = {
     {kGreyBlipSlot, kBlip1x, kBlip2x},
     {kSaveSlot, kSave1x, kSave2x},
     {kGarageSlot, kGarage1x, kGarage2x},
+    {kResprayShopSlot, kResprayShop1x, kResprayShop2x},
+    {kBombShopSlot, kBombShop1x, kBombShop2x},
+    {kGunShopSlot, kGunShop1x, kGunShop2x},
+    {kOilShopSlot, kOilShop1x, kOilShop2x},
+    {kMineShopSlot, kMineShop1x, kMineShop2x},
     {kStationSlot, kStation1x, kStation2x},
     {kCraneSlot, kCrane1x, kCrane2x},
     {kPhoneGreenSlot, kPhoneGreen1x, kPhoneGreen2x},
@@ -539,6 +575,27 @@ void FindChurches()
     }
 }
 
+// A garage's pin by what its bays sell (Car::HandleShops): a car weapon by its type, plates, else a respray in that
+// colour.
+Slot GarageSlot(u8 type)
+{
+    switch (type)
+    {
+        case car_shop_type::car_smg_250:
+            return kGunShopSlot;
+        case car_shop_type::oil_stain_251:
+            return kOilShopSlot;
+        case car_shop_type::mines_252:
+            return kMineShopSlot;
+        case car_shop_type::car_bomb_254:
+            return kBombShopSlot;
+        case car_shop_type::change_plates_253:
+            return kGarageSlot;
+        default:
+            return kResprayShopSlot;
+    }
+}
+
 // The garages: car shop bays (car_shop_130 objects), each respraying or selling a car weapon (Car::HandleShops), in a
 // row two blocks apart: one pin for the row. Those the level's script declares (OBJ_DATA, opcodes 15 to 20, as
 // tools/fullmap.py reads them), wherever the player is, and those in the object pool, which a job's script may add.
@@ -558,7 +615,7 @@ void FindGarages()
             const SCR_OBJ_DATA* pObj = reinterpret_cast<const SCR_OBJ_DATA*>(pCmd);
             if (pObj->mObjId == objects::car_shop_130)
             {
-                AddPin(ToF(pObj->mPos.x), ToF(pObj->mPos.y), kGarageSlot, kRow);
+                AddPin(ToF(pObj->mPos.x), ToF(pObj->mPos.y), GarageSlot(pObj->mValueShopType), kRow);
             }
         }
     }
@@ -566,7 +623,7 @@ void FindGarages()
     {
         if (pObj->mModel == objects::car_shop_130 && pObj->mSprite)
         {
-            AddPin(ToF(pObj->mSprite->mXy.x), ToF(pObj->mSprite->mXy.y), kGarageSlot, kRow);
+            AddPin(ToF(pObj->mSprite->mXy.x), ToF(pObj->mSprite->mXy.y), GarageSlot(pObj->GetPedRefIdx()), kRow);
         }
     }
 }

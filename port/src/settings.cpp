@@ -85,19 +85,19 @@ const Id kGraphicsSettings[] = {kPreset,
 // On the web the page owns full screen, there are no display modes, the frames follow the browser's and
 // there is no OpenAL for 3D sound.
 #if defined(__EMSCRIPTEN__)
-const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kMainMenu, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea,
+const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kMainMenu, kPauseMenu, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea,
                                kMinimap, kMinimapSkin, kMinimapOnly};
 #elif defined(__ANDROID__)
 // Android: always full screen at the display's mode, and no OpenAL for 3D sound.
-const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kMainMenu, kVsync, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera,
+const Id kDisplaySettings[] = {kScreenGroup, kAspectRatio, kMainMenu, kPauseMenu, kVsync, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera,
                                kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin, kMinimapOnly,
                                kTouchGroup, kTouchControls, kTouchSize, kTouchOpacity};
 #elif defined(__vita__)
 // The Vita: always its whole screen at its refresh, which has no overscan to keep clear.
-const Id kDisplaySettings[] = {kScreenGroup, kMainMenu, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup,
+const Id kDisplaySettings[] = {kScreenGroup, kMainMenu, kPauseMenu, kFrameLimit, kShowFps, kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup,
                                kHudScale, kMinimap, kMinimapSkin, kMinimapOnly};
 #else
-const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kDisplayMode, kAspectRatio, kMainMenu, kVsync, kFrameLimit, kShowFps,
+const Id kDisplaySettings[] = {kScreenGroup, kFullScreen, kDisplayMode, kAspectRatio, kMainMenu, kPauseMenu, kVsync, kFrameLimit, kShowFps,
                                kViewGroup, kBrightness, kZoom, kCarZoom, kCarCamera, kHudGroup, kHudScale, kSafeArea, kMinimap, kMinimapSkin,
                                kMinimapOnly};
 #endif
@@ -135,7 +135,7 @@ const wchar_t* const kNames[kCount] = {L"SOUND EFFECTS", L"MUSIC", L"3D SOUND", 
                                        L"KEEP WEAPONS", L"ENDLESS AMMO", L"DOUBLE DAMAGE", L"INVISIBILITY", L"NO LOSS IF BUSTED",
                                        L"FREE CAR SHOPS", L"OPEN ALL CITIES", L"ONLY ELVISES", L"MUGGERS EVERYWHERE", L"NAKED PEDS",
                                        L"MINI CARS", L"MONEY", L"LIVES", L"MULTIPLIER", L"WANTED LEVEL", L"RESPECT", L"RESPECT",
-                                       L"RESPECT", L"MAIN MENU"};
+                                       L"RESPECT", L"MAIN MENU", L"PAUSE MENU"};
 const wchar_t* const kGroupNames[kGroupsEnd - kCount - 1] = {L"SAVES", L"DIFFICULTY", L"TIME OF DAY", L"LIGHTING", L"IMAGE", L"SCREEN", L"VIEW", L"HUD", L"TOUCH SCREEN",
                                                                   L"PERFORMANCE", L"PLAYER", L"STREETS", L"KILL FRENZIES", L"RESPECT"};
 
@@ -697,6 +697,34 @@ const Translation kTranslations[] = {
     {L"THE MAIN MENU ACROSS THE WHOLE SCREEN, WITH NEW PICTURES", NULL, {L"LE MENU PRINCIPAL SUR TOUT L'ECRAN, AVEC DE NOUVELLES IMAGES", L"DAS HAUPTMENÜ ÜBER DEN GANZEN BILDSCHIRM, MIT NEUEN BILDERN", L"IL MENU PRINCIPALE SU TUTTO LO SCHERMO, CON NUOVE IMMAGINI", L"EL MENÚ PRINCIPAL EN TODA LA PANTALLA, CON IMÁGENES NUEVAS"}},
     {L"THE MAIN MENU OF 1999, IN 4:3", NULL, {L"LE MENU PRINCIPAL DE 1999, EN 4:3", L"DAS HAUPTMENÜ VON 1999, IN 4:3", L"IL MENU PRINCIPALE DEL 1999, IN 4:3", L"EL MENÚ PRINCIPAL DE 1999, EN 4:3"}},
     {L"NEW CARS ARE HALF THE SIZE", NULL, {L"LES NOUVELLES VOITURES SONT DEUX FOIS PLUS PETITES", L"NEUE AUTOS SIND HALB SO GROSS", L"LE NUOVE AUTO SONO GRANDI LA METÀ", L"LOS NUEVOS COCHES SON LA MITAD DE GRANDES"}},
+    // The MODERN pause menu (pause_modern.cpp) and the MAP's garages.
+    {L"PAUSE MENU", NULL, {L"MENU PAUSE", L"PAUSENMENÜ", L"MENU PAUSA", L"MENÚ DE PAUSA"}},
+    {L"MODERN", NULL, {L"MODERNE", L"MODERN", L"MODERNO", L"MODERNO"}},
+    {L"OVER THE GAME, WITH THE MAP, PROGRESS AND TABS", NULL,
+     {L"PAR-DESSUS LE JEU, AVEC LA CARTE, LA PROGRESSION ET DES ONGLETS", L"ÜBER DEM SPIEL, MIT KARTE, FORTSCHRITT UND REITERN",
+      L"SOPRA IL GIOCO, CON MAPPA, PROGRESSI E SCHEDE", L"SOBRE EL JUEGO, CON MAPA, PROGRESO Y PESTAÑAS"}},
+    {L"THE PAUSE MENU AS A LIST, AS BEFORE", NULL,
+     {L"LE MENU PAUSE EN LISTE, COMME AVANT", L"DAS PAUSENMENÜ ALS LISTE, WIE BISHER", L"IL MENU PAUSA COME ELENCO, COME PRIMA",
+      L"EL MENÚ DE PAUSA COMO LISTA, COMO ANTES"}},
+    {L"PROGRESS", NULL, {L"PROGRESSION", L"FORTSCHRITT", L"PROGRESSI", L"PROGRESO"}},
+    {L"MESSAGES", NULL, {L"MESSAGES", L"NACHRICHTEN", L"MESSAGGI", L"MENSAJES"}},
+    {L"SETTINGS", NULL, {L"REGLAGES", L"EINSTELLUNGEN", L"IMPOSTAZIONI", L"AJUSTES"}},
+    {L"TAB", NULL, {L"ONGLET", L"REITER", L"SCHEDA", L"PESTAÑA"}},
+    {L"MOVE", NULL, {L"DEPLACER", L"BEWEGEN", L"SPOSTA", L"MOVER"}},
+    {L"ZOOM", NULL, {L"ZOOM", L"ZOOM", L"ZOOM", L"ZOOM"}},
+    {L"BACK TO YOU", NULL, {L"VERS VOUS", L"ZU DIR", L"DA TE", L"HACIA TI"}},
+    {L"ARROWS", NULL, {L"FLECHES", L"PFEILE", L"FRECCE", L"FLECHAS"}},
+    {L"SPACE", NULL, {L"ESPACE", L"LEERTASTE", L"SPAZIO", L"ESPACIO"}},
+    {L"RESPRAY", NULL, {L"REPEINTURE", L"UMLACKIERUNG", L"RIVERNICIATURA", L"REPINTADO"}},
+    {L"CAR BOMBS", NULL, {L"VOITURES PIEGEES", L"AUTOBOMBEN", L"AUTOBOMBE", L"COCHES BOMBA"}},
+    {L"MACHINE GUNS", NULL, {L"MITRAILLEUSES", L"MASCHINENGEWEHRE", L"MITRAGLIATRICI", L"AMETRALLADORAS"}},
+    {L"OIL SLICKS", NULL, {L"NAPPES D'HUILE", L"ÖLSPUREN", L"CHIAZZE D'OLIO", L"MANCHAS DE ACEITE"}},
+    {L"CAR MINES", NULL, {L"MINES", L"MINEN", L"MINE", L"MINAS"}},
+    {L"GTA2 TOKENS", NULL, {L"JETONS GTA2", L"GTA2 MARKEN", L"GETTONI GTA2", L"FICHAS GTA2"}},
+    {L"WANTED", NULL, {L"RECHERCHE", L"GESUCHT", L"RICERCATO", L"BUSCADO"}},
+    {L"GANGS", NULL, {L"GANGS", L"GANGS", L"BANDE", L"BANDAS"}},
+    {L"IN A CAR", NULL, {L"EN VOITURE", L"IM AUTO", L"IN AUTO", L"EN COCHE"}},
+    {L"ON FOOT", NULL, {L"A PIED", L"ZU FUSS", L"A PIEDI", L"A PIE"}},
 };
 const s32 kNumTranslations = sizeof(kTranslations) / sizeof(kTranslations[0]);
 
@@ -1046,6 +1074,30 @@ const RussianText kRussian[] = {
     {L"NEW", L"НОВОЕ"},
     {L"THE MAIN MENU ACROSS THE WHOLE SCREEN, WITH NEW PICTURES", L"ГЛАВНОЕ МЕНЮ НА ВЕСЬ ЭКРАН, С НОВЫМИ КАРТИНКАМИ"},
     {L"THE MAIN MENU OF 1999, IN 4:3", L"ГЛАВНОЕ МЕНЮ 1999 ГОДА, В 4:3"},
+    // The MODERN pause menu (pause_modern.cpp) and the MAP's garages.
+    {L"PAUSE MENU", L"МЕНЮ ПАУЗЫ"},
+    {L"MODERN", L"МОДЕРН"},
+    {L"OVER THE GAME, WITH THE MAP, PROGRESS AND TABS", L"ПОВЕРХ ИГРЫ, С КАРТОЙ, ПРОГРЕССОМ И ВКЛАДКАМИ"},
+    {L"THE PAUSE MENU AS A LIST, AS BEFORE", L"МЕНЮ ПАУЗЫ СПИСКОМ, КАК РАНЬШЕ"},
+    {L"PROGRESS", L"ПРОГРЕСС"},
+    {L"MESSAGES", L"СООБЩЕНИЯ"},
+    {L"SETTINGS", L"НАСТРОЙКИ"},
+    {L"TAB", L"ВКЛАДКА"},
+    {L"MOVE", L"ДВИГАТЬ"},
+    {L"ZOOM", L"МАСШТАБ"},
+    {L"BACK TO YOU", L"К ТЕБЕ"},
+    {L"ARROWS", L"СТРЕЛКИ"},
+    {L"SPACE", L"ПРОБЕЛ"},
+    {L"RESPRAY", L"ПЕРЕКРАСКА"},
+    {L"CAR BOMBS", L"БОМБЫ В МАШИНУ"},
+    {L"MACHINE GUNS", L"ПУЛЕМЕТЫ"},
+    {L"OIL SLICKS", L"МАСЛО"},
+    {L"CAR MINES", L"МИНЫ"},
+    {L"GTA2 TOKENS", L"ЖЕТОНЫ GTA2"},
+    {L"WANTED", L"РОЗЫСК"},
+    {L"GANGS", L"БАНДЫ"},
+    {L"IN A CAR", L"В МАШИНЕ"},
+    {L"ON FOOT", L"ПЕШКОМ"},
 };
 const s32 kNumRussian = sizeof(kRussian) / sizeof(kRussian[0]);
 
@@ -1274,6 +1326,8 @@ const char* ScreenName(Id id)
             return "port_mini_cars";
         case kMainMenu:
             return "port_main_menu";
+        case kPauseMenu:
+            return "port_pause_menu";
         default:
             return "car_headlights";
     }
@@ -1323,7 +1377,7 @@ s32 ScreenDefault(Id id)
     {
         return 18;
     }
-    if (id == kVibration || id == kMainMenu)
+    if (id == kVibration || id == kMainMenu || id == kPauseMenu)
     {
         return 1;
     }
@@ -1904,6 +1958,15 @@ bool NewMainMenu()
     return Screen(kMainMenu) != 0;
 }
 
+bool ModernPauseMenu()
+{
+#if defined(GTA2_PORT_SDL)
+    return Screen(kPauseMenu) != 0;
+#else
+    return false;
+#endif
+}
+
 bool Autosave()
 {
     return Screen(kAutosave) != 0;
@@ -2218,6 +2281,8 @@ const wchar_t* Help(Id id)
                               : L"THE GAME'S ARROWS AS ALWAYS, WITH THE MINIMAP";
         case kMainMenu:
             return Screen(id) ? L"THE MAIN MENU ACROSS THE WHOLE SCREEN, WITH NEW PICTURES" : L"THE MAIN MENU OF 1999, IN 4:3";
+        case kPauseMenu:
+            return Screen(id) ? L"OVER THE GAME, WITH THE MAP, PROGRESS AND TABS" : L"THE PAUSE MENU AS A LIST, AS BEFORE";
         case kMinimapSkin:
             return MinimapSkin() ? L"A PLAIN ROUND RADAR, AS IN GTA3" : L"A POLICE SCANNER IN THE STYLE OF THE HUD";
         case kCarZoom:
@@ -2688,6 +2753,9 @@ void Value(Id id, wchar_t* pOut)
         case kMainMenu:
             wcscpy(pOut, Translate(Screen(id) ? L"NEW" : L"ORIGINAL"));
             break;
+        case kPauseMenu:
+            wcscpy(pOut, Translate(Screen(id) ? L"MODERN" : L"CLASSIC"));
+            break;
         case kTouchControls:
             wcscpy(pOut, Translate(kTouchModes[TouchControls()]));
             break;
@@ -2893,6 +2961,7 @@ void Change(Id id, s32 delta)
         case kMinimap:
         case kMinimapOnly:
         case kMainMenu:
+        case kPauseMenu:
         case kGodMode:
         case kAllWeapons:
         case kProfiler:

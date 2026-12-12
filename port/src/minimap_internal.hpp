@@ -31,7 +31,13 @@ enum Slot
     kArrowSlot,
     kGreyBlipSlot, // the job target's blip without its red, tinted
     kSaveSlot,
-    kGarageSlot,
+    kGarageSlot, // a garage that changes plates, or of a kind not below
+    // The garages that sell one thing (Car::HandleShops): a respray, a car bomb, machine guns, an oil slick, mines.
+    kResprayShopSlot,
+    kBombShopSlot,
+    kGunShopSlot,
+    kOilShopSlot,
+    kMineShopSlot,
     kStationSlot,
     kCraneSlot,
     kPhoneGreenSlot, // the job phones by their colour, and the gangs' information phones

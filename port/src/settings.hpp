@@ -93,6 +93,8 @@ enum Id
     // DISPLAY's MAIN MENU: the frontend's screens across the whole frame with the port's pictures (frontend_art.cpp), or the
     // original's 4:3.
     kMainMenu,
+    // DISPLAY's PAUSE MENU: over the game with the map, PROGRESS and tabs (pause_modern.cpp), or the list of before.
+    kPauseMenu,
     kCount,
     // Group titles in the pages' lists: the settings after one, up to the next, are under it.
     kSavesGroup,
@@ -206,6 +208,8 @@ bool UpdateCheck();
 bool ShowFps();
 // MAIN MENU on NEW: the frontend across the whole frame with the port's pictures (frontend_art.cpp).
 bool NewMainMenu();
+// PAUSE MENU on MODERN: the pause menu over the game with the map, PROGRESS and tabs (pause_modern.cpp).
+bool ModernPauseMenu();
 
 // AUTOSAVE: a save after each job and on quitting, beside the church's (autosave.hpp).
 bool Autosave();

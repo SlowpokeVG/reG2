@@ -2506,7 +2506,7 @@ namespace
 // pixels the first time and again when their version changes.
 const s32 kNumPictures = 7;
 const s32 kNumMenuPictures = 24;
-const s32 kNumMinimapTextures = 64;
+const s32 kNumMinimapTextures = 80;
 const s32 kFirstMinimapTexture = kNumPictures + kNumMenuPictures;
 RTexture* gPictures[kFirstMinimapTexture + kNumMinimapTextures];
 u32 gPictureVersions[kFirstMinimapTexture + kNumMinimapTextures];

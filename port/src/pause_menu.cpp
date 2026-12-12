@@ -21,6 +21,7 @@
 #include "menu.hpp"
 #include "minimap.hpp"
 #include "options_menu.hpp"
+#include "pause_modern.hpp"
 #include "registry.hpp"
 #include "root_sound.hpp"
 #include "settings.hpp"
@@ -592,8 +593,17 @@ static bool Navigate(s32 action)
     {
         i++;
     }
-    // LOAD GAME's cities: also Page Up and Page Down (the pad's LB and RB), Q and E, as in the frontend.
+    // LOAD GAME's cities: also Page Up and Page Down (the pad's LB and RB), Q and E, as in the frontend; the same keys
+    // the MODERN menu's tabs of SETTINGS and CHEATS.
     const bool previousCity = action == DIK_PRIOR || action == DIK_Q;
+    const wchar_t* tabs[PortMenu::kMaxTabs];
+    s32 openTab;
+    if (PortMenu::Modern() && !PortMenu::OnSaves() && (previousCity || action == DIK_NEXT || action == DIK_E) &&
+        PortMenu::PanelTabs(tabs, &openTab) > 0)
+    {
+        Apply(PortMenu::ChangePanelTab(0, previousCity ? -1 : 1));
+        return true;
+    }
     if (PortMenu::OnSaves() && (previousCity || action == DIK_NEXT || action == DIK_E))
     {
         Apply(PortMenu::HandleInput(previousCity ? PortMenu::kLeft : PortMenu::kRight));
@@ -735,6 +745,30 @@ static void DrawPosition(f32 scale, f32 briefRight, f32 briefTop)
 // The MAP page: the city on the left, and a column on the right with the title, the key, the buttons (for touch) and the
 // controls, so that nothing covers the map.
 static bool sOnMap;
+// The MODERN menu drawn since the menu opened.
+static bool sModernShown;
+
+static void FrontendStyle()
+{
+    UseFrontendStyle(false);
+}
+
+static bool ApplyModern(PortMenu::Result result)
+{
+    Apply(result);
+    return !sOpen;
+}
+
+static bool LeaveModernMap()
+{
+    LeaveMap();
+    return !sOpen;
+}
+
+static f32 ModernTranscript(f32 top, f32 room, f32 scale, f32 left, f32 menuTop)
+{
+    return Transcript(top, room, scale, left, menuTop);
+}
 
 static void DrawMapPage(f32 scale)
 {
@@ -824,6 +858,7 @@ void Draw()
     {
         ReleaseSounds();
         sOnMap = false;
+        sModernShown = false;
         if (sStationPending && !gSound_obj.mRadioStationChangeMode)
         {
             sStationPending = false;
@@ -842,6 +877,17 @@ void Draw()
     const f32 top = (gViewCamera->mScreenPxHeight - 480.0f * scale) / 2;
     const f32 menuTop = top + 10 * scale;
     PortMenu::OfferRadio(sNetwork ? NULL : StationName());
+    if (PortMenu::Modern())
+    {
+        if (!sModernShown)
+        {
+            PortPauseModern::Open();
+        }
+        sModernShown = true;
+        const PortPauseModern::Hooks hooks = {FrontendStyle, UseGameStyle, ApplyModern, LeaveModernMap, ModernTranscript};
+        PortPauseModern::Draw(hooks);
+        return;
+    }
     if (PortMenu::OnMap())
     {
         if (!sOnMap)

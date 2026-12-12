@@ -43,6 +43,9 @@ bool MinimapRect(f32* pRect);
 // in, zoom out and back to the player (pButtons: their row's left, top, right, bottom, for touch). True when the right
 // button asks to go back.
 bool DrawCityBase(f32 left, f32 top, f32 right, f32 bottom, f32 ui, const f32* pButtons);
+// The MODERN pause menu takes the mouse itself: its input for the next DrawCityBase, the frame's x and y, the left
+// clicks and the wheel since the last; and whether held keys and the sticks move the map (not while it only shows it).
+void FeedCityInput(bool keys, f32 x, f32 y, s32 leftClicks, s32 wheel);
 void DrawCityMarkers();
 // The MAP's key, what the level has: entry i's name in English (a gang's in the game's language), NULL past the last,
 // and its icon centred at (x, y). Built as the MAP opens.

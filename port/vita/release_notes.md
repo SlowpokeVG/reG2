@@ -22,6 +22,8 @@ reG2 for PS Vita: the whole of GTA2 running natively on the Vita, with reG2's ex
 - CHEATS holds the original's cheat codes, named by what they do and switched on or off at any time: KEEP WEAPONS, ENDLESS AMMO (electro gun, flamethrower or both), DOUBLE DAMAGE, INVISIBILITY, NO LOSS IF BUSTED, FREE CAR SHOPS, OPEN ALL CITIES (from the main menu), ONLY ELVISES, MUGGERS EVERYWHERE, NAKED PEDS, MINI CARS. In a game its MONEY AND RESPECT page sets the money, lives, multiplier, wanted level and the gangs' respect.
 - PEDESTRIANS and TRAFFIC moved to GAME, PROFILER and MULTICORE to GRAPHICS; CAMERA ZOOM and SHOW FPS are on DISPLAY only.
 - A 16:9 main menu: the frontend across the whole screen, in new pictures drawn from the original's, sized for the Vita. The photo is at the left, the GTA2 logo in the middle, DMA's and Rockstar's logos in the corners, the red and blue bars out to the right edge; the credits and GAME COMPLETE have a picture at each side. DISPLAY, MAIN MENU: ORIGINAL brings back the 1999 menu in 4:3.
+- A new pause menu: the game stays behind a dark shade, PAUSED with the district's name at the top, the menu in a column on the left and beside it what the chosen line opens: the city map at once (moved with the sticks once MAP is chosen), PROGRESS (the money against the city's target, jobs, kill frenzies and tokens with bars, lives, multiplier, wanted level, each gang's jobs and respect, the crimes so far), the mission messages, and SETTINGS and CHEATS under tabs (L and R change them). DISPLAY, PAUSE MENU: CLASSIC keeps the old list.
+- The map shows the garages by what they sell: respray, car bombs, machine guns, oil slicks and car mines.
 
 ## New in 1.3
 
@@ -51,6 +53,7 @@ The first start compiles the shaders for a few seconds; they are kept after that
 
 - CLASSIC or ENHANCED graphics (soft shadows, bloom, fire and smoke effects, true colour, headlights that light the road, new lighting, day and night).
 - A 16:9 main menu in new pictures (DISPLAY, MAIN MENU: ORIGINAL for the 1999 one).
+- A new pause menu with the city map open at once, PROGRESS, and SETTINGS and CHEATS under tabs (DISPLAY, PAUSE MENU: CLASSIC for the old one).
 - Twin stick on foot, driving on the stick, on R and L or on Cross and Square, every button rebindable.
 - Autosave, job retry, frenzy respawn, infinite lives.
 - OPTIONS, CHEATS: god mode, all weapons and the rest of the original's cheats, money, lives, wanted level and respect.

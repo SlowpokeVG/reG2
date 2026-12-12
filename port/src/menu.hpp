@@ -65,6 +65,10 @@ void ShowMap();
 // A text in the pages' font (small: the frontend's smaller one), translated from its English, its top left at a screen
 // position, at that scale; its width on the screen. Needs the frontend's style.
 f32 ScreenText(const wchar_t* pEnglish, f32 x, f32 y, f32 scale, bool small, bool draw = true);
+// Text already in the player's language at (x, y) on the screen in a frontend font (0 the menu's, its red one with the
+// red remap), in a remap of the font_remaps palette (0 none), dim half transparent; its width there. Drawn if asked.
+const u16 kRedRemap = 4;
+f32 PlainText(const wchar_t* pText, f32 x, f32 y, f32 scale, s16 font, u16 remap, bool dim, bool draw = true);
 // After Open in game: MISSION TRANSCRIPT under STATISTICS, a page with briefs of that height (0: NO MESSAGES YET).
 void OfferTranscript(f32 height);
 // On that page: true; either way the layout's top of the briefs and the height they may take.
@@ -111,6 +115,48 @@ const wchar_t* Title();
 // The 640x480 layout at that scale and screen position, on a black panel sized to the page if asked.
 // Needs the frontend's style.
 void Draw(f32 scale, f32 left, f32 top, bool panel);
+
+// The pause menu's MODERN look (pause_modern.cpp: PAUSE MENU on MODERN, a single player game): the main page as a column
+// on the left, the page it opens in a panel beside it, SETTINGS' pages and CHEATS' groups as tabs there.
+bool Modern();
+// What the panel shows: the page open, else what the column's chosen line opens, the MAP where that has no page of its own.
+enum Panel
+{
+    kMapPanel,
+    kProgressPanel, // STATISTICS' page, PROGRESS in the column
+    kMessagesPanel, // MISSION TRANSCRIPT's, MESSAGES in the column
+    kListPanel,     // a page of lines: the settings, the cheats, the saves, QUIT GAME's choices
+};
+Panel ShownPanel();
+// The column: the main page's lines; the one chosen, or that opened the page open; whether the keys move in it (on the
+// main page) or in the panel.
+const s32 kColumnText = 64;
+struct ColumnLine
+{
+    wchar_t mName[kColumnText];
+    wchar_t mDetails[2][kColumnText]; // smaller under it: RETRY's job and checkpoint, the radio's station
+    bool mDim;
+    bool mGap; // set apart from the line above
+};
+const s32 kMaxColumnLines = 16;
+s32 ColumnLines(ColumnLine* pLines);
+s32 ColumnChosen();
+bool ColumnFocused();
+// The pointer over a column line: chosen on the main page; a click chooses it from any page, as Enter does.
+Result PointColumn(s32 line, bool click);
+// kListPanel's page in the panel, at that scale with the 640 layout's middle at centreX, its first line at top and its
+// lines closer where they would reach bottom (screen y): the page open with its chosen line, or the one a chosen
+// SETTINGS or CHEATS line opens, dim; and the mouse's input there, at the frame's x and y, as HandleMouse takes it.
+void DrawPanelList(f32 scale, f32 centreX, f32 top, f32 bottom);
+Result PanelMouse(f32 x, f32 y, bool moved, s32 leftClicks, s32 rightClicks, s32 wheel, f32 scale, f32 centreX, f32 top, f32 bottom);
+// The panel's tabs: SETTINGS' pages or CHEATS' groups and MONEY AND RESPECT, none for other pages; their names in the
+// game's language and the one open. ChangePanelTab opens a tab, or with a step the next one round them: on the page, or
+// the one the main page's line shows.
+const s32 kMaxTabs = 6;
+s32 PanelTabs(const wchar_t** pNames, s32* pOpen);
+Result ChangePanelTab(s32 tab, s32 step);
+// The page's keys or buttons in a row about centreX to right (screen x), its top at y, the 640 layout's size at that scale.
+void DrawModernHints(f32 scale, f32 centreX, f32 y, f32 right);
 
 // The frontend's hints for a question's choices, SELECT and BACK, where its pages have theirs.
 void DrawChoiceHints();

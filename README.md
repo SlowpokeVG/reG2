@@ -52,6 +52,10 @@ Get `reg2.vpk` from [Releases](../../releases).
 - **A 16:9 main menu.** The frontend across the whole screen, in new pictures drawn from the original's: the
   photo at the left, the logo in the middle, the bars out to the edge. DISPLAY, MAIN MENU: ORIGINAL brings back the
   1999 menu in 4:3.
+- **A new pause menu.** Over the game behind a shade: PAUSED with the district's name, the menu in a column, and
+  beside it the city map open at once (with the garages by what they sell: respray, car bombs, machine guns, oil,
+  mines), PROGRESS (money, jobs, frenzies, tokens, each gang's jobs and respect, the crimes so far), the mission
+  messages, and SETTINGS and CHEATS under tabs. DISPLAY, PAUSE MENU: CLASSIC keeps the old list.
 - **Vita controls.** Twin stick on foot (aim with the right stick, attack on R or Cross). Driving on the left stick,
   on R and L, or on Cross and Square. Every button can be rebound in OPTIONS, CONTROLS, and the menus show the Vita's
   buttons.
