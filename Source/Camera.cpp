@@ -142,6 +142,15 @@ bool Camera::IsSpriteInView(Sprite* pSprite, s32 wide_view)
     }
 
     Fix16 half_height = (half_width * kFpThreeQuarters_6766F4);
+#if defined(GTA2_PORT)
+    // Port: widescreen, the view's sides as wide as the drawn view (UpdateBoundaries), its height the 4:3 one. Scripts
+    // test with it whether an item is on screen, peds whether the player can see them before they go for him: on the
+    // Vita's 16:9 screen a ped on its sides, outside the 4:3 middle, was out of sight (from reG2's fix for issue 155).
+    if (mScreenPxWidth * 3 > mScreenPxHeight * 4)
+    {
+        half_width = half_width * Fix16(mScreenPxWidth) / Fix16(mScreenPxHeight * 4 / 3);
+    }
+#endif
 
     Fix16_Rect rect;
     rect.SetHiLowZ(pSprite->mZpos, pSprite->mZpos);

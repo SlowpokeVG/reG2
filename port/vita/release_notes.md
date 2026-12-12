@@ -14,6 +14,7 @@ reG2 for PS Vita: the whole of GTA2 running natively on the Vita, with reG2's ex
 - A car blown up by another car's explosion counts for every car kill frenzy, as it did only for the explosives' ones: "20 cop cars with the electro gun" no longer wants each car shocked by hand.
 - CHEATS: FRENZY TIME (a kill frenzy's time X1.5, X2 or X3) and FRENZY TARGETS (X0.75, X0.5 or X0.25 of what it asks for), its timer and counter with them.
 - A church saves the game again for a player who walks out of it by any side and comes back; it did only after leaving to the west or the south.
+- What is on the sides of the 16:9 screen counts as on screen, where only its 4:3 middle did: peds there see the player and go for him, and the scripts' "is it on screen" tests see items there (from reG2).
 - The GTA2 logo no longer shows a line of its edge around the settings pages' title, on a screen bigger than 640x480 (the Vita's included).
 
 ## New in 1.3
