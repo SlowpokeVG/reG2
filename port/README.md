@@ -220,6 +220,10 @@ START_BONUS and DO_BASIC_KF one after the other in all 60 of the three cities; t
 or fails it, with its own time in ticks, and the third only shows a timer and counter. Both are scaled, so the timer
 runs out with the rule (a script with only the timer's seconds changed still fails at the rule's time, with that much
 left on the clock: measured on a Residential frenzy). The jobs' and bonus levels' bonuses are left as they are.
+Whatever these are set to, a car blown up by another car's explosion counts for a car frenzy with any weapon
+(`BonusTracker::FindMatchingRule`); the original counted it only for the explosives' (bomb, mine, grenade, molotov,
+rocket), so the electro gun's "20 cop cars" took each one shocked by hand. The blast already credits the player whose
+car it was (`Explosion::ApplyBlastDamage`).
 PEDESTRIANS and TRAFFIC (`port_ped_density`, `port_traffic_density`, in quarters: 4 X1 to 8 X2; the
 X1 to X8 of before read as X1 to X2): the people and cars the original has, as dense in however much of the streets
 the view holds, times the setting. The original's limits are a count in its view whatever its size (a zone's walkers

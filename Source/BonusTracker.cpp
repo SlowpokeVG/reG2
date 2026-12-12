@@ -156,7 +156,18 @@ u16 BonusTracker::FindMatchingRule(u16 start_idx,
                     if (bonus_remap == remap || bonus_remap == k_any_remap)
                     {
                         const s32 bonus_death_cause = pBonus->mDeathCause;
-                        if (bonus_death_cause == death_cause || bonus_death_cause == ped_death_cause::any_23 || IsDeathCauseInGroup(death_cause, bonus_death_cause))
+#if defined(GTA2_PORT)
+                        // Port: a car blown up by another one's explosion counts for a car rule whatever its weapon, as
+                        // it did only for the explosives' (IsDeathCauseInGroup). The blast credits the player whose
+                        // car it was (Explosion::ApplyBlastDamage), so a frenzy's chain counts: "20 cop cars with the
+                        // electro gun" took each car shocked by hand. In the shipped scripts every car rule with a
+                        // weapon is a kill frenzy's (17 of their 18 car frenzies); the others take any.
+                        const bool bChainBlast = event_type == bonus_event_type::car_destroyed_1 &&
+                            death_cause == ped_death_cause::explosion_4;
+#else
+                        const bool bChainBlast = false;
+#endif
+                        if (bonus_death_cause == death_cause || bonus_death_cause == ped_death_cause::any_23 || IsDeathCauseInGroup(death_cause, bonus_death_cause) || bChainBlast)
                         {
                             const s32 bonus_alt_car_model = pBonus->mAltCarModel;
                             if ((bonus_alt_car_model == alt_car_model || bonus_alt_car_model == car_model_enum::none) && (pBonus->mpZone == pZone || !pBonus->mpZone))
