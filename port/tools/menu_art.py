@@ -3,14 +3,15 @@
 
     python3 port/tools/menu_art.py <sources> port/resources/menu
 
-<sources> holds the clean pictures the menu was drawn from: 1_Options.png, 1_Play.png, 1_Quit.png, 2_Bonus1.png
-to 2_Bonus3.png, 2_League.png, 2_Level1.png to 2_Level3.png, 2_Name.png, 2_Restart.png, 3_Tables.png, Credits1.png,
-Credits2.png, GameComplete.png, PlayerDead.png (the R.I.P. badge), logogta2.png and the DMA Design and Rockstar logos
-as SVG. The GTA2 logo is drawn black on white there; it is made white on black, as the original's: its white and
-black swapped, its red kept. The menu is a frame 480 lines high, which the Vita shows 544 high: each picture is made the size it takes on
-the Vita's screen, the photos as JPEG (SDL3 decodes them), the logos as PNG with their transparency. GAME COMPLETE's
-16:9 collage, whose middle has the logo and is under the page's texts, gives two full height photos, its sides left and
-right of the logo. The SVGs are drawn with librsvg and cairo.
+<sources> holds the clean pictures the menu was drawn from: 1_Options.png, 1_Play.png, 1_Quit.png, 2_Bonus1.png to
+2_Bonus3.png, 2_League.png, 2_Level1.png to 2_Level3.png, 2_Name.png, 2_Restart.png, 3_Tables.png, Credits1.png,
+Credits2.png, GameComplete.png, GameCompleteRight.png, PlayerDead.png (the R.I.P. badge), logogta2.png and the DMA
+Design and Rockstar logos as SVG. The GTA2 logo is drawn black on white there; it is made white on black, as the
+original's: its white and black swapped, its red kept. The menu is a frame 480 lines high, which the Vita shows 544
+high: each picture is made the size it takes on the Vita's screen, the photos as JPEG (SDL3 decodes them), the logos
+as PNG with their transparency. GAME COMPLETE's 16:9 collage, whose middle has the logo and is under the page's
+texts, gives its left side, left of the logo, as a full height photo; the right one is GameCompleteRight.png, cut in
+its middle to the left one's width. The SVGs are drawn with librsvg and cairo.
 """
 import ctypes
 import os
@@ -34,8 +35,8 @@ DMA_HEIGHT = 49
 # The red of the logo's 2.
 LOGO_RED = (176, 42, 48)
 ROCKSTAR_HEIGHT = 54
-# GAME COMPLETE's collage (853 x 480): its sides clear of the logo in its middle, whose ring is from x 197 to 656.
-COMPLETE_SIDES = (('GameCompleteLeft', (0, 0, 190, 480)), ('GameCompleteRight', (663, 0, 853, 480)))
+# GAME COMPLETE's collage (853 x 480): its left side, clear of the logo in its middle, whose ring is from x 197 to 656.
+COMPLETE_LEFT = (0, 0, 190, 480)
 
 
 def save_jpeg(image, path):
@@ -135,8 +136,11 @@ def main():
     complete = Image.open(os.path.join(src, 'GameComplete.png')).convert('RGBA')
     flat = Image.new('RGBA', complete.size, (0, 0, 0, 255))
     flat.alpha_composite(complete)
-    for name, box in COMPLETE_SIDES:
-        side = flat.crop(box)
+    right = Image.open(os.path.join(src, 'GameCompleteRight.png')).convert('RGB')
+    width = round(right.height * COMPLETE_LEFT[2] / COMPLETE_LEFT[3])
+    left = (right.width - width) // 2
+    for name, side in (('GameCompleteLeft', flat.crop(COMPLETE_LEFT)),
+                       ('GameCompleteRight', right.crop((left, 0, left + width, right.height)))):
         height = round(480 * VITA)
         save_jpeg(scaled(side, side.width * height / side.height, height), os.path.join(dst, name + '.jpg'))
 
