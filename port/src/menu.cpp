@@ -2048,7 +2048,10 @@ void Draw(f32 scale, f32 left, f32 top, bool panel)
     }
     if (HidesLogo())
     {
-        Rect(kGta2LogoLeft, kGta2LogoTop, kGta2LogoRight, kGta2LogoBottom, 0);
+        // A pixel wider than the logo: the background's picture is scaled up filtered to a screen bigger than 640x480,
+        // which blends the logo's edge into the black around it, and a cover only as big left a line of it showing
+        // above (1.5 times as big: 421 lit pixels in the row over the cover; 1.13 on the Vita: under it and left).
+        Rect(kGta2LogoLeft - 1, kGta2LogoTop - 1, kGta2LogoRight + 1, kGta2LogoBottom + 1, 0);
     }
     for (s32 c = 0; c < layout.mColumns && layout.mControls; c++)
     {
